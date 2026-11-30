@@ -29,9 +29,14 @@ async function openProject(
         }
     });
     await routeSetup.setupListFilesRequest(200, 'emptyFiles');
+    // старт открывает экран агента, когда догрузит правки: выбор экрана раньше этого он перебьёт
+    const hunksLoaded = page.waitForResponse((response) =>
+        response.url().endsWith(`/project/${uuid}/hunk`)
+    );
     await page.goto(`/project/${uuid}`);
     // несобранный LaTeX-проект телефон открывает чатом агента, а меню живёт в шапке редактора
     if (projectType === 'latex' && (page.viewportSize()?.width ?? 0) <= 767) {
+        await hunksLoaded;
         await page.locator('.mobile-view-switcher-bar__toggle').click();
         await page.getByRole('option', { name: 'Editor' }).click();
     }
