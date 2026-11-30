@@ -41,7 +41,7 @@ import {
     type PageTextBand,
     type PdfPageGeometry,
 } from './agentMarkRects';
-import type { AgentPdfMark } from '../../../../../viewModel/domain/AgentPdfMarkLocator.ts';
+import type { HunkMark } from '../../../../../model/domain.ts';
 import { AgentMarkHint, type AgentMarkHintHandle } from './AgentMarkHint.tsx';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -99,7 +99,7 @@ async function renderLinkLayer(
     });
 }
 
-const NO_AGENT_MARKS: AgentPdfMark[] = [];
+const NO_AGENT_MARKS: HunkMark[] = [];
 
 /**
  * Строки текста страницы в pt от её верха: к ним прижимается отметка правки,

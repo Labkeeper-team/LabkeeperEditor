@@ -147,6 +147,25 @@ export interface Hunk {
     previousParameters?: HunkPreviousParameters | null;
 }
 
+/** GH-190: край места правки в PDF: страница с 1 и y в pt от верха страницы */
+export interface HunkMarkEdge {
+    page: number;
+    y: number;
+}
+
+/** GH-190: место правки агента в PDF, от верха её первой строки до низа последней */
+export interface HunkMark {
+    hunkId: string;
+    top: HunkMarkEdge;
+    bottom: HunkMarkEdge;
+}
+
+/** GH-190: места правок вместе с PDF, к которому относятся координаты */
+export interface HunkMarks {
+    pdfUri: string;
+    marks: HunkMark[];
+}
+
 /** Одна пара «запрос пользователя, ответ агента» из истории проекта. */
 export interface AgentHistoryEntry {
     id: string;

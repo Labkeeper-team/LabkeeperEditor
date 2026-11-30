@@ -2,7 +2,7 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { Hunk } from '../../../../model/domain.ts';
 import { EditorNavigationTarget } from '../../../../viewModel/repository';
 import { PdfPosition } from '../../../../model/rpi';
-import type { AgentPdfMarks } from '../../../../viewModel/domain/AgentPdfMarkLocator.ts';
+import type { HunkMarks } from '../../../../model/domain.ts';
 import { ideInitialState } from '../index.ts';
 import {
     CloneRequestState,
@@ -185,7 +185,7 @@ export const ideSlice = createSlice({
         },
         setAgentPdfMarks: (
             state,
-            { payload }: PayloadAction<AgentPdfMarks | null>
+            { payload }: PayloadAction<HunkMarks | null>
         ) => {
             state.agentPdfMarks = payload;
         },

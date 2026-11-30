@@ -498,6 +498,10 @@ export const zh: Translations = {
         compilation_allowed: '\u5141\u8BB8\u667A\u80FD\u4F53\u7F16\u8BD1',
         compilation_allowed_hint:
             '\u667A\u80FD\u4F53\u53EF\u4EE5\u6784\u5EFA\u6587\u6863\u6765\u68C0\u67E5\u81EA\u5DF1\u7684\u4FEE\u6539\u3002\u5305\u542B\u6784\u5EFA\u7684\u8FD0\u884C\u7ED3\u675F\u540E\uFF0C\u5C06\u6253\u5F00\u7ED3\u679C',
+        pdf_marks: 'PDF 中的修改',
+        pdf_marks_shown: '在 PDF 中标记智能体的修改',
+        pdf_marks_hint:
+            'PDF 上的绿色框显示智能体修改了哪里。点击即可在编辑器中打开该修改',
         settings: '\u667A\u80FD\u4F53\u8BBE\u7F6E',
         settings_close: '\u5173\u95ED\u8BBE\u7F6E',
         editing_locked:

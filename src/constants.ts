@@ -15,6 +15,7 @@ export const URLS = {
     compileProjectPdf: `${uri}/api/${version}/public/project/{id}/compile/pdf`,
     navigationDocToPdf: `${uri}/api/${version}/public/project/{id}/navigation/pdf`,
     navigationPdfToDoc: `${uri}/api/${version}/public/project/{id}/navigation/doc`,
+    hunkMarks: `${uri}/api/${version}/public/project/{id}/navigation/hunks`,
     getAllProjects: `${uri}/api/${version}/public/project/all`,
     getDefaultProject: `${uri}/api/${version}/public/project/default`,
     blogExampleProgram: `${uri}/api/${version}/public/blog/{slug}/program`,

@@ -1,6 +1,7 @@
 import {
     CompileErrorResultList,
     CompileSuccessResult,
+    HunkMarks,
     Program,
     Project,
     ProjectTag,
@@ -80,6 +81,7 @@ const RPI_SOURCES: Record<keyof Rpi, string> = {
     compileProjectPdfRequest: 'compile',
     navigationDocToPdfRequest: 'synctex',
     navigationPdfToDocRequest: 'synctex',
+    hunkMarksRequest: 'synctex',
     uploadFileRequest: 'file',
     deleteFileRequest: 'file',
     listFilesRequest: 'file',
@@ -314,6 +316,18 @@ export class WebRpi implements Rpi {
                     URLS.navigationDocToPdf.replace('{id}', projectId),
                     position
                 ),
+            projectId
+        );
+    }
+
+    async hunkMarksRequest(
+        projectId: string
+    ): Promise<RequestResult<HunkMarks>> {
+        return this.requestWrapper(
+            'hunkMarksRequest',
+            // 410: собранного PDF нет, 423: проект собирается или ещё занят прогоном агента
+            [200, 401, 410, 423],
+            async () => axios.get(URLS.hunkMarks.replace('{id}', projectId)),
             projectId
         );
     }

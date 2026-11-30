@@ -47,6 +47,9 @@ export const persistenceSlice = createSlice({
         setAgentCompilationAllowed(state, { payload }: PayloadAction<boolean>) {
             state.agentCompilationAllowed = payload;
         },
+        setAgentPdfMarksHidden(state, { payload }: PayloadAction<boolean>) {
+            state.agentPdfMarksHidden = payload;
+        },
         setAgentRunMode(state, { payload }: PayloadAction<AgentRunMode>) {
             state.agentRunMode = payload;
         },
@@ -90,6 +93,7 @@ export const {
     setAgentMaxTokens,
     setAgentIterations,
     setAgentCompilationAllowed,
+    setAgentPdfMarksHidden,
     setAgentRunMode,
     setCrossBorderConsentAcceptedLocally,
     setAgentPromptHeight,

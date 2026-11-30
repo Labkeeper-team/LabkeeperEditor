@@ -30,6 +30,7 @@ jest.mock('../../../constants.ts', () => ({
         compileProjectPdf: '/api/v4/public/project/{id}/compile/pdf',
         navigationDocToPdf: '/api/v4/public/project/{id}/navigation/pdf',
         navigationPdfToDoc: '/api/v4/public/project/{id}/navigation/doc',
+        hunkMarks: '/api/v4/public/project/{id}/navigation/hunks',
         getAllProjects: '/api/v4/public/project/all',
         getDefaultProject: '/api/v4/public/project/default',
         blogExampleProgram: '/api/v4/public/blog/{slug}/program',
@@ -176,6 +177,13 @@ const RPI_CASES: RpiCase[] = [
                 segmentId: 1,
                 line: 1,
             }),
+    },
+    {
+        method: 'hunkMarksRequest',
+        source: 'synctex',
+        scoped: true,
+        expects423: true,
+        call: (rpi) => rpi.hunkMarksRequest(PROJECT_ID),
     },
     {
         method: 'navigationPdfToDocRequest',
@@ -1061,6 +1069,8 @@ describe('WebRpi', () => {
                     y: 1,
                 }),
         ],
+        // GH-190: места правок агента тоже нечем отдать без собранного PDF
+        ['hunkMarksRequest', (rpi: WebRpi) => rpi.hunkMarksRequest(PROJECT_ID)],
     ])('ожидаемый 410 от %s не идёт в мониторинг', async (_method, call) => {
         respondWith(410);
         const { rpi, observerService } = createRpi();

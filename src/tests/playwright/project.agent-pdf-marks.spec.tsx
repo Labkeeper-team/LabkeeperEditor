@@ -4,8 +4,8 @@ import { RouteSetup } from './mock.routeSetUp.tsx';
 import { Hunk, Program } from '../../model/domain.ts';
 
 /**
- * GH-190: правки агента отмечаются зелёным поверх PDF. Места правок
- * называет навигация SyncTeX, пока идут её запросы, на панели PDF плашка
+ * GH-190: правки агента отмечаются зелёным поверх PDF. Места всех правок
+ * отдаёт сервер одним запросом, пока он идёт, на панели PDF плашка
  */
 
 const uuid = '2cd18704-6c3f-48cb-96f1-9a923930f8cb';
@@ -42,13 +42,14 @@ const AGENT_HUNK: Hunk = {
     endLine: 3,
 };
 
-/** Базовые линии строк сегмента в PDF, pt от верха первой страницы */
-const BASELINES: Record<number, number> = { 2: 46, 3: 60, 4: 400 };
+/** Место правки в PDF, pt от верха первой страницы: от верха «Short line…» до низа «External…» */
+const MARK_TOP_PT = 34;
+const MARK_BOTTOM_PT = 64;
 
 async function openProjectWithAgentChange(
     page: Page,
     path = `/project/${uuid}`,
-    /** Сколько первых запросов навигации получат 423: так прод отвечает сразу после прогона агента */
+    /** Сколько первых запросов мест получат 423: так прод отвечает сразу после прогона агента */
     lockedRequests = 0
 ) {
     const routeSetup = new RouteSetup(page);
@@ -68,19 +69,16 @@ async function openProjectWithAgentChange(
             body: PDF,
         })
     );
-    // ответы навигации ждут команды опыта: так видно плашку на время поиска
+    // ответ ждёт команды опыта: так видно плашку на время запроса
     let release: () => void = () => {};
     const released = new Promise<void>((resolve) => {
         release = resolve;
     });
-    const lines: number[] = [];
+    const requests: string[] = [];
     await page.route(
-        `**/public/project/${uuid}/navigation/pdf`,
+        `**/public/project/${uuid}/navigation/hunks`,
         async (route) => {
-            const { line } = route.request().postDataJSON() as {
-                line: number;
-            };
-            lines.push(line);
+            requests.push(route.request().method());
             await released;
             if (lockedRequests > 0) {
                 lockedRequests -= 1;
@@ -92,14 +90,23 @@ async function openProjectWithAgentChange(
                 return;
             }
             await route.fulfill({
-                json: { page: 1, x: 72, y: BASELINES[line] ?? 800 },
+                json: {
+                    pdfUri: RESULT_PDF,
+                    marks: [
+                        {
+                            hunkId: AGENT_HUNK.id,
+                            top: { page: 1, y: MARK_TOP_PT },
+                            bottom: { page: 1, y: MARK_BOTTOM_PT },
+                        },
+                    ],
+                },
             });
         }
     );
 
     await page.goto(path);
     await page.waitForLoadState('domcontentloaded');
-    return { release, lines };
+    return { release, requests };
 }
 
 const firstPageMark = (page: Page) =>
@@ -132,7 +139,7 @@ const markPlacement = (page: Page) =>
 test('agent-change-is-marked-in-the-pdf-when-the-project-opens', async ({
     page,
 }) => {
-    const { release, lines } = await openProjectWithAgentChange(page);
+    const { release, requests } = await openProjectWithAgentChange(page);
 
     const loading = page.getByRole('status').filter({
         hasText: 'Marking agent edits…',
@@ -144,27 +151,26 @@ test('agent-change-is-marked-in-the-pdf-when-the-project-opens', async ({
 
     await expect(loading).toBeHidden();
     await expect(firstPageMark(page)).toHaveCount(1);
-    // от верха первой строки правки до низа последней: следующий текст далеко
+    // от верха первой строки правки до низа последней, как отдал сервер
     const placement = await markPlacement(page);
-    expect(placement?.top).toBeCloseTo((46 - 12) / PAGE_HEIGHT_PT, 2);
-    expect(placement?.bottom).toBeCloseTo((60 + 4) / PAGE_HEIGHT_PT, 2);
+    expect(placement?.top).toBeCloseTo(MARK_TOP_PT / PAGE_HEIGHT_PT, 2);
+    expect(placement?.bottom).toBeCloseTo(MARK_BOTTOM_PT / PAGE_HEIGHT_PT, 2);
     expect(placement?.underText).toBe(true);
-    // первая строка, последняя и строка после правки
-    expect([...lines].sort((a, b) => a - b)).toEqual([2, 3, 4]);
+    // места всех правок одним запросом
+    expect(requests).toEqual(['GET']);
 });
 
 test('accepted-agent-change-loses-its-mark-without-new-requests', async ({
     page,
 }) => {
-    const { release, lines } = await openProjectWithAgentChange(page);
+    const { release, requests } = await openProjectWithAgentChange(page);
     release();
     await expect(firstPageMark(page)).toHaveCount(1, PDF_RENDER);
-    const requests = lines.length;
 
     await page.getByRole('button', { name: 'Accept all' }).click();
 
     await expect(firstPageMark(page)).toHaveCount(0);
-    expect(lines).toHaveLength(requests);
+    expect(requests).toHaveLength(1);
 });
 
 /** Середина отметки на экране */
@@ -273,5 +279,52 @@ test('agent-mark-appears-in-agent-mode-once-the-latex-session-unlocks', async ({
 
     await expect(firstPageMark(page)).toHaveCount(1, PDF_RENDER);
     const placement = await markPlacement(page);
-    expect(placement?.top).toBeCloseTo((46 - 12) / PAGE_HEIGHT_PT, 2);
+    expect(placement?.top).toBeCloseTo(MARK_TOP_PT / PAGE_HEIGHT_PT, 2);
+});
+
+test('agent-marks-can-be-hidden-in-the-agent-settings-and-are-not-requested', async ({
+    page,
+}) => {
+    const { release, requests } = await openProjectWithAgentChange(
+        page,
+        `/project/${uuid}/agent`
+    );
+    release();
+    await expect(firstPageMark(page)).toHaveCount(1, PDF_RENDER);
+    const setting = page.getByRole('checkbox', {
+        name: 'Mark agent edits in the PDF',
+    });
+
+    await page.getByRole('button', { name: 'Agent settings' }).click();
+    // по умолчанию отметки показываются
+    await expect(setting).toBeChecked();
+    await setting.uncheck();
+
+    await expect(firstPageMark(page)).toHaveCount(0);
+
+    // настройка переживает перезагрузку, и места правок даже не запрашиваются.
+    // redux-persist пишет в хранилище не сразу: перезагружаем после записи
+    await expect
+        .poll(() =>
+            page.evaluate(
+                () =>
+                    JSON.parse(
+                        window.localStorage.getItem('persist:PERSISTENCE') ??
+                            '{}'
+                    ).agentPdfMarksHidden
+            )
+        )
+        .toBe('true');
+    await page.reload();
+    await expect(
+        page.locator('[data-pdf-page="0"] .textLayer span').first()
+    ).toBeVisible(PDF_RENDER);
+    await expect(firstPageMark(page)).toHaveCount(0);
+    expect(requests).toHaveLength(1);
+
+    await page.getByRole('button', { name: 'Agent settings' }).click();
+    await setting.check();
+
+    await expect(firstPageMark(page)).toHaveCount(1);
+    expect(requests).toHaveLength(2);
 });

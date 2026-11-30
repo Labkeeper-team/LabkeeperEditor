@@ -72,6 +72,7 @@ import {
     setAgentMaxTokens,
     setAgentIterations,
     setAgentCompilationAllowed,
+    setAgentPdfMarksHidden,
     setAgentRunMode,
     setCrossBorderConsentAcceptedLocally,
     setLastProgram,
@@ -406,6 +407,8 @@ export const createViewModelStateFromStore = (
             agentIterations: () => store.getState().persistence.agentIterations,
             agentCompilationAllowed: () =>
                 store.getState().persistence.agentCompilationAllowed,
+            agentPdfMarksHidden: () =>
+                store.getState().persistence.agentPdfMarksHidden,
             agentRunMode: () => store.getState().persistence.agentRunMode,
             agentCheckpointMode: () =>
                 store.getState().persistence.agentCheckpointMode,
@@ -426,6 +429,8 @@ export const createViewModelStateFromStore = (
                 store.dispatch(setAgentIterations(value)),
             setAgentCompilationAllowed: (value) =>
                 store.dispatch(setAgentCompilationAllowed(value)),
+            setAgentPdfMarksHidden: (value) =>
+                store.dispatch(setAgentPdfMarksHidden(value)),
             setAgentRunMode: (value) => store.dispatch(setAgentRunMode(value)),
             setLastOpenedProjectUuid: (uuid) =>
                 store.dispatch(setLastOpenedProjectUuid(uuid)),

@@ -94,6 +94,15 @@ export class Controller {
         }
     );
 
+    onAgentPdfMarksHiddenChangedRequest = createAsyncThunk(
+        'onAgentPdfMarksHiddenChangedRequest',
+        async ({ value }: { value: boolean }) => {
+            await this.wrapper('onAgentPdfMarksHiddenChangedRequest', () =>
+                this.agentPdfMarksService.setHidden(value)
+            );
+        }
+    );
+
     onAgentPdfMarkClickedRequest = createAsyncThunk(
         'onAgentPdfMarkClickedRequest',
         async ({ hunkId }: { hunkId: string }) => {
