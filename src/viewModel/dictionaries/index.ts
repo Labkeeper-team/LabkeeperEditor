@@ -455,6 +455,10 @@ export interface Translations {
         compilation: string;
         compilation_allowed: string;
         compilation_allowed_hint: string;
+        /** GH-190: настройка отметок правок агента поверх PDF */
+        pdf_marks: string;
+        pdf_marks_shown: string;
+        pdf_marks_hint: string;
         settings: string;
         settings_close: string;
         editing_locked: string;

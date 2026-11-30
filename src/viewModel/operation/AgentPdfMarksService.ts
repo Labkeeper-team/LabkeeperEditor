@@ -3,15 +3,11 @@ import {
     Events,
     ObserverService,
 } from '../../model/service/ObserverService.ts';
+import type { Hunk, HunkMarks } from '../../model/domain.ts';
+import type { Rpi } from '../../model/rpi';
 import { trackEvent } from '../utils/observerContext.ts';
-import {
-    agentChangeRanges,
-    type AgentChangeRange,
-} from '../utils/agentChangeRanges.ts';
-import type {
-    AgentPdfMark,
-    AgentPdfMarkLocator,
-} from '../domain/AgentPdfMarkLocator.ts';
+import { agentChangeRanges } from '../utils/agentChangeRanges.ts';
+import { retryWhileLocked } from '../utils/retryWhileLocked.ts';
 import type { ProgramEditorService } from './ProgramEditorService.ts';
 
 /** Кто открывает правку в редакторе: тот же переход, что из чата */
@@ -20,62 +16,37 @@ export type AgentChangeNavigator = Pick<
     'navigateToAgentChange'
 >;
 
-/**
- * Свежих правок больше этого не ищем: на каждую уходит до трёх запросов
- * навигации, пока сервер не отдаёт места всех правок разом
- */
-const MAX_RANGES = 30;
-
 /** Правка с теми же строками в том же месте: id ханка сервер сохраняет и после пересчёта мест */
-const rangeKey = (range: AgentChangeRange): string =>
-    `${range.hunkId}:${range.file ?? range.segmentId}:${range.startLine}-${range.endLine}`;
+const hunkKey = (hunk: Hunk): string =>
+    `${hunk.id}:${hunk.type}:${hunk.fileName ?? hunk.segmentId}:${hunk.startLine}-${hunk.endLine}`;
 
 /**
- * GH-190: правки агента отмечаются зелёным поверх PDF. После каждой сборки и
- * при входе в проект места правок ищутся заново, найденные для того же PDF
- * не ищутся второй раз. Принятая или откаченная правка пропадает из отметок
- * без запросов
+ * GH-190: правки агента отмечаются зелёным поверх PDF. Места всех правок
+ * отдаёт сервер одним запросом. Спрашиваем после каждой сборки, при входе в
+ * проект и после прогона агента. Принятая или откаченная правка пропадает из
+ * отметок без запроса. Ошибку человеку не показываем: отметок просто нет, а
+ * в аналитику уходит событие
  */
 export class AgentPdfMarksService {
-    /** Места правок в нынешнем PDF, null у правки, о строках которой сервер не знает */
-    private cache: {
+    /** Последний ответ сервера, PDF на экране в момент запроса и правки, о которых тогда спросили */
+    private fetched: {
         pdfUri: string;
-        marks: Map<string, AgentPdfMark | null>;
+        hunkKeys: Set<string>;
+        marks: HunkMarks;
     } | null = null;
     private running: Promise<void> = Promise.resolve();
     private queued: Promise<void> | null = null;
 
     constructor(
         private repository: ViewModelRepository,
-        private locator: AgentPdfMarkLocator,
+        private rpi: Rpi,
         private observerService: ObserverService,
         private changeNavigator: AgentChangeNavigator
     ) {}
 
     /**
-     * Щелчок по отметке в PDF открывает правку в редакторе, с первой её
-     * строки. Правку могли принять, пока отметка ещё на экране: тогда ничего
-     */
-    openChange = async (hunkId: string): Promise<boolean> => {
-        const range = agentChangeRanges(
-            this.repository.ideViewModelRepository.hunks(),
-            this.repository.projectViewModelRepository.currentProgram()
-                ?.segments ?? []
-        ).find((item) => item.hunkId === hunkId);
-        if (!range) {
-            return false;
-        }
-        return this.changeNavigator.navigateToAgentChange({
-            segmentIndex: range.file ? -1 : (range.segmentId ?? 0) - 1,
-            line: range.startLine,
-            file: range.file,
-            source: 'pdf_mark',
-        });
-    };
-
-    /**
      * Звать при любой смене PDF, правок или прогона агента. Вызовы во время
-     * поиска склеиваются в один следующий
+     * запроса склеиваются в один следующий
      */
     refresh = (): Promise<void> => {
         if (this.queued) {
@@ -90,6 +61,44 @@ export class AgentPdfMarksService {
         return run;
     };
 
+    /** Настройка агента: скрытые отметки не рисуются и не запрашиваются */
+    setHidden = async (hidden: boolean): Promise<void> => {
+        this.repository.persistenceViewModelRepository.setAgentPdfMarksHidden(
+            hidden
+        );
+        trackEvent(
+            this.observerService,
+            this.repository,
+            Events.EVENT_AGENT_SETTINGS_CHANGED,
+            { setting: 'pdf_marks_hidden', value: hidden }
+        );
+        await this.refresh();
+    };
+
+    /**
+     * Щелчок по отметке в PDF открывает правку в редакторе, с первой её
+     * строки. Правку могли принять, пока отметка ещё на экране: тогда ничего
+     */
+    openChange = async (hunkId: string): Promise<boolean> => {
+        const range = agentChangeRanges(
+            this.repository.ideViewModelRepository.hunks(),
+            this.currentSegments()
+        ).find((item) => item.hunkId === hunkId);
+        if (!range) {
+            return false;
+        }
+        return this.changeNavigator.navigateToAgentChange({
+            segmentIndex: range.file ? -1 : (range.segmentId ?? 0) - 1,
+            line: range.startLine,
+            file: range.file,
+            source: 'pdf_mark',
+        });
+    };
+
+    private currentSegments = () =>
+        this.repository.projectViewModelRepository.currentProgram()?.segments ??
+        [];
+
     /** Отмечать можно то же, к чему ведёт навигация: свой LaTeX-проект, собранный в PDF */
     private projectToMark = (): {
         projectId: string;
@@ -99,6 +108,7 @@ export class AgentPdfMarksService {
         const projectId = projects.project()?.projectId;
         const pdfUri = projects.pdfUri();
         if (
+            this.repository.persistenceViewModelRepository.agentPdfMarksHidden() ||
             !this.repository.userViewModelRepository.isAuthenticated() ||
             projects.projectIsReadonly() ||
             projects.mode() !== 'latex' ||
@@ -110,21 +120,20 @@ export class AgentPdfMarksService {
         return { projectId, pdfUri };
     };
 
-    private currentRanges = (): AgentChangeRange[] =>
-        agentChangeRanges(
-            this.repository.ideViewModelRepository.hunks(),
-            this.repository.projectViewModelRepository.currentProgram()
-                ?.segments ?? []
-        ).slice(-MAX_RANGES);
-
+    /** Места тех правок, что ещё не приняты и не откачены */
     private publish = (): void => {
-        const cache = this.cache;
+        const fetched = this.fetched;
+        const ids = new Set(
+            this.repository.ideViewModelRepository
+                .hunks()
+                .map((hunk) => hunk.id)
+        );
         this.repository.ideViewModelRepository.setAgentPdfMarks(
-            cache
+            fetched
                 ? {
-                      pdfUri: cache.pdfUri,
-                      marks: this.currentRanges().flatMap(
-                          (range) => cache.marks.get(rangeKey(range)) ?? []
+                      pdfUri: fetched.marks.pdfUri,
+                      marks: fetched.marks.marks.filter((mark) =>
+                          ids.has(mark.hunkId)
                       ),
                   }
                 : null
@@ -134,74 +143,65 @@ export class AgentPdfMarksService {
     private refreshOnce = async (): Promise<void> => {
         const target = this.projectToMark();
         if (!target) {
-            this.cache = null;
+            this.fetched = null;
             this.publish();
             return;
         }
-        if (this.cache?.pdfUri !== target.pdfUri) {
-            this.cache = { pdfUri: target.pdfUri, marks: new Map() };
-        }
-        const cache = this.cache;
-        const missing = this.currentRanges().filter(
-            (range) => !cache.marks.has(rangeKey(range))
-        );
-        this.publish();
-        // во время прогона проект занят и PDF вот-вот сменится: ищем после него
+        const hunks = this.repository.ideViewModelRepository.hunks();
+        const keys = hunks.map(hunkKey);
+        const fetched = this.fetched;
+        // те же правки или часть их для того же PDF: места уже известны
+        const known =
+            fetched?.pdfUri === target.pdfUri &&
+            keys.every((key) => fetched.hunkKeys.has(key));
+        // удаления, параметры и новые файлы в PDF не видны: спрашивать не о чем
+        const nothingToMark =
+            agentChangeRanges(hunks, this.currentSegments()).length === 0;
+        // во время прогона проект занят и PDF вот-вот сменится: спрашиваем после него
         const requestState =
             this.repository.chatViewModelRepository.requestState();
-        if (
-            missing.length === 0 ||
-            requestState === 'connecting' ||
-            requestState === 'running'
-        ) {
+        const agentRunning =
+            requestState === 'connecting' || requestState === 'running';
+        if (known || nothingToMark || agentRunning) {
+            this.publish();
             return;
         }
 
         const ide = this.repository.ideViewModelRepository;
         ide.setAgentPdfMarksLoading(true);
-        const startedAt = Date.now();
+        let result;
         try {
-            const lookup = await this.locator.locate(target.projectId, missing);
-            const projects = this.repository.projectViewModelRepository;
-            // пока шли запросы, сменился проект или PDF: эти места уже ни к чему
-            if (
-                projects.pdfUri() !== target.pdfUri ||
-                projects.project()?.projectId !== target.projectId
-            ) {
-                return;
-            }
-            const keys = new Map(
-                missing.map((range) => [range.hunkId, rangeKey(range)])
-            );
-            if (lookup.outcome === 'located') {
-                for (const { hunkId, mark } of lookup.marks) {
-                    const key = keys.get(hunkId);
-                    if (key) {
-                        cache.marks.set(key, mark);
-                    }
-                }
-            }
-            trackEvent(
-                this.observerService,
-                this.repository,
-                Events.EVENT_AGENT_PDF_MARKS,
-                {
-                    outcome: lookup.outcome,
-                    hunk_count: missing.length,
-                    marked:
-                        lookup.outcome === 'located'
-                            ? lookup.marks.filter((item) => item.mark).length
-                            : 0,
-                    requests: lookup.requests,
-                    duration_ms: Date.now() - startedAt,
-                    ...(lookup.outcome === 'unavailable'
-                        ? { code: lookup.code }
-                        : {}),
-                }
+            // сразу после прогона агента сервер ещё держит сессию LaTeX и отвечает 423
+            result = await retryWhileLocked(() =>
+                this.rpi.hunkMarksRequest(target.projectId)
             );
         } finally {
             ide.setAgentPdfMarksLoading(false);
         }
+        const projects = this.repository.projectViewModelRepository;
+        // пока шёл запрос, сменился проект или PDF: этот ответ уже ни к чему
+        if (
+            projects.pdfUri() !== target.pdfUri ||
+            projects.project()?.projectId !== target.projectId
+        ) {
+            return;
+        }
+        if (!result.isOk || !result.body) {
+            trackEvent(
+                this.observerService,
+                this.repository,
+                Events.EVENT_PDF_HUNK_REQUEST_FAILED,
+                { code: result.code }
+            );
+            this.fetched = null;
+            this.publish();
+            return;
+        }
+        this.fetched = {
+            pdfUri: target.pdfUri,
+            hunkKeys: new Set(keys),
+            marks: result.body,
+        };
         this.publish();
     };
 }

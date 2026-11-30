@@ -1,13 +1,12 @@
-import type { Hunk, Segment } from '../../../model/domain.ts';
-import type { PdfPosition, Rpi } from '../../../model/rpi';
+import type {
+    Hunk,
+    HunkMark,
+    HunkMarks,
+    Segment,
+} from '../../../model/domain.ts';
+import type { RequestResult } from '../../../model/rpi';
 import { Events } from '../../../model/service/ObserverService.ts';
 import { agentChangeRanges } from '../../../viewModel/utils/agentChangeRanges.ts';
-import {
-    LINE_ASCENT_PT,
-    LINE_DESCENT_PT,
-    NavigationMarkLocator,
-    type AgentPdfMark,
-} from '../../../viewModel/domain/AgentPdfMarkLocator.ts';
 import { agentMarkRects } from '../../../view/pages/project/viewer/result/agentMarkRects.ts';
 import {
     mockContext,
@@ -17,7 +16,7 @@ import {
     USER_ID,
 } from '../common.ts';
 
-/** GH-190: правки агента отмечаются поверх PDF */
+/** GH-190: правки агента отмечаются поверх PDF, места всех правок отдаёт сервер одним запросом */
 
 const hunk = (fields: Partial<Hunk> & Pick<Hunk, 'id' | 'type'>): Hunk =>
     fields as Hunk;
@@ -28,7 +27,7 @@ const segment = (type: Segment['type'], text: string): Segment => ({
     parameters: { visible: true },
 });
 
-const ok = <T>(body: T) => ({
+const ok = <T>(body: T): RequestResult<T> => ({
     code: 200,
     body,
     isOk: true,
@@ -36,34 +35,14 @@ const ok = <T>(body: T) => ({
     isForbidden: false,
 });
 
-const failed = (code: number) => ({
-    code,
-    body: undefined,
-    isOk: false,
-    isUnauth: code === 401,
-    isForbidden: code === 403,
-});
-
-/** Навигация, которая знает места строк: ключ это «сегмент:строка» или «файл:строка» */
-function navigation(
-    positions: Record<string, PdfPosition>,
-    otherwise: ReturnType<typeof failed> = failed(410)
-) {
-    return jest.fn(
-        async (
-            _projectId: string,
-            body: {
-                segmentId?: number | null;
-                file?: string | null;
-                line: number;
-            }
-        ) => {
-            const position =
-                positions[`${body.file ?? body.segmentId}:${body.line}`];
-            return position ? ok(position) : otherwise;
-        }
-    );
-}
+const failed = (code: number) =>
+    ({
+        code,
+        body: undefined,
+        isOk: false,
+        isUnauth: code === 401,
+        isForbidden: code === 403,
+    }) as unknown as RequestResult<HunkMarks>;
 
 describe('строки правок', () => {
     test('добавленные и заменённые строки сегментов и файлов', () => {
@@ -121,130 +100,6 @@ describe('строки правок', () => {
     });
 });
 
-describe('места правок по навигации', () => {
-    const range = { hunkId: 'a', segmentId: 2, startLine: 3, endLine: 5 };
-
-    test('верх по первой строке, низ по строке после правки, если она рядом', async () => {
-        const request = navigation({
-            '2:3': { page: 1, x: 70, y: 200 },
-            '2:5': { page: 1, x: 70, y: 260 },
-            // длинный абзац на последней строке правки: следующий текст на две строки ниже
-            '2:6': { page: 1, x: 70, y: 300 },
-        });
-
-        const lookup = await new NavigationMarkLocator({
-            navigationDocToPdfRequest: request,
-        } as unknown as Rpi).locate(PROJECT_ID, [range]);
-
-        expect(lookup).toEqual({
-            outcome: 'located',
-            requests: 3,
-            marks: [
-                {
-                    hunkId: 'a',
-                    mark: {
-                        hunkId: 'a',
-                        top: { page: 1, x: 70, y: 200 - LINE_ASCENT_PT },
-                        bottom: { page: 1, x: 70, y: 300 - LINE_ASCENT_PT },
-                    },
-                },
-            ],
-        });
-    });
-
-    test('далёкий текст после правки не тянет отметку за собой', async () => {
-        const request = navigation({
-            '2:3': { page: 1, x: 70, y: 200 },
-            '2:5': { page: 1, x: 70, y: 260 },
-            // после последней строки страница пуста: SyncTeX отвечает её низом
-            '2:6': { page: 1, x: 14, y: 863 },
-        });
-
-        const lookup = await new NavigationMarkLocator({
-            navigationDocToPdfRequest: request,
-        } as unknown as Rpi).locate(PROJECT_ID, [range]);
-
-        expect(
-            lookup.outcome === 'located' && lookup.marks[0].mark?.bottom
-        ).toEqual({ page: 1, x: 70, y: 260 + LINE_DESCENT_PT });
-    });
-
-    test('правку чужого файла пропускаем, остальные ищем дальше', async () => {
-        const request = navigation({
-            '1:1': { page: 1, x: 70, y: 100 },
-        });
-
-        const lookup = await new NavigationMarkLocator({
-            navigationDocToPdfRequest: request,
-        } as unknown as Rpi).locate(PROJECT_ID, [
-            { hunkId: 'file', file: 'notes.tex', startLine: 1, endLine: 1 },
-            { hunkId: 'seg', segmentId: 1, startLine: 1, endLine: 1 },
-        ]);
-
-        expect(lookup.outcome).toBe('located');
-        expect(
-            lookup.outcome === 'located' &&
-                lookup.marks.map((item) => [item.hunkId, Boolean(item.mark)])
-        ).toEqual([
-            ['file', false],
-            ['seg', true],
-        ]);
-    });
-
-    test('проект занят и после повторов: поиск останавливается', async () => {
-        const request = navigation({}, failed(423));
-
-        const lookup = await new NavigationMarkLocator(
-            { navigationDocToPdfRequest: request } as unknown as Rpi,
-            [0, 0]
-        ).locate(PROJECT_ID, [range, { ...range, hunkId: 'b' }]);
-
-        expect(lookup).toMatchObject({ outcome: 'unavailable', code: 423 });
-        // по запросу и два повтора на каждую из двух правок, начатых разом
-        expect(request.mock.calls.length).toBeLessThanOrEqual(6);
-    });
-
-    // на проде сразу после прогона агента сервер ещё держит сессию LaTeX:
-    // «Latex session is locked. Try again later.»
-    test('сразу после прогона проект ещё занят: запрос повторяется, и место находится', async () => {
-        const positions = navigation({
-            '2:3': { page: 1, x: 70, y: 200 },
-            '2:5': { page: 1, x: 70, y: 260 },
-        });
-        let locked = true;
-        const request = jest.fn(
-            async (...args: Parameters<typeof positions>) => {
-                if (locked) {
-                    locked = false;
-                    return failed(423);
-                }
-                return positions(...args);
-            }
-        );
-
-        const lookup = await new NavigationMarkLocator(
-            { navigationDocToPdfRequest: request } as unknown as Rpi,
-            [0, 0]
-        ).locate(PROJECT_ID, [range]);
-
-        expect(lookup.outcome).toBe('located');
-        expect(
-            lookup.outcome === 'located' && lookup.marks[0].mark?.top
-        ).toEqual({ page: 1, x: 70, y: 200 - LINE_ASCENT_PT });
-        expect(lookup.requests).toBe(4);
-    });
-
-    test('сбой на первой строке правки не даёт ей места: её ищут снова', async () => {
-        const request = navigation({}, failed(500));
-
-        const lookup = await new NavigationMarkLocator({
-            navigationDocToPdfRequest: request,
-        } as unknown as Rpi).locate(PROJECT_ID, [range]);
-
-        expect(lookup).toEqual({ outcome: 'located', marks: [], requests: 1 });
-    });
-});
-
 describe('отметки на страницах', () => {
     const page = (height: number, text: [number, number][] = []) => ({
         height,
@@ -254,10 +109,10 @@ describe('отметки на страницах', () => {
         hunkId: string,
         top: [number, number],
         bottom: [number, number]
-    ): AgentPdfMark => ({
+    ): HunkMark => ({
         hunkId,
-        top: { page: top[0], x: 0, y: top[1] },
-        bottom: { page: bottom[0], x: 0, y: bottom[1] },
+        top: { page: top[0], y: top[1] },
+        bottom: { page: bottom[0], y: bottom[1] },
     });
 
     test('правка через границу страниц делится на куски', () => {
@@ -302,7 +157,24 @@ describe('отметки на страницах', () => {
 });
 
 describe('сервис отметок', () => {
-    function setup(positions: Record<string, PdfPosition>) {
+    const PDF = 'https://files.test/1.pdf';
+    const MARKS: HunkMarks = {
+        pdfUri: PDF,
+        marks: [
+            {
+                hunkId: 'a',
+                top: { page: 1, y: 88 },
+                bottom: { page: 1, y: 119 },
+            },
+            {
+                hunkId: 'b',
+                top: { page: 1, y: 388 },
+                bottom: { page: 1, y: 404 },
+            },
+        ],
+    };
+
+    function setup(respond: () => RequestResult<HunkMarks> = () => ok(MARKS)) {
         const ctx = mockContext();
         const { repository, rpi } = ctx;
         repository.userViewModelRepository.setUserInfo({
@@ -329,9 +201,7 @@ describe('сервис отметок', () => {
         repository.projectViewModelRepository.setCurrentProgram(program);
         repository.projectViewModelRepository.setProjectType('latex');
         repository.projectViewModelRepository.setReadOnly(false);
-        repository.projectViewModelRepository.setPdfUri(
-            'https://files.test/1.pdf'
-        );
+        repository.projectViewModelRepository.setPdfUri(PDF);
         repository.ideViewModelRepository.setHunks([
             hunk({
                 id: 'a',
@@ -348,51 +218,58 @@ describe('сервис отметок', () => {
                 endLine: 1,
             }),
         ]);
-        rpi.navigationDocToPdfRequest = navigation(
-            positions
-        ) as unknown as Rpi['navigationDocToPdfRequest'];
-        return ctx;
+        const request = jest.fn(async () => respond());
+        rpi.hunkMarksRequest = request;
+        return { ...ctx, request };
     }
-
-    const POSITIONS = {
-        '1:2': { page: 1, x: 70, y: 100 },
-        '1:3': { page: 1, x: 70, y: 115 },
-        '2:1': { page: 1, x: 70, y: 400 },
-    };
 
     const markedHunks = (ctx: ReturnType<typeof setup>) =>
         ctx.repository.ideViewModelRepository
             .agentPdfMarks()
             ?.marks.map((item) => item.hunkId);
 
-    test('после поиска отметки привязаны к своему PDF, а в аналитику уходит итог', async () => {
-        const ctx = setup(POSITIONS);
-        const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+    test('места всех правок приходят одним запросом и привязаны к своему PDF', async () => {
+        const ctx = setup();
 
         await ctx.agentPdfMarksService.refresh();
 
-        expect(
-            ctx.repository.ideViewModelRepository.agentPdfMarks()?.pdfUri
-        ).toBe('https://files.test/1.pdf');
-        expect(markedHunks(ctx)).toEqual(['a', 'b']);
+        expect(ctx.request).toHaveBeenCalledTimes(1);
+        expect(ctx.request).toHaveBeenCalledWith(PROJECT_ID);
+        expect(ctx.repository.ideViewModelRepository.agentPdfMarks()).toEqual(
+            MARKS
+        );
         expect(
             ctx.repository.ideViewModelRepository.agentPdfMarksLoading()
         ).toBe(false);
-        expect(onEvent).toHaveBeenCalledWith(
-            Events.EVENT_AGENT_PDF_MARKS,
-            expect.objectContaining({
-                outcome: 'located',
-                hunk_count: 2,
-                marked: 2,
-            })
-        );
     });
 
-    test('принятая правка пропадает без новых запросов, новый PDF ищется заново', async () => {
-        const ctx = setup(POSITIONS);
+    test('пока идёт запрос, на панели PDF знак загрузки', async () => {
+        let answer: (result: RequestResult<HunkMarks>) => void = () => {};
+        const ctx = setup();
+        ctx.rpi.hunkMarksRequest = jest.fn(
+            () =>
+                new Promise<RequestResult<HunkMarks>>((resolve) => {
+                    answer = resolve;
+                })
+        );
+
+        const refreshed = ctx.agentPdfMarksService.refresh();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(
+            ctx.repository.ideViewModelRepository.agentPdfMarksLoading()
+        ).toBe(true);
+
+        answer(ok(MARKS));
+        await refreshed;
+        expect(
+            ctx.repository.ideViewModelRepository.agentPdfMarksLoading()
+        ).toBe(false);
+    });
+
+    test('принятая правка пропадает без нового запроса, новый PDF спрашивается заново', async () => {
+        const ctx = setup();
         await ctx.agentPdfMarksService.refresh();
-        const requests = (ctx.rpi.navigationDocToPdfRequest as jest.Mock).mock
-            .calls.length;
 
         ctx.repository.ideViewModelRepository.setHunks(
             ctx.repository.ideViewModelRepository
@@ -402,66 +279,145 @@ describe('сервис отметок', () => {
         await ctx.agentPdfMarksService.refresh();
 
         expect(markedHunks(ctx)).toEqual(['b']);
-        expect(
-            (ctx.rpi.navigationDocToPdfRequest as jest.Mock).mock.calls.length
-        ).toBe(requests);
+        expect(ctx.request).toHaveBeenCalledTimes(1);
 
         ctx.repository.projectViewModelRepository.setPdfUri(
             'https://files.test/2.pdf'
         );
         await ctx.agentPdfMarksService.refresh();
 
-        expect(
-            (ctx.rpi.navigationDocToPdfRequest as jest.Mock).mock.calls.length
-        ).toBeGreaterThan(requests);
-        expect(
-            ctx.repository.ideViewModelRepository.agentPdfMarks()?.pdfUri
-        ).toBe('https://files.test/2.pdf');
+        expect(ctx.request).toHaveBeenCalledTimes(2);
     });
 
-    test('во время прогона агента места не ищутся', async () => {
-        const ctx = setup(POSITIONS);
+    test('правка сдвинулась по строкам: места спрашиваются заново', async () => {
+        const ctx = setup();
+        await ctx.agentPdfMarksService.refresh();
+
+        ctx.repository.ideViewModelRepository.setHunks(
+            ctx.repository.ideViewModelRepository
+                .hunks()
+                .map((item) =>
+                    item.id === 'b'
+                        ? { ...item, startLine: 2, endLine: 2 }
+                        : item
+                )
+        );
+        await ctx.agentPdfMarksService.refresh();
+
+        expect(ctx.request).toHaveBeenCalledTimes(2);
+    });
+
+    // на проде сразу после прогона агента сервер ещё держит сессию LaTeX:
+    // «Latex session is locked. Try again later.»
+    test('сразу после прогона проект ещё занят: запрос повторяется', async () => {
+        let locked = true;
+        const ctx = setup(() => {
+            if (locked) {
+                locked = false;
+                return failed(423);
+            }
+            return ok(MARKS);
+        });
+
+        await ctx.agentPdfMarksService.refresh();
+
+        expect(ctx.request).toHaveBeenCalledTimes(2);
+        expect(markedHunks(ctx)).toEqual(['a', 'b']);
+    });
+
+    test('ответ не 200: отметок нет, в аналитику уходит pdf_hunk_request_failed, ошибку не показываем', async () => {
+        const ctx = setup(() => failed(500));
+        const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+        const toast = jest.spyOn(ctx.repository, 'toast');
+
+        await ctx.agentPdfMarksService.refresh();
+
+        expect(
+            ctx.repository.ideViewModelRepository.agentPdfMarks()
+        ).toBeNull();
+        expect(onEvent).toHaveBeenCalledWith(
+            Events.EVENT_PDF_HUNK_REQUEST_FAILED,
+            expect.objectContaining({ code: 500 })
+        );
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    test('после сбоя те же правки спрашиваются снова', async () => {
+        let failing = true;
+        const ctx = setup(() => (failing ? failed(500) : ok(MARKS)));
+        await ctx.agentPdfMarksService.refresh();
+
+        failing = false;
+        await ctx.agentPdfMarksService.refresh();
+
+        expect(ctx.request).toHaveBeenCalledTimes(2);
+        expect(markedHunks(ctx)).toEqual(['a', 'b']);
+    });
+
+    test('скрытые отметки не запрашиваются, а включённые снова приходят', async () => {
+        const ctx = setup();
+        await ctx.agentPdfMarksService.refresh();
+
+        await ctx.agentPdfMarksService.setHidden(true);
+
+        expect(
+            ctx.repository.persistenceViewModelRepository.agentPdfMarksHidden()
+        ).toBe(true);
+        expect(
+            ctx.repository.ideViewModelRepository.agentPdfMarks()
+        ).toBeNull();
+        ctx.repository.projectViewModelRepository.setPdfUri(
+            'https://files.test/2.pdf'
+        );
+        await ctx.agentPdfMarksService.refresh();
+        expect(ctx.request).toHaveBeenCalledTimes(1);
+
+        await ctx.agentPdfMarksService.setHidden(false);
+
+        expect(ctx.request).toHaveBeenCalledTimes(2);
+        expect(markedHunks(ctx)).toEqual(['a', 'b']);
+    });
+
+    test('во время прогона агента места не спрашиваются', async () => {
+        const ctx = setup();
         ctx.repository.chatViewModelRepository.setRequestState('running');
 
         await ctx.agentPdfMarksService.refresh();
 
-        expect(ctx.rpi.navigationDocToPdfRequest).not.toHaveBeenCalled();
-        expect(markedHunks(ctx)).toEqual([]);
+        expect(ctx.request).not.toHaveBeenCalled();
     });
 
-    test('гостю и в проекте Markdown отметок нет', async () => {
-        const ctx = setup(POSITIONS);
+    test('без правок, которые видны в PDF, запроса нет', async () => {
+        const ctx = setup();
+        ctx.repository.ideViewModelRepository.setHunks([
+            hunk({
+                id: 'c',
+                type: 'deleteLinesFromSegment',
+                segmentId: 1,
+                startLine: 1,
+                endLine: 1,
+            }),
+        ]);
+
+        await ctx.agentPdfMarksService.refresh();
+
+        expect(ctx.request).not.toHaveBeenCalled();
+    });
+
+    test('в проекте Markdown отметок нет', async () => {
+        const ctx = setup();
         ctx.repository.projectViewModelRepository.setProjectType('markdown');
 
         await ctx.agentPdfMarksService.refresh();
 
-        expect(ctx.rpi.navigationDocToPdfRequest).not.toHaveBeenCalled();
+        expect(ctx.request).not.toHaveBeenCalled();
         expect(
             ctx.repository.ideViewModelRepository.agentPdfMarks()
         ).toBeNull();
     });
 
-    test('правку, на которой сервер дал сбой, следующее обновление ищет снова', async () => {
-        const ctx = setup(POSITIONS);
-        const positions = navigation(POSITIONS);
-        let failing = true;
-        ctx.rpi.navigationDocToPdfRequest = jest.fn(
-            async (...args: Parameters<typeof positions>) =>
-                failing && args[1].segmentId === 2
-                    ? failed(500)
-                    : positions(...args)
-        ) as unknown as Rpi['navigationDocToPdfRequest'];
-
-        await ctx.agentPdfMarksService.refresh();
-        expect(markedHunks(ctx)).toEqual(['a']);
-
-        failing = false;
-        await ctx.agentPdfMarksService.refresh();
-        expect(markedHunks(ctx)).toEqual(['a', 'b']);
-    });
-
     test('щелчок по отметке открывает правку в редакторе с её первой строки', async () => {
-        const ctx = setup(POSITIONS);
+        const ctx = setup();
         const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
 
         expect(await ctx.agentPdfMarksService.openChange('b')).toBe(true);
@@ -476,7 +432,7 @@ describe('сервис отметок', () => {
     });
 
     test('принятую правку отметка уже не открывает', async () => {
-        const ctx = setup(POSITIONS);
+        const ctx = setup();
         ctx.repository.ideViewModelRepository.setHunks([]);
 
         expect(await ctx.agentPdfMarksService.openChange('b')).toBe(false);

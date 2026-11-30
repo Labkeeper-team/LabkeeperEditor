@@ -110,6 +110,9 @@ export const AgentSettings = ({
     const checkpointMode = useSelector(
         (state: StorageState) => state.persistence.agentCheckpointMode
     );
+    const pdfMarksShown = useSelector(
+        (state: StorageState) => !state.persistence.agentPdfMarksHidden
+    );
     const askBeforeRevert = useSelector(
         (state: StorageState) => !state.persistence.skipCheckpointRevertConfirm
     );
@@ -281,6 +284,28 @@ export const AgentSettings = ({
                                 />
                                 <span>
                                     {dictionary.agent_chat.compilation_allowed}
+                                </span>
+                            </label>
+                        </SettingsSection>
+                        {/* GH-190: отметки правок агента поверх PDF, без них места правок не запрашиваются */}
+                        <SettingsSection
+                            title={dictionary.agent_chat.pdf_marks}
+                            hint={dictionary.agent_chat.pdf_marks_hint}
+                        >
+                            <label className="agent-settings__check">
+                                <input
+                                    type="checkbox"
+                                    checked={pdfMarksShown}
+                                    onChange={(event) =>
+                                        dispatch(
+                                            controller.onAgentPdfMarksHiddenChangedRequest(
+                                                { value: !event.target.checked }
+                                            )
+                                        )
+                                    }
+                                />
+                                <span>
+                                    {dictionary.agent_chat.pdf_marks_shown}
                                 </span>
                             </label>
                         </SettingsSection>

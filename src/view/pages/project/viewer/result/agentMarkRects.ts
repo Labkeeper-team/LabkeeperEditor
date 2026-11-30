@@ -1,8 +1,4 @@
-import {
-    LINE_ASCENT_PT,
-    LINE_DESCENT_PT,
-    type AgentPdfMark,
-} from '../../../../../viewModel/domain/AgentPdfMarkLocator.ts';
+import type { HunkMark } from '../../../../../model/domain.ts';
 
 /** Строка текста на странице: верх и низ в pt от верха страницы */
 export interface PageTextBand {
@@ -28,7 +24,11 @@ export interface AgentMarkRect {
 /** Отметки ближе этого сливаются в одну: соседние правки в PDF читаются одним куском */
 const MERGE_GAP_PT = 2;
 
-const LINE_HEIGHT_PT = LINE_ASCENT_PT + LINE_DESCENT_PT;
+/** Высота строки текста, pt: столько занимает отметка, у которой низ оказался выше верха */
+const LINE_HEIGHT_PT = 16;
+
+/** Насколько строка текста может начинаться выше края отметки и всё равно считаться под ней, pt */
+const BAND_TOLERANCE_PT = 4;
 
 /** Нижний край текста на странице ниже from. Им заменяется край, который вышел за страницу */
 const lowestTextBelow = (
@@ -37,7 +37,7 @@ const lowestTextBelow = (
 ): number | null => {
     let lowest: number | null = null;
     for (const band of page.text) {
-        if (band.top >= from - LINE_DESCENT_PT) {
+        if (band.top >= from - BAND_TOLERANCE_PT) {
             lowest = Math.max(lowest ?? band.bottom, band.bottom);
         }
     }
@@ -50,7 +50,7 @@ const lowestTextBelow = (
  * тексту, пересекающиеся куски сливаются
  */
 export function agentMarkRects(
-    marks: ReadonlyArray<AgentPdfMark>,
+    marks: ReadonlyArray<HunkMark>,
     pages: ReadonlyArray<PdfPageGeometry | undefined>
 ): AgentMarkRect[] {
     const rects: AgentMarkRect[] = [];

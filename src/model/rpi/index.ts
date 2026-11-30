@@ -3,6 +3,7 @@ import {
     CompileErrorResultList,
     CompileSuccessResult,
     Hunk,
+    HunkMarks,
     LabkeeperFile,
     Program,
     Project,
@@ -170,6 +171,9 @@ export interface Rpi {
         projectId: string,
         position: ProgramDocumentPosition
     ): Promise<RequestResult<PdfPosition>>;
+
+    /** GH-190: места правок агента в последнем собранном PDF проекта */
+    hunkMarksRequest(projectId: string): Promise<RequestResult<HunkMarks>>;
 
     navigationPdfToDocRequest(
         projectId: string,

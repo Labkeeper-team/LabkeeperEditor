@@ -29,7 +29,7 @@ import {
     UserInfo,
 } from '../../model/domain.ts';
 import { BillingPricingResponse } from '../../model/rpi';
-import type { AgentPdfMarks } from '../domain/AgentPdfMarkLocator.ts';
+import type { HunkMarks } from '../../model/domain.ts';
 
 import { Language, Translations } from '../dictionaries';
 
@@ -292,6 +292,7 @@ class MockViewModelRepositoryState {
     agentMaxTokens: number = AGENT_DEFAULT_MAX_TOKENS;
     agentIterations: number = AGENT_DEFAULT_ITERATIONS;
     agentCompilationAllowed: boolean = true;
+    agentPdfMarksHidden: boolean = false;
     agentRunMode: AgentRunMode = AGENT_DEFAULT_RUN_MODE;
     crossBorderConsentAcceptedLocally: boolean = false;
     chatMessages: ChatMessage[] = [];
@@ -324,7 +325,7 @@ export const mockViewModelState = (): MockViewModelRepository => {
     let guestAgentHistory: AgentHistoryEntry[] = [];
     let programChangeRevision = 0;
     // в замыкании, а не в MockViewModelRepositoryState: снимки jest снимают состояние целиком
-    let agentPdfMarks: AgentPdfMarks | null = null;
+    let agentPdfMarks: HunkMarks | null = null;
     let agentPdfMarksLoading = false;
     let savedProgramRevision = 0;
     let textFileChangeRevision = 0;
@@ -580,6 +581,7 @@ export const mockViewModelState = (): MockViewModelRepository => {
             agentIterations: () => mockViewModelState.agentIterations,
             agentCompilationAllowed: () =>
                 mockViewModelState.agentCompilationAllowed,
+            agentPdfMarksHidden: () => mockViewModelState.agentPdfMarksHidden,
             agentRunMode: () => mockViewModelState.agentRunMode,
             agentCheckpointMode: () => mockViewModelState.agentCheckpointMode,
             agentCheckpointBase: (projectId) =>
@@ -601,6 +603,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
             setAgentIterations: (v) => (mockViewModelState.agentIterations = v),
             setAgentCompilationAllowed: (v) =>
                 (mockViewModelState.agentCompilationAllowed = v),
+            setAgentPdfMarksHidden: (v) =>
+                (mockViewModelState.agentPdfMarksHidden = v),
             setAgentRunMode: (v) => (mockViewModelState.agentRunMode = v),
             setCrossBorderConsentAcceptedLocally: (v) =>
                 (mockViewModelState.crossBorderConsentAcceptedLocally = v),
@@ -843,7 +847,7 @@ export interface IdeViewModelRepository {
     editorNavigationTarget: () => EditorNavigationTarget | null;
     hunks: () => Hunk[];
     pendingHunkIds: () => string[];
-    agentPdfMarks: () => AgentPdfMarks | null;
+    agentPdfMarks: () => HunkMarks | null;
     agentPdfMarksLoading: () => boolean;
 
     setPdfUpdated: (v: number) => void;
@@ -869,7 +873,7 @@ export interface IdeViewModelRepository {
     setEditorNavigationTarget: (target: EditorNavigationTarget | null) => void;
     setHunks: (hunks: Hunk[]) => void;
     setPendingHunkIds: (ids: string[]) => void;
-    setAgentPdfMarks: (marks: AgentPdfMarks | null) => void;
+    setAgentPdfMarks: (marks: HunkMarks | null) => void;
     setAgentPdfMarksLoading: (loading: boolean) => void;
     setCloneRequestState: (state: CloneRequestState) => void;
     setGetProjectRequestState: (state: GetProjectRequestState) => void;
@@ -1031,6 +1035,8 @@ export interface PersistenceViewModelRepository {
     agentMaxTokens: () => number;
     agentIterations: () => number;
     agentCompilationAllowed: () => boolean;
+    /** GH-190: человек скрыл отметки правок агента в PDF */
+    agentPdfMarksHidden: () => boolean;
     agentRunMode: () => AgentRunMode;
     agentCheckpointMode: () => AgentCheckpointMode;
     agentCheckpointBase: (projectId: string) => AgentCheckpointBase | undefined;
@@ -1047,6 +1053,7 @@ export interface PersistenceViewModelRepository {
     setAgentMaxTokens: (value: number) => void;
     setAgentIterations: (value: number) => void;
     setAgentCompilationAllowed: (value: boolean) => void;
+    setAgentPdfMarksHidden: (value: boolean) => void;
     setAgentRunMode: (value: AgentRunMode) => void;
     setLastOpenedProjectUuid: (uuid: string | undefined) => void;
     setLanguage: (language: Language) => void;

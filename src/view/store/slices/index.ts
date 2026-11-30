@@ -46,7 +46,7 @@ import {
     AgentRunMode,
 } from '../../../model/rpi/agentSocket.ts';
 import { PdfPosition } from '../../../model/rpi';
-import type { AgentPdfMarks } from '../../../viewModel/domain/AgentPdfMarkLocator.ts';
+import type { HunkMarks } from '../../../model/domain.ts';
 import { BillingPricingResponse } from '../../../model/rpi';
 import {
     AgentRequestState,
@@ -159,7 +159,7 @@ interface IdeState {
     hunks: Hunk[];
     pendingHunkIds: string[];
     /** GH-190: места правок агента в PDF, по адресу PDF, для которого найдены */
-    agentPdfMarks: AgentPdfMarks | null;
+    agentPdfMarks: HunkMarks | null;
     /** Места правок ищутся: на панели PDF плашка загрузки */
     agentPdfMarksLoading: boolean;
 }
@@ -176,6 +176,8 @@ interface PersistenceState {
     agentIterations: number;
     /** Галка компиляции агентом; срез, сохранённый до неё, получит true из начального состояния */
     agentCompilationAllowed: boolean;
+    /** GH-190: правки агента не отмечаются в PDF, и места их не запрашиваются. По умолчанию отмечаются */
+    agentPdfMarksHidden: boolean;
     /** Режим прогона агента; срез, сохранённый до него, получит agent из начального состояния */
     agentRunMode: AgentRunMode;
     /**
@@ -292,6 +294,7 @@ export const persistenceInitialState: PersistenceState = {
     agentMaxTokens: AGENT_DEFAULT_MAX_TOKENS,
     agentIterations: AGENT_DEFAULT_ITERATIONS,
     agentCompilationAllowed: true,
+    agentPdfMarksHidden: false,
     agentRunMode: AGENT_DEFAULT_RUN_MODE,
     crossBorderConsentAcceptedLocally: false,
     skipClearHistoryConfirm: false,

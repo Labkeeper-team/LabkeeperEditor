@@ -467,6 +467,10 @@ export const en: Translations = {
         compilation_allowed: 'Allow the agent to compile',
         compilation_allowed_hint:
             'The agent can build the document to check its changes. After a run with a build, the result opens',
+        pdf_marks: 'Edits in the PDF',
+        pdf_marks_shown: 'Mark agent edits in the PDF',
+        pdf_marks_hint:
+            'A green frame over the PDF shows where the agent changed the text. Click it to open the edit in the editor',
         settings: 'Agent settings',
         settings_close: 'Close settings',
         editing_locked:
