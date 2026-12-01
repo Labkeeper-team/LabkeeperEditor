@@ -475,6 +475,24 @@ export class RouteSetup {
         }, PERSISTENCE_VERSION);
     }
 
+    /** GH-190: отметки правок агента в PDF включены галкой в настройках агента, по умолчанию они скрыты */
+    async showAgentPdfMarks() {
+        await this.page.addInitScript((version) => {
+            const saved = window.localStorage.getItem('persist:PERSISTENCE');
+            const slice = saved ? JSON.parse(saved) : {};
+            window.localStorage.setItem(
+                'persist:PERSISTENCE',
+                JSON.stringify({
+                    ...slice,
+                    agentPdfMarksHidden: 'false',
+                    _persist:
+                        slice._persist ??
+                        JSON.stringify({ version, rehydrated: true }),
+                })
+            );
+        }, PERSISTENCE_VERSION);
+    }
+
     /** Помощь под результатом свёрнута: опыту про геометрию колонки она не должна отнимать высоту */
     async collapseHelp() {
         await this.page.addInitScript((version) => {

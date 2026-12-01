@@ -50,9 +50,14 @@ async function openProjectWithAgentChange(
     page: Page,
     path = `/project/${uuid}`,
     /** Сколько первых запросов мест получат 423: так прод отвечает сразу после прогона агента */
-    lockedRequests = 0
+    lockedRequests = 0,
+    /** Галка «Отмечать правки агента в PDF» включена заранее: по умолчанию отметки скрыты */
+    marksShown = true
 ) {
     const routeSetup = new RouteSetup(page);
+    if (marksShown) {
+        await routeSetup.showAgentPdfMarks();
+    }
     await routeSetup.setupGetUserInfoRequest();
     routeSetup.setupLatexProject();
     await routeSetup.setupGetProjectRequest(200, 'default', PROGRAM);
@@ -282,27 +287,35 @@ test('agent-mark-appears-in-agent-mode-once-the-latex-session-unlocks', async ({
     expect(placement?.top).toBeCloseTo(MARK_TOP_PT / PAGE_HEIGHT_PT, 2);
 });
 
-test('agent-marks-can-be-hidden-in-the-agent-settings-and-are-not-requested', async ({
+test('agent-marks-are-off-by-default-and-turned-on-in-the-agent-settings', async ({
     page,
 }) => {
     const { release, requests } = await openProjectWithAgentChange(
         page,
-        `/project/${uuid}/agent`
+        `/project/${uuid}/agent`,
+        0,
+        false
     );
     release();
-    await expect(firstPageMark(page)).toHaveCount(1, PDF_RENDER);
     const setting = page.getByRole('checkbox', {
         name: 'Mark agent edits in the PDF',
     });
 
-    await page.getByRole('button', { name: 'Agent settings' }).click();
-    // по умолчанию отметки показываются
-    await expect(setting).toBeChecked();
-    await setting.uncheck();
-
+    // по умолчанию отметок нет, и места правок даже не запрашиваются
+    await expect(
+        page.locator('[data-pdf-page="0"] .textLayer span').first()
+    ).toBeVisible(PDF_RENDER);
     await expect(firstPageMark(page)).toHaveCount(0);
+    expect(requests).toHaveLength(0);
+    await page.getByRole('button', { name: 'Agent settings' }).click();
+    await expect(setting).not.toBeChecked();
 
-    // настройка переживает перезагрузку, и места правок даже не запрашиваются.
+    await setting.check();
+
+    await expect(firstPageMark(page)).toHaveCount(1);
+    expect(requests).toHaveLength(1);
+
+    // включённая галка переживает перезагрузку.
     // redux-persist пишет в хранилище не сразу: перезагружаем после записи
     await expect
         .poll(() =>
@@ -314,17 +327,14 @@ test('agent-marks-can-be-hidden-in-the-agent-settings-and-are-not-requested', as
                     ).agentPdfMarksHidden
             )
         )
-        .toBe('true');
+        .toBe('false');
     await page.reload();
-    await expect(
-        page.locator('[data-pdf-page="0"] .textLayer span').first()
-    ).toBeVisible(PDF_RENDER);
-    await expect(firstPageMark(page)).toHaveCount(0);
-    expect(requests).toHaveLength(1);
-
-    await page.getByRole('button', { name: 'Agent settings' }).click();
-    await setting.check();
-
-    await expect(firstPageMark(page)).toHaveCount(1);
+    await expect(firstPageMark(page)).toHaveCount(1, PDF_RENDER);
     expect(requests).toHaveLength(2);
+
+    // снятая галка убирает отметки
+    await page.getByRole('button', { name: 'Agent settings' }).click();
+    await setting.uncheck();
+
+    await expect(firstPageMark(page)).toHaveCount(0);
 });

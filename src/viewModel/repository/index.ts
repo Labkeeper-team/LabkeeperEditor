@@ -292,7 +292,7 @@ class MockViewModelRepositoryState {
     agentMaxTokens: number = AGENT_DEFAULT_MAX_TOKENS;
     agentIterations: number = AGENT_DEFAULT_ITERATIONS;
     agentCompilationAllowed: boolean = true;
-    agentPdfMarksHidden: boolean = false;
+    agentPdfMarksHidden: boolean = true;
     agentRunMode: AgentRunMode = AGENT_DEFAULT_RUN_MODE;
     crossBorderConsentAcceptedLocally: boolean = false;
     chatMessages: ChatMessage[] = [];
