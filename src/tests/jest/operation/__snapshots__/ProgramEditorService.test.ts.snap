@@ -11,7 +11,7 @@ MockViewModelRepositoryState {
   "agentCompilationAllowed": true,
   "agentIterations": 500,
   "agentMaxTokens": 100000,
-  "agentPdfMarksHidden": false,
+  "agentPdfMarksHidden": true,
   "agentRunMode": "agent",
   "billingPaymentWidgetToken": undefined,
   "billingPricing": {
@@ -181,7 +181,7 @@ MockViewModelRepositoryState {
   "agentCompilationAllowed": true,
   "agentIterations": 500,
   "agentMaxTokens": 100000,
-  "agentPdfMarksHidden": false,
+  "agentPdfMarksHidden": true,
   "agentRunMode": "agent",
   "billingPaymentWidgetToken": undefined,
   "billingPricing": {

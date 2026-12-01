@@ -176,7 +176,11 @@ interface PersistenceState {
     agentIterations: number;
     /** Галка компиляции агентом; срез, сохранённый до неё, получит true из начального состояния */
     agentCompilationAllowed: boolean;
-    /** GH-190: правки агента не отмечаются в PDF, и места их не запрашиваются. По умолчанию отмечаются */
+    /**
+     * GH-190: правки агента не отмечаются в PDF, и места их не запрашиваются.
+     * По умолчанию скрыты: заказчик сначала проверяет отметки на проде и
+     * включает их у себя галкой в настройках агента
+     */
     agentPdfMarksHidden: boolean;
     /** Режим прогона агента; срез, сохранённый до него, получит agent из начального состояния */
     agentRunMode: AgentRunMode;
@@ -294,7 +298,7 @@ export const persistenceInitialState: PersistenceState = {
     agentMaxTokens: AGENT_DEFAULT_MAX_TOKENS,
     agentIterations: AGENT_DEFAULT_ITERATIONS,
     agentCompilationAllowed: true,
-    agentPdfMarksHidden: false,
+    agentPdfMarksHidden: true,
     agentRunMode: AGENT_DEFAULT_RUN_MODE,
     crossBorderConsentAcceptedLocally: false,
     skipClearHistoryConfirm: false,

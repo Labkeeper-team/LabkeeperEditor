@@ -174,9 +174,18 @@ describe('сервис отметок', () => {
         ],
     };
 
-    function setup(respond: () => RequestResult<HunkMarks> = () => ok(MARKS)) {
+    function setup(
+        respond: () => RequestResult<HunkMarks> = () => ok(MARKS),
+        marksShown = true
+    ) {
         const ctx = mockContext();
         const { repository, rpi } = ctx;
+        // по умолчанию отметки скрыты, человек включает их галкой в настройках агента
+        if (marksShown) {
+            repository.persistenceViewModelRepository.setAgentPdfMarksHidden(
+                false
+            );
+        }
         repository.userViewModelRepository.setUserInfo({
             email: USER_EMAIL,
             id: USER_ID,
@@ -227,6 +236,20 @@ describe('сервис отметок', () => {
         ctx.repository.ideViewModelRepository
             .agentPdfMarks()
             ?.marks.map((item) => item.hunkId);
+
+    test('по умолчанию отметки скрыты и места правок не запрашиваются', async () => {
+        const ctx = setup(() => ok(MARKS), false);
+
+        await ctx.agentPdfMarksService.refresh();
+
+        expect(
+            ctx.repository.persistenceViewModelRepository.agentPdfMarksHidden()
+        ).toBe(true);
+        expect(ctx.request).not.toHaveBeenCalled();
+        expect(
+            ctx.repository.ideViewModelRepository.agentPdfMarks()
+        ).toBeNull();
+    });
 
     test('места всех правок приходят одним запросом и привязаны к своему PDF', async () => {
         const ctx = setup();

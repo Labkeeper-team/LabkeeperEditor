@@ -95,6 +95,7 @@ async function openAgentRun(
     lockedForMs = 0
 ) {
     const routeSetup = new RouteSetup(page);
+    await routeSetup.showAgentPdfMarks();
     await routeSetup.setupGetUserInfoRequest();
     await routeSetup.acceptCrossBorderConsentLocally();
     routeSetup.setupLatexProject();
