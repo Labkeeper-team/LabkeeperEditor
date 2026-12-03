@@ -836,6 +836,8 @@ export const en: Translations = {
             oauthNoEmail:
                 'Your Yandex ID has no email. Add one in Yandex ID settings or sign in with email and password',
             unknownError: 'Unknown error',
+            // GH-302: nginx отвечает 429, когда входов или писем с адреса слишком много
+            tooManyRequests: 'Too many attempts, try again in a minute',
         },
     },
     loginModal: {

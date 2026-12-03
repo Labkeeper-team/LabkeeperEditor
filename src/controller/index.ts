@@ -158,9 +158,17 @@ export class Controller {
 
     onAppEnterWithOauthCodeRequest = createAsyncThunk(
         'onAppEnterWithOauthCode',
-        async ({ code, state }: { code: string; state: string }) => {
+        async ({
+            code,
+            state,
+            error,
+        }: {
+            code: string;
+            state: string;
+            error?: string;
+        }) => {
             await this.wrapper('onAppEnterWithOauthCode', () =>
-                this.startupService.onAppEnterWithOauthCode(code, state)
+                this.startupService.onAppEnterWithOauthCode(code, state, error)
             );
         }
     );
