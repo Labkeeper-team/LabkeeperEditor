@@ -66,6 +66,9 @@ export const useProjectHotkeys = () => {
         useAgentModeNavigation();
     const project = useSelector(useCurrentProject);
     const isReadonly = useSelector(useIsProjectReadonly);
+    const isAuthenticated = useSelector(
+        (state: StorageState) => state.user.isAuthenticated
+    );
     const errors = useSelector(useCompiledErrors);
     const activeTextFile = useSelector(
         (state: StorageState) => state.ide.activeTextFile
@@ -84,7 +87,10 @@ export const useProjectHotkeys = () => {
     // список сегментов с шапкой поиска и кнопкой добавления: в агентском режиме
     // и в открытом файле на его месте другое
     const segmentsShown = !isAgentMode && !activeTextFile && !activeImageFile;
-    const canEdit = Boolean(project) && !isReadonly;
+    // GH-291: у гостя объекта проекта нет, но документ свой и правится, как у вошедшего.
+    // Без этого у гостя молчали поиск, сборка из сегментов в чате, вкладки и агентский режим
+    const hasDocument = Boolean(project) || !isAuthenticated;
+    const canEdit = hasDocument && !isReadonly;
 
     /** На телефоне колонки это разные экраны: действие открывает свой */
     const showPane = (view: MobileView) => {
@@ -245,7 +251,7 @@ export const useProjectHotkeys = () => {
         },
         send_errors_to_agent: sendErrorsToAgent,
         viewer_pdf: () => {
-            if (!project) {
+            if (!hasDocument) {
                 return 'skip';
             }
             // на чужом проекте вкладок нет, колонка и так показывает результат
@@ -257,7 +263,7 @@ export const useProjectHotkeys = () => {
             return 'fired';
         },
         viewer_chat: () => {
-            if (!project || isReadonly) {
+            if (!canEdit) {
                 return 'skip';
             }
             // чат монтируем сразу: иначе набранное вслед ушло бы в сегмент, где стоял фокус
@@ -271,7 +277,7 @@ export const useProjectHotkeys = () => {
             return 'fired';
         },
         agent_mode: () => {
-            if (!project || isReadonly) {
+            if (!canEdit) {
                 return 'skip';
             }
             if (isAgentMode) {
