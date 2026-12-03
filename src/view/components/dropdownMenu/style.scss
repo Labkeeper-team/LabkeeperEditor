@@ -200,6 +200,14 @@ $dropdown-scaled-max-width: 200px;
     &--constrained {
         @include dropdown-wrapped-items;
     }
+
+    // GH-311: колонка ниже меню. Место и высоту задаёт DropdownMenu, лишнее прокручивается внутри
+    &--fixed {
+        position: fixed;
+        justify-content: flex-start;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
 }
 
 @media screen and (max-width: $dropdown-wrap-breakpoint) {
