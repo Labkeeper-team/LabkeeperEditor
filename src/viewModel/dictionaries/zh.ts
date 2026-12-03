@@ -987,6 +987,13 @@ export const zh: Translations = {
     },
     delete_files_modal: {
         title: '\u4F60\u5DF2\u4ECE\u4EE3\u7801\u4E2D\u79FB\u9664\u6240\u6709\u6587\u4EF6\u5F15\u7528\u3002\u662F\u5426\u8981\u4ECE\u9879\u76EE\u4E2D\u5220\u9664\u4EE5\u4E0B\u6587\u4EF6\uFF1F',
+        agent_title: '要从项目中删除该文件吗？',
+        agent_file_used: '项目代码中使用了该文件。删除后，指向它的链接将失效。',
+        agent_file_unused:
+            '该文件将从项目中删除，而不仅仅是从输入框上方的列表中移除。',
+        agent_irreversible: '此操作无法撤销。',
+        delete: '删除',
+        cancel: '取消',
     },
     privacy_policy_acceptance_modal: {
         title: '\u9690\u79C1\u653F\u7B56',

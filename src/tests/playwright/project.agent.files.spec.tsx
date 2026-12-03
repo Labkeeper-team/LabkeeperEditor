@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { RouteSetup } from './mock.routeSetUp.tsx';
-import { AgentHistoryEntry } from '../../model/domain.ts';
+import { AgentHistoryEntry, Program } from '../../model/domain.ts';
 
 /**
  * Файлы в чате агентского режима: файлового менеджера там нет, поэтому файл
@@ -29,16 +29,18 @@ async function openAgentMode(
         files = [],
         history = [],
         path = `/project/${uuid}/agent`,
+        program,
     }: {
         files?: ProjectFile[];
         history?: AgentHistoryEntry[];
         path?: string;
+        program?: Program;
     } = {}
 ) {
     const routeSetup = new RouteSetup(page);
     await routeSetup.setupGetUserInfoRequest(true);
     await routeSetup.acceptCrossBorderConsentLocally();
-    await routeSetup.setupGetProjectRequest(200, 'default');
+    await routeSetup.setupGetProjectRequest(200, 'default', program);
     await routeSetup.setupGetAllProjectsRequest();
     await routeSetup.setupSaveProgramRequest();
     await routeSetup.setupAgentHistoryRequest(history);
@@ -324,12 +326,51 @@ test('крестик у файла удаляет его после подтве
     const confirm = page.locator('.delete-files-modal');
     await expect(confirm).toContainText('data.csv');
     expect(deletes()).toEqual([]);
-    await confirm.getByRole('button', { name: 'Yes' }).click();
+    await confirm.getByRole('button', { name: 'Delete' }).click();
 
     await expect.poll(deletes).toEqual(['data.csv']);
     await expect(fileChips(page)).toHaveText(['plot.png']);
     // клик по крестику не дописывает файл в запрос
     expect(await promptText(page)).toBe('');
+});
+
+// GH-298: окно говорило «вы удалили все ссылки на файлы», хотя файл стоит в коде
+test('окно крестика говорит, используется ли файл в коде', async ({ page }) => {
+    await openAgentMode(page, {
+        files: [{ fileName: 'plot.png' }, { fileName: 'data.csv' }],
+        program: {
+            segments: [
+                {
+                    id: 1,
+                    type: 'md',
+                    text: '![plot](https://files.labkeeper.io/storage/plot.png)',
+                    parameters: { visible: true },
+                },
+            ],
+            parameters: { roundStrategy: 'noRound' },
+        },
+    });
+    const confirm = page.locator('.delete-files-modal');
+    const explanation = page.getByTestId('delete-files-explanation');
+
+    await fileChips(page).first().hover();
+    await page
+        .getByRole('button', { name: 'Delete the file plot.png' })
+        .click();
+    await expect(confirm).toContainText('Delete the file from the project?');
+    await expect(confirm).not.toContainText('You removed all file links');
+    await expect(explanation).toContainText(
+        'The file is used in the project code'
+    );
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+
+    await fileChips(page).nth(1).hover();
+    await page
+        .getByRole('button', { name: 'Delete the file data.csv' })
+        .click();
+    await expect(explanation).toContainText(
+        'not just from the list above the prompt'
+    );
 });
 
 test('крестик без подтверждения файл не удаляет', async ({ page }) => {
@@ -343,7 +384,7 @@ test('крестик без подтверждения файл не удаля�
         .click();
     await page
         .locator('.delete-files-modal')
-        .getByRole('button', { name: 'No' })
+        .getByRole('button', { name: 'Cancel' })
         .click();
 
     await expect(page.locator('.delete-files-modal')).toHaveCount(0);

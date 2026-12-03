@@ -808,6 +808,12 @@ export interface Translations {
     };
     delete_files_modal: {
         title: string;
+        agent_title: string;
+        agent_file_used: string;
+        agent_file_unused: string;
+        agent_irreversible: string;
+        delete: string;
+        cancel: string;
     };
     privacy_policy_acceptance_modal: {
         title: string;
