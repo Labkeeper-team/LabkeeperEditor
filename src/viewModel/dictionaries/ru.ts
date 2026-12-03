@@ -616,6 +616,7 @@ export const ru: Translations = {
         editor: 'Редактор',
         pdf: 'PDF',
         chat: 'Агент',
+        to_agent: 'Открыть агента',
     },
     tokens_page: {
         title: 'Пополните баланс токенов',

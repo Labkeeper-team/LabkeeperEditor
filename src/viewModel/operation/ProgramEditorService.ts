@@ -918,6 +918,23 @@ export class ProgramEditorService {
         return true;
     };
 
+    /**
+     * GH-307: на телефоне стрелка в шапке без собранного PDF молчала и
+     * выглядела рабочей. Теперь говорит, что сначала нужна сборка
+     */
+    onSyncWithoutPdf = (direction: 'toPdf' | 'toEditor') => {
+        this.track(
+            direction === 'toPdf'
+                ? Events.EVENT_SYNC_TO_PDF
+                : Events.EVENT_SYNC_TO_EDITOR,
+            { direction, outcome: 'no_pdf' }
+        );
+        this.repository.toast(
+            this.repository.dictionary.synctex.errors.no_pdf,
+            'info'
+        );
+    };
+
     onSyncEditorToPdf = async () => {
         this.track(Events.EVENT_SYNC_TO_PDF, { direction: 'toPdf' });
         if (!this.canUseSynctexNavigation()) {

@@ -17,6 +17,7 @@ import { AgentChat } from './chat';
 import { useIsAgentMode } from '../../../hooks/useAgentMode';
 import { useDictionary } from '../../../store/selectors/translations';
 import { useHelpRoom } from './useHelpRoom.ts';
+import { MobileAgentButton } from './MobileAgentButton.tsx';
 
 import '../editor/ide/header/settingsButtons/markdownType/style.scss';
 
@@ -67,6 +68,7 @@ export const Viewer = () => {
                             gap: 8,
                         }}
                     >
+                        <MobileAgentButton />
                         <SynctexButton direction="toEditor" />
                     </div>
                 ) : null}

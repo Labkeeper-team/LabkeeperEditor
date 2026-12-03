@@ -572,6 +572,7 @@ export interface Translations {
         editor: string;
         pdf: string;
         chat: string;
+        to_agent: string;
     };
     tokens_page: {
         title: string;
