@@ -12,6 +12,8 @@ export const Events = {
     EVENT_MOVE_SEGMENT: 'segment_move',
     EVENT_INSERT_SEGMENT_BETWEEN: 'segment_insert_between',
     EVENT_PRINT: 'print_doc',
+    // GH-315: «Сохранить PDF» после сборки с ошибками, в action что выбрал человек
+    EVENT_SAVE_PDF_WARNING: 'save_pdf_warning',
     EVENT_QR_V1: 'qr_v1',
     EVENT_PAYMENT_REQUIRED: 'payment_required',
     EVENT_PAYMENT_STARTED: 'payment_started',
@@ -170,6 +172,7 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_ERROR]: 'Run error',
     [Events.EVENT_MOVE_SEGMENT]: 'Segment moved',
     [Events.EVENT_PRINT]: 'Save PDF clicked',
+    [Events.EVENT_SAVE_PDF_WARNING]: 'Save PDF warning',
     [Events.EVENT_QR_V1]: 'QR v1',
     [Events.EVENT_PAYMENT_REQUIRED]: 'Payment required',
     [Events.EVENT_PAYMENT_STARTED]: 'Payment started',

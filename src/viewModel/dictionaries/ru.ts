@@ -20,6 +20,14 @@ export const ru: Translations = {
     label_add_markdown: 'Маркдаун',
     label_add_markdown_short: 'MD',
     label_save_to_pdf: 'Сохранить в PDF',
+    // GH-315: «Сохранить PDF» после сборки с ошибками
+    save_pdf_warning: {
+        title: 'PDF собран с ошибками ({count}) и может быть неполным',
+        first_error: 'Первая ошибка',
+        save_anyway: 'Всё равно сохранить',
+        show_errors: 'Показать ошибки',
+        fix_with_agent: 'Исправить с агентом',
+    },
     label_problems: 'Проблемы',
     label_add_code: 'Вычисление',
     label_add_latex: 'Latex',

@@ -22,6 +22,13 @@ export const en: Translations = {
     label_add_more: 'Add',
     label_add_more_short: 'More',
     label_save_to_pdf: 'Save to PDF',
+    save_pdf_warning: {
+        title: 'The PDF was built with errors ({count}) and may be incomplete',
+        first_error: 'First error',
+        save_anyway: 'Save anyway',
+        show_errors: 'Show errors',
+        fix_with_agent: 'Fix with the agent',
+    },
     label_problems: 'Problems',
 
     short_segment: {

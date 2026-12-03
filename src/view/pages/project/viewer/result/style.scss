@@ -142,3 +142,53 @@
         transform: rotate(360deg);
     }
 }
+
+// GH-315: предупреждение перед сохранением PDF, собранного с ошибками
+.save-pdf-warning {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 520px;
+    padding: 28px 32px;
+    box-sizing: border-box;
+
+    &__title {
+        margin: 0;
+        font-size: 18px;
+        line-height: 24px;
+        font-weight: 600;
+        color: $gray-10;
+    }
+
+    &__error {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    &__label {
+        font-size: 13px;
+        line-height: 18px;
+        color: $gray-20;
+    }
+
+    &__message {
+        display: block;
+        padding: 8px 10px;
+        border-radius: 6px;
+        background: $gray-60;
+        color: $red-10;
+        font-size: 13px;
+        line-height: 18px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 120px;
+        overflow-y: auto;
+    }
+
+    &__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}

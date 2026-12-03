@@ -42,6 +42,13 @@ export interface Translations {
     label_add_more_short: string;
     label_add_code: string;
     label_save_to_pdf: string;
+    save_pdf_warning: {
+        title: string;
+        first_error: string;
+        save_anyway: string;
+        show_errors: string;
+        fix_with_agent: string;
+    };
     label_problems: string;
 
     short_segment: {
