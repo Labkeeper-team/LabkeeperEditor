@@ -267,6 +267,40 @@ test('f3-and-shift-f3-step-through-matches', async ({ page }) => {
     ]);
 });
 
+// GH-291: у гостя нет объекта проекта, и сочетания молчали, хотя поле поиска на месте
+test('a-guest-searches-with-ctrl-f-and-f3-and-switches-the-viewer', async ({
+    page,
+}) => {
+    const routeSetup = new RouteSetup(page);
+    await routeSetup.setupGetUserInfoRequest(false);
+    await routeSetup.acceptCrossBorderConsentLocally();
+    await routeSetup.setupGuestProgram(PROGRAM);
+    await routeSetup.setupAgentSocket([]);
+    await page.goto('/project/default');
+    await expect(segment(page, 0)).toBeVisible({ timeout: 20000 });
+    const mod = (await page.evaluate(
+        () =>
+            /mac/i.test(navigator.userAgent) &&
+            !/iphone|ipad|ipod/i.test(navigator.userAgent)
+    ))
+        ? 'Meta'
+        : 'Control';
+    await segment(page, 0).click();
+
+    await page.keyboard.press(`${mod}+f`);
+    await expect(searchField(page)).toBeFocused();
+    await expect(page.locator('.cm-search')).toHaveCount(0);
+    await page.keyboard.type('foo');
+    await page.keyboard.press('F3');
+    await expect(page.locator('.highlight-text-editor--current')).toHaveCount(
+        1
+    );
+
+    await page.keyboard.press('Control+Alt+C');
+    await expect(page.locator('.agent-chat')).toBeVisible();
+    await expect(promptField(page)).toBeFocused();
+});
+
 test('ctrl-shift-e-shows-and-hides-the-files', async ({ page }) => {
     const { analytics, mod } = await openProject(page);
     const fileManager = page.locator('.manager-container');

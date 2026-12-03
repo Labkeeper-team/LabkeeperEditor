@@ -475,6 +475,29 @@ export class RouteSetup {
         }, PERSISTENCE_VERSION);
     }
 
+    /** Программа гостя: без входа документ живёт в срезе redux-persist, а не на сервере */
+    async setupGuestProgram(program: Program) {
+        await this.page.addInitScript(
+            ({ version, program }) => {
+                const saved = window.localStorage.getItem(
+                    'persist:PERSISTENCE'
+                );
+                const slice = saved ? JSON.parse(saved) : {};
+                window.localStorage.setItem(
+                    'persist:PERSISTENCE',
+                    JSON.stringify({
+                        ...slice,
+                        lastProgram: JSON.stringify(program),
+                        _persist:
+                            slice._persist ??
+                            JSON.stringify({ version, rehydrated: true }),
+                    })
+                );
+            },
+            { version: PERSISTENCE_VERSION, program }
+        );
+    }
+
     /** GH-190: отметки правок агента в PDF включены галкой в настройках агента, по умолчанию они скрыты */
     async showAgentPdfMarks() {
         await this.page.addInitScript((version) => {
