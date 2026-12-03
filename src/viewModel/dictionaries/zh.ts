@@ -24,6 +24,13 @@ export const zh: Translations = {
     label_add_more: '\u6DFB\u52A0',
     label_add_more_short: '\u66F4\u591A',
     label_save_to_pdf: '\u4FDD\u5B58\u4E3A PDF',
+    save_pdf_warning: {
+        title: 'PDF 在构建时出现错误（{count}），可能不完整',
+        first_error: '第一个错误',
+        save_anyway: '仍然保存',
+        show_errors: '查看错误',
+        fix_with_agent: '让智能体修复',
+    },
     label_problems: '\u95EE\u9898',
 
     short_segment: {
