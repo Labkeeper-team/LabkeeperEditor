@@ -10,7 +10,7 @@ import {
 import { logBreadcrumb } from '../../viewModel/utils/logBreadcrumb.ts';
 import { reportToSentry } from '../../viewModel/utils/reportUnexpectedError.ts';
 import { sentryIssueSearchUrl } from '../sentry/sentryUrl.ts';
-import { scrubCaptcha } from '../sentry/scrubCaptcha.ts';
+import { scrubAnalyticsPayload, scrubAnalyticsUrl } from './scrubUrl.ts';
 import { isAnalyticsDisabled } from '../analyticsFlag.ts';
 import {
     adoptAnalyticsSessionId,
@@ -195,10 +195,16 @@ export class OpenPanelService implements ObserverService {
             // до профиля события копятся в SDK: без profileId сервер записал бы их на deviceId,
             // и в OpenPanel появился бы безымянный профиль Anonymous. Открывает очередь init
             disabled: true,
+            // GH-314: SDK кладёт в каждое событие полный адрес вкладки, а на /oauth2/code
+            // в нём код и state OAuth. Фильтр видит событие до отправки и чистит адреса
+            filter: (payload) => {
+                scrubAnalyticsPayload(payload);
+                return true;
+            },
         });
         // SDK кладёт document.referrer во все события, а после перехода с адреса e2e там токен обхода капчи
         this.op.setGlobalProperties({
-            __referrer: scrubCaptcha(document.referrer),
+            __referrer: scrubAnalyticsUrl(document.referrer),
             ...(readOpenPanelAttribution() ?? {}),
         });
         return true;
