@@ -32,6 +32,7 @@ import {
 } from './segmentSpellcheck';
 import { segmentEditorSelectionGutterFix } from './segmentEditorSelectionGutterFix';
 import { segmentEditorScaleLayoutSync } from './segmentEditorScaleLayoutSync';
+import { LATEX_PASTE_FILTER } from './latexPasteFilter';
 
 import './style.scss';
 
@@ -839,6 +840,11 @@ export const SegmentEditor = memo(
             [props.index]
         );
 
+        const latexPasteFilter = useMemo(
+            () => (segment?.type === 'latex' ? LATEX_PASTE_FILTER : null),
+            [segment?.type]
+        );
+
         const contentAttrsExtension = useMemo(
             () =>
                 segment?.type === 'md' ||
@@ -888,6 +894,7 @@ export const SegmentEditor = memo(
                 latexSpellLint,
                 computationalSpellLint,
                 segmentSelectionGutterFix,
+                latexPasteFilter,
                 // Держим contentAttributes последним, чтобы не дать языковым
                 // extension'ам (например TeX) переопределить spellcheck.
                 contentAttrsExtension,
@@ -905,6 +912,7 @@ export const SegmentEditor = memo(
             latexSpellLint,
             computationalSpellLint,
             segmentSelectionGutterFix,
+            latexPasteFilter,
             contentAttrsExtension,
         ]);
 

@@ -174,6 +174,25 @@ export interface Translations {
         two_meaning_digits: string;
         three_meaning_digits: string;
     };
+    latex_hints: {
+        place: string;
+        bracket_after_line_break: string;
+        tikz_package_missing: string;
+        text_after_end_document: string;
+        foreach_in_axis: string;
+        asbuk_counter: string;
+        unclosed_environment: string;
+        cyrillic_index: string;
+        non_breaking_spaces: string;
+        text_before_begin_document: string;
+        package_without_preamble: string;
+        preamble_in_body: string;
+        fix_escape_bracket: string;
+        fix_add_tikz: string;
+        fix_add_asbuk_counter: string;
+        fix_wrap_cyrillic_index: string;
+        fix_replace_nbsp: string;
+    };
     latex_compiler: {
         label: string;
         pdflatex: string;

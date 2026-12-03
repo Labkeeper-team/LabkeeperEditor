@@ -171,6 +171,36 @@ export const en: Translations = {
         two_meaning_digits: 'Two significant digits of the error',
         three_meaning_digits: 'Three significant digits of the error',
     },
+    latex_hints: {
+        place: 'segment {segment}, line {line}',
+        bracket_after_line_break:
+            'A [ right after \\\\ is read as the size of a skip ({place}), so the line or the year disappears. Write \\\\{}[ or \\\\ \\relax [.',
+        tikz_package_missing:
+            'A TikZ picture without its package ({place}): the preamble has no \\usepackage{tikz}, so the PDF shows the code instead of the picture.',
+        text_after_end_document:
+            'Text after \\end{document} ({place}) will not get into the PDF. The project seems to hold two documents: keep one preamble and one \\end{document}.',
+        foreach_in_axis:
+            'pgfplots cannot read \\foreach with \\pgfmathsetmacro inside axis ({place}). Use \\pgfplotsinvokeforeach or put numbers instead of macros.',
+        asbuk_counter:
+            'label=\\asbuk* does not work with enumitem as is ({place}). Add \\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б} to the preamble or use \\alph*.',
+        unclosed_environment:
+            'The {environment} environment is opened ({place}) but never closed: add \\end{{environment}}.',
+        cyrillic_index:
+            'A Cyrillic letter in a formula index ({place}) breaks the pdfLaTeX build. Wrap it in \\text{}: x_{\\text{в}} (needs amsmath).',
+        non_breaking_spaces:
+            'The code holds {count} non-breaking spaces from copied text ({place}). LaTeX takes them for part of a word, and commands break.',
+        text_before_begin_document:
+            'Text or a picture stands before \\begin{document}. Move it below: only \\documentclass and \\usepackage go before \\begin{document}.',
+        package_without_preamble:
+            '\\usepackage only works in the preamble. Click the "LaTeX heading" card above the segments and add the package there before \\begin{document}.',
+        preamble_in_body:
+            'Preamble commands come after \\begin{document} ({place}): a segment seems to hold a whole document with its own preamble. Keep one preamble at the start of the project.',
+        fix_escape_bracket: 'Put \\\\{} before [',
+        fix_add_tikz: 'Add \\usepackage{tikz}',
+        fix_add_asbuk_counter: 'Add to the preamble',
+        fix_wrap_cyrillic_index: 'Wrap indexes in \\text{}',
+        fix_replace_nbsp: 'Replace with ordinary spaces',
+    },
     latex_compiler: {
         label: 'LaTeX compiler',
         pdflatex: 'pdfLaTeX',
