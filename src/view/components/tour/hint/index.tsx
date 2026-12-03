@@ -1,6 +1,7 @@
 import { Tooltip } from 'react-tooltip';
 import { HintProps } from './model';
 import { useIsMobile } from '../../../hooks/useMobile';
+import { HOVER_CLOSE_DELAY_MS } from '../../../hooks/useHoverIntentClose';
 
 import './style.scss';
 
@@ -20,6 +21,9 @@ export const Hint = (props: HintProps) => {
             <Tooltip
                 wrapper={'div'}
                 openOnClick={isMobile}
+                // GH-303: как и остальные подсказки, закрывается не сразу после ухода курсора
+                delayHide={isMobile ? undefined : HOVER_CLOSE_DELAY_MS}
+                clickable
                 portalRoot={document.body}
                 positionStrategy="fixed"
                 style={{

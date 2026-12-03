@@ -14,6 +14,7 @@ import classNames from 'classnames';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useIsMobile } from '../../hooks/useMobile';
 import { DropdownCloseContext } from './context';
+import { useHoverIntentClose } from '../../hooks/useHoverIntentClose';
 
 /** Зазор между меню и краем колонки, которая его обрезает */
 const MENU_EDGE_GAP = 8;
@@ -104,7 +105,12 @@ export const DropdownMenu = (
         };
     }, [showMenu]);
 
+    const { scheduleClose, cancelClose } = useHoverIntentClose(() =>
+        setShowMenu(false)
+    );
+
     const onHide = () => {
+        cancelClose();
         setShowMenu(false);
     };
 
@@ -212,7 +218,9 @@ export const DropdownMenu = (
     return (
         <div
             ref={rootRef}
-            onMouseLeave={useFullScreen ? undefined : onHide}
+            // GH-303: уход курсора закрывает меню не сразу, вернулся за 300 мс и меню на месте
+            onMouseLeave={useFullScreen ? undefined : scheduleClose}
+            onMouseEnter={useFullScreen ? undefined : cancelClose}
             style={{ position: 'relative' }}
         >
             <div
@@ -234,6 +242,7 @@ export const DropdownMenu = (
                 })}
                 onClick={() => {
                     if (props.clickable === undefined || props.clickable) {
+                        cancelClose();
                         setShowMenu(!showMenu);
                     }
                 }}

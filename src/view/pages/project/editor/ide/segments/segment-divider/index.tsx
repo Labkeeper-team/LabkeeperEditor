@@ -19,6 +19,8 @@ import { controller } from '../../../../../../../main.tsx';
 import { AppDispatch } from '../../../../../../store';
 import { EditorTypeDivider, SegmentDividerProps } from './model.ts';
 
+import { useHoverIntentClose } from '../../../../../../hooks/useHoverIntentClose';
+
 import './style.scss';
 
 export const SegmentDivider: React.FC<SegmentDividerProps> = ({
@@ -31,6 +33,9 @@ export const SegmentDivider: React.FC<SegmentDividerProps> = ({
 
     const [isOpen, setIsOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
+    const { scheduleClose, cancelClose } = useHoverIntentClose(() =>
+        setIsOpen(false)
+    );
     const dictionary = useSelector(useDictionary);
 
     useEffect(() => {
@@ -108,12 +113,18 @@ export const SegmentDivider: React.FC<SegmentDividerProps> = ({
     return (
         <div className="segment-divider">
             <div className="divider-line" />
-            <div ref={containerRef} className="divider-button-container">
+            <div
+                ref={containerRef}
+                className="divider-button-container"
+                // GH-303: курсор вернулся к кнопке или в список, и закрытие отменяется
+                onMouseEnter={cancelClose}
+            >
                 <button
                     className={classNames('divider-button', { active: isOpen })}
                     disabled={projectIsReadonly}
                     onClick={() => {
                         if (projectIsReadonly) return;
+                        cancelClose();
                         setIsOpen(!isOpen);
                     }}
                 >
@@ -122,7 +133,8 @@ export const SegmentDivider: React.FC<SegmentDividerProps> = ({
                 {isOpen && !projectIsReadonly && (
                     <div
                         className="divider-dropdown"
-                        onMouseLeave={() => setIsOpen(false)}
+                        onMouseLeave={scheduleClose}
+                        onMouseEnter={cancelClose}
                     >
                         {editorTypes.map(({ type, text }) => {
                             return (

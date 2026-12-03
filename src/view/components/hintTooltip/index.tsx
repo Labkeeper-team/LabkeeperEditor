@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import { Tooltip, type PlacesType, type VariantType } from 'react-tooltip';
+import { HOVER_CLOSE_DELAY_MS } from '../../hooks/useHoverIntentClose';
 
 /**
  * Всплывающая подсказка. Якорь помечается data-tooltip-id и
@@ -31,6 +32,9 @@ export const HintTooltip = ({
         <Tooltip
             id={id}
             closeEvents={isMobile ? {} : { blur: true, mouseleave: true }}
+            // GH-303: подсказка ждёт, пока курсор дойдёт до неё, и в ней можно задержаться
+            delayHide={isMobile ? undefined : HOVER_CLOSE_DELAY_MS}
+            clickable
             disableTooltip={disableTooltip}
             globalCloseEvents={{
                 clickOutsideAnchor: true,
