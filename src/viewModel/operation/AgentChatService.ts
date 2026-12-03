@@ -877,12 +877,11 @@ export class AgentChatService {
                 'error'
             );
         }
-        // в агентском режиме кнопки «Выполнить» нет, и без сборки PDF показывал бы откаченные правки
-        if (isAgentModePath(this.repository.location())) {
-            await this.compilationService.runCompilation({
-                reason: 'agent_rollback',
-            });
-        }
+        // GH-310: без сборки PDF показывал бы откаченные правки. Раньше собирали только
+        // в агентском режиме, где нет «Выполнить», но на телефоне кнопки рядом с чатом тоже нет
+        await this.compilationService.runCompilation({
+            reason: 'agent_rollback',
+        });
     };
 
     /** Смена проекта: гасим сессию и чистим ленту, чтобы не показывать чужую историю. */

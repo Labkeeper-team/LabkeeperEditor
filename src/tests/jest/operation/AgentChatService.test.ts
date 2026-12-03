@@ -4068,7 +4068,7 @@ describe('agent checkpoints', () => {
         );
     });
 
-    /** Сборка после отката: кнопки «Выполнить» в агентском режиме нет */
+    /** Сборка после отката: без неё PDF показывал бы откаченные правки */
     function mockCompile(ctx: CheckpointCtx) {
         ctx.rpi.listHunksRequest = jest
             .fn()
@@ -4105,7 +4105,8 @@ describe('agent checkpoints', () => {
         ]);
     });
 
-    test('revert-from-the-editor-does-not-compile', async () => {
+    // GH-310: на телефоне агентского режима нет, и PDF после отката оставался прежним
+    test('revert-from-the-editor-compiles-the-document-too', async () => {
         const ctx = checkpointSetup(`/project/${PROJECT_ID}`);
         await runWithEntry(ctx);
         const compile = mockCompile(ctx);
@@ -4113,7 +4114,8 @@ describe('agent checkpoints', () => {
         await ctx.agentChatService.onCheckpointRevert();
 
         expect(ctx.rpi.deleteAgentHistoryEntryRequest).toHaveBeenCalled();
-        expect(compile).not.toHaveBeenCalled();
+        expect(compile).toHaveBeenCalledTimes(1);
+        expect(compile).toHaveBeenCalledWith(PROJECT_ID);
     });
 
     test('failed-revert-does-not-compile', async () => {

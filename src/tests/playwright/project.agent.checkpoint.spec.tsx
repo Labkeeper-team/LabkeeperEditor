@@ -579,11 +579,16 @@ test('editor-tab-chat-frames-the-run-and-reverts-it', async ({ page }) => {
         .poll(() => server.hunkDeletes)
         .toEqual([{ id: 'h1', revert: true }]);
     await expect.poll(() => server.entryDeletes).toEqual(['e1']);
+    // GH-310: и рядом с редактором документ после отката собирается сам, иначе PDF
+    // показывал бы откаченное. Как после любой сборки, колонка показывает результат
+    await expect.poll(() => server.compiles).toBe(1);
+    await expect(
+        page.getByRole('tab', { name: 'Final document' })
+    ).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'AI agent' }).click();
     await expect(page.locator('.agent-chat__request-text')).toHaveText([
         'старый запрос',
     ]);
-    // рядом с редактором есть «Выполнить»: после отката документ сам не собирается
-    expect(server.compiles).toBe(0);
 });
 
 test('checkpoint-mode-survives-a-reload', async ({ page }) => {
@@ -598,4 +603,38 @@ test('checkpoint-mode-survives-a-reload', async ({ page }) => {
             .getByRole('group', { name: 'Reverting changes' })
             .getByRole('button', { name: 'Several requests' })
     ).toHaveAttribute('aria-pressed', 'true');
+});
+
+// GH-310: на телефоне агентского режима нет, и после отката PDF оставался прежним
+test.describe('на телефоне', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('откат собирает документ и показывает его', async ({ page }) => {
+        const server = await openAgentMode(page, {
+            runs: [{ hunkId: 'h1', entryId: 'e1' }],
+            path: `/project/${uuid}`,
+        });
+        const showAgent = async () => {
+            await page.locator('.mobile-view-switcher-bar__toggle').click();
+            await page.getByRole('option', { name: 'AI agent' }).click();
+        };
+        await showAgent();
+        await submitPrompt(page, 'добавь строку');
+        // после прогона телефон ведёт туда, где агент правил: к откату возвращаемся сами
+        await showAgent();
+
+        await revertButton(page).click();
+        await page
+            .getByRole('dialog', { name: 'Revert the changes?' })
+            .getByRole('button', { name: 'Revert 1 request' })
+            .click();
+
+        await expect.poll(() => server.compiles).toBe(1);
+        await expect(
+            page.locator('.mobile-view-switcher-bar__label')
+        ).toHaveText('PDF');
+        await expect(page.locator('.viewer-container')).toContainText(
+            'собранный после отката'
+        );
+    });
 });
