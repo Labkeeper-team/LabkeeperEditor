@@ -590,6 +590,47 @@ for (const size of [
     });
 }
 
+// GH-308, GH-299: клавиатура или раскрытая помощь урезают чат, и файлы из ряда уходят,
+// а их крестики оставались на пустом месте
+for (const size of [
+    { width: 390, height: 640 },
+    { width: 390, height: 500 },
+    { width: 390, height: 450 },
+]) {
+    test.describe(`чат урезан до ${size.width}x${size.height}`, () => {
+        test.use({ viewport: size });
+
+        test('крестик виден, только пока виден его файл', async ({ page }) => {
+            await openAgentMode(page, {
+                history: HISTORY,
+                files: [{ fileName: 'data.csv' }, { fileName: 'plot.png' }],
+            });
+            await page.locator('.agent-chat__field').waitFor();
+            await expect(fileChips(page)).toHaveCount(2);
+
+            const shown = await page
+                .locator('.agent-files__item')
+                .evaluateAll((items) =>
+                    items.map((item) => {
+                        const visible = (selector: string) => {
+                            const node = item.querySelector(selector);
+                            return Boolean(
+                                node && node.getClientRects().length > 0
+                            );
+                        };
+                        return {
+                            file: visible('.agent-files__file'),
+                            cross: visible('.agent-files__delete'),
+                        };
+                    })
+                );
+            expect(shown.map(({ cross }) => cross)).toEqual(
+                shown.map(({ file }) => file)
+            );
+        });
+    });
+}
+
 test.describe('телефон без клавиатуры', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
