@@ -52,9 +52,15 @@ export type EmailRequestState =
     | 'userExists'
     | 'validationError'
     | 'captchaError'
+    | 'tooManyRequests'
     | 'unknownError';
 export type CodeRequestState =
-    'unknown' | 'loading' | 'ok' | 'invalid' | 'unknownError';
+    | 'unknown'
+    | 'loading'
+    | 'ok'
+    | 'invalid'
+    | 'tooManyRequests'
+    | 'unknownError';
 export type PasswordRequestState =
     | 'unknown'
     | 'loading'
@@ -62,6 +68,7 @@ export type PasswordRequestState =
     | 'userNotFound'
     | 'userExists'
     | 'validationError'
+    | 'tooManyRequests'
     | 'unknownError';
 export type LoginRequestState =
     | 'unknown'
@@ -70,6 +77,7 @@ export type LoginRequestState =
     | 'bad_credentials'
     | 'oauth_error'
     | 'oauth_no_email'
+    | 'tooManyRequests'
     | 'unknownError';
 
 export type CloneRequestState = 'unknown' | 'ok' | 'error' | 'loading';

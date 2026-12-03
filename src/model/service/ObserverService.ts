@@ -43,6 +43,8 @@ export const Events = {
     EVENT_AUTH_EMAIL_SENT: 'auth_email_sent',
     EVENT_AUTH_CODE_SUBMITTED: 'auth_code_submitted',
     EVENT_AUTH_PASSWORD_SET: 'auth_password_set',
+    // GH-302: nginx ограничил частоту входа и регистрации, в endpoint какой запрос получил 429
+    EVENT_AUTH_RATE_LIMITED: 'auth_rate_limited',
     EVENT_LOGOUT_CONFIRMED: 'logout_confirmed',
     EVENT_PRIVACY_POLICY_ACCEPTED: 'privacy_policy_accepted',
     // GH-253: SmartCaptcha не загрузилась, причина в параметре reason
@@ -194,6 +196,7 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_AUTH_EMAIL_SENT]: 'Auth email sent',
     [Events.EVENT_AUTH_CODE_SUBMITTED]: 'Auth code submitted',
     [Events.EVENT_AUTH_PASSWORD_SET]: 'Auth password set',
+    [Events.EVENT_AUTH_RATE_LIMITED]: 'Auth rate limited',
     [Events.EVENT_LOGOUT_CONFIRMED]: 'Logout confirmed',
     [Events.EVENT_PRIVACY_POLICY_ACCEPTED]: 'Privacy policy accepted',
     [Events.EVENT_CAPTCHA_FAILED]: 'Captcha failed',

@@ -749,6 +749,7 @@ export interface Translations {
             oauthError: string;
             oauthNoEmail: string;
             unknownError: string;
+            tooManyRequests: string;
         };
     };
     loginModal: {

@@ -685,7 +685,8 @@ export class WebRpi implements Rpi {
     ): Promise<RequestResult> {
         return this.requestWrapper(
             'sendEmailWithCodeRequest',
-            [200, 400, 404, 406, 409],
+            // GH-302: 429 ставит nginx, когда писем с адреса слишком много
+            [200, 400, 404, 406, 409, 429],
             () =>
                 axios.post(URLS.Email, null, {
                     params: { email, registration, captcha },
@@ -698,7 +699,7 @@ export class WebRpi implements Rpi {
         email: string,
         code: string
     ): Promise<RequestResult<CodeValidationResponse>> {
-        return this.requestWrapper('checkCodeRequest', [200, 400], () =>
+        return this.requestWrapper('checkCodeRequest', [200, 400, 429], () =>
             axios.post<CodeValidationResponse>(URLS.Code, null, {
                 params: { email, code },
             })
@@ -713,7 +714,7 @@ export class WebRpi implements Rpi {
     ): Promise<RequestResult> {
         return this.requestWrapper(
             'setPasswordRequest',
-            [200, 400, 404, 409],
+            [200, 400, 404, 409, 429],
             () =>
                 axios.post(URLS.Password, null, {
                     params: { email, code, password, registration },
@@ -831,7 +832,7 @@ export class WebRpi implements Rpi {
         if (captcha) {
             params.append('captcha', captcha);
         }
-        return this.requestWrapper('formLoginRequest', [200, 401], () =>
+        return this.requestWrapper('formLoginRequest', [200, 401, 429], () =>
             axios.post(URLS.FormLogin, params)
         );
     }
@@ -840,13 +841,16 @@ export class WebRpi implements Rpi {
         code: string,
         state: string
     ): Promise<RequestResult> {
-        return this.requestWrapper('oauthCodeRequest', [200, 400, 401], () =>
-            axios.get(URLS.OauthCode + '/provider', {
-                params: {
-                    code: code,
-                    state: state,
-                },
-            })
+        return this.requestWrapper(
+            'oauthCodeRequest',
+            [200, 400, 401, 429],
+            () =>
+                axios.get(URLS.OauthCode + '/provider', {
+                    params: {
+                        code: code,
+                        state: state,
+                    },
+                })
         );
     }
 

@@ -27,6 +27,7 @@ export const BaseLayout = () => {
     const location = useLocation();
     const state = searchParams.get('state') || '';
     const code = searchParams.get('code') || '';
+    const oauthError = searchParams.get('error') || undefined;
     const dragCounter = useRef(0);
     const captcha = searchParams.get('captcha') || undefined;
     const isLandingPage =
@@ -82,6 +83,7 @@ export const BaseLayout = () => {
                     controller.onAppEnterWithOauthCodeRequest({
                         code: code,
                         state: state,
+                        error: oauthError,
                     })
                 );
             } else {
