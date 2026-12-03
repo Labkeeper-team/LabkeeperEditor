@@ -110,11 +110,114 @@ export function isInsideImageArgument(
     return pattern.test(text.slice(0, at));
 }
 
+/** Чем закрывается аргумент с адресом картинки */
+const IMAGE_ARGUMENT_CLOSE: Partial<Record<SegmentType, string>> = {
+    latex: '}',
+    md: ')',
+};
+
 /**
- * Куда и чем лёг загруженный файл. Картинка внутри аргумента, который ждёт её
- * адрес, встаёт одним адресом в месте курсора: целый блок с center внутри
+ * GH-312: аргумент с адресом, в котором стоит курсор, или null. Аргумент
+ * кончается своей скобкой, а если её нет, концом строки
+ */
+function imageArgumentAround(
+    segmentType: SegmentType | undefined,
+    text: string,
+    at: number
+): { value: string; end: number } | null {
+    const pattern = segmentType
+        ? IMAGE_ARGUMENT_BEFORE_CURSOR[segmentType]
+        : undefined;
+    const close = segmentType ? IMAGE_ARGUMENT_CLOSE[segmentType] : undefined;
+    if (!pattern || !close || !pattern.test(text.slice(0, at))) {
+        return null;
+    }
+    // шаблон не пускает скобок между открывающей и курсором: ближайшая и есть начало аргумента
+    const open = text.lastIndexOf(segmentType === 'md' ? '(' : '{', at - 1);
+    const lineEnd = text.indexOf('\n', at);
+    const rest = text.slice(at, lineEnd < 0 ? text.length : lineEnd);
+    const closing = rest.indexOf(close);
+    const argumentEnd = closing < 0 ? at + rest.length : at + closing;
+    return {
+        value: text.slice(open + 1, argumentEnd),
+        end: closing < 0 ? argumentEnd : argumentEnd + 1,
+    };
+}
+
+/** Разметка картинки целиком: Markdown, вызов image и \includegraphics */
+const IMAGE_CONSTRUCTS: Partial<Record<SegmentType, RegExp>> = {
+    // адрес и подпись в пределах строки: незакрытая разметка не тянется в следующий абзац
+    md: /!\[[^\]\n]*\]\([^()\n]*\)/g,
+    latex: /\\includegraphics\*?\s*(?:\[[^\]]*\]\s*)?\{[^{}\n]*\}/g,
+    computational: /image\(\s*"[^"\n]*"\s*\)/g,
+};
+
+/** Окружения, в которые картинку ставит и сама вставка, и шаблоны */
+const IMAGE_ENVIRONMENTS = ['center', 'figure', 'figure*', 'wrapfigure'];
+
+/**
+ * \includegraphics внутри center или figure: картинка это всё окружение, а
+ * если их несколько, внешнее. Иначе новая картинка встала бы внутрь той же
+ * figure, между center и подписью
+ */
+function withEnclosingEnvironment(
+    text: string,
+    start: number,
+    end: number
+): { start: number; end: number } {
+    let found = { start, end };
+    for (const environment of IMAGE_ENVIRONMENTS) {
+        const begin = text.lastIndexOf(`\\begin{${environment}}`, start);
+        if (begin < 0 || begin >= found.start) {
+            continue;
+        }
+        const finish = `\\end{${environment}}`;
+        // окружение, закрытое до картинки, её не обнимает
+        if (text.slice(begin, start).includes(finish)) {
+            continue;
+        }
+        const close = text.indexOf(finish, end);
+        if (close >= 0) {
+            found = {
+                start: begin,
+                end: Math.max(found.end, close + finish.length),
+            };
+        }
+    }
+    return found;
+}
+
+/** Разметка картинки, внутри которой стоит курсор: на её краях вставка ничего не ломает */
+function imageConstructAround(
+    segmentType: SegmentType | undefined,
+    text: string,
+    at: number
+): { start: number; end: number } | null {
+    const pattern = segmentType ? IMAGE_CONSTRUCTS[segmentType] : undefined;
+    if (!pattern) {
+        return null;
+    }
+    for (const match of text.matchAll(pattern)) {
+        const found = withEnclosingEnvironment(
+            text,
+            match.index,
+            match.index + match[0].length
+        );
+        if (found.start < at && at < found.end) {
+            return found;
+        }
+    }
+    return null;
+}
+
+/**
+ * Куда и чем лёг загруженный файл. Картинка в пустом аргументе, который ждёт
+ * её адрес, встаёт одним адресом в месте курсора: целый блок с center внутри
  * \includegraphics{} давал вложенную конструкцию, и компиляция падала с
- * непонятными человеку ошибками. Остальное встаёт разметкой на своей строке
+ * непонятными человеку ошибками (GH-289). GH-312: если там уже есть адрес или
+ * курсор стоит где угодно внутри разметки другой картинки, новая встаёт своей
+ * разметкой на строке за ней: раньше адреса склеивались в один. Остальное
+ * встаёт разметкой на своей строке
  */
 export function insertSegmentFile(
     kind: SegmentFileKind,
@@ -124,18 +227,27 @@ export function insertSegmentFile(
     url: string,
     fileName: string
 ): { text: string; cursor: number } {
-    if (kind === 'image' && isInsideImageArgument(segmentType, text, cursor)) {
-        const at = Math.min(Math.max(cursor, 0), text.length);
+    const at = Math.min(Math.max(cursor, 0), text.length);
+    const snippet = segmentFileSnippet(kind, segmentType, url, fileName);
+    if (kind !== 'image') {
+        return insertOnOwnLine(text, at, snippet);
+    }
+    const argument = imageArgumentAround(segmentType, text, at);
+    if (argument && argument.value.trim() === '') {
         return {
             text: `${text.slice(0, at)}${url}${text.slice(at)}`,
             cursor: at + url.length,
         };
     }
-    return insertOnOwnLine(
-        text,
-        cursor,
-        segmentFileSnippet(kind, segmentType, url, fileName)
-    );
+    const construct = imageConstructAround(segmentType, text, at);
+    if (construct) {
+        return insertOnOwnLine(text, construct.end, snippet);
+    }
+    // адрес без закрывающей скобки: разметка кончается с аргументом
+    if (argument) {
+        return insertOnOwnLine(text, argument.end, snippet);
+    }
+    return insertOnOwnLine(text, at, snippet);
 }
 
 /**
