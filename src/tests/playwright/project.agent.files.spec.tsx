@@ -683,3 +683,46 @@ test.describe('по-русски', () => {
             .toContain('Добавь в документ файл data.csv, который я загрузил');
     });
 });
+
+// GH-300: на телефоне лента истории сжималась до пятой части экрана: ряд файлов
+// с кнопкой загрузки второй строкой и высокое поле запроса забирали остальное
+for (const size of [
+    { width: 315, height: 631 },
+    { width: 390, height: 664 },
+]) {
+    test.describe(`телефон ${size.width}x${size.height} с историей`, () => {
+        test.use({ viewport: size });
+
+        test('лента занимает больше двух пятых экрана, кнопка загрузки в ряду с файлами', async ({
+            page,
+        }) => {
+            await openAgentMode(page, {
+                history: HISTORY,
+                files: [
+                    { fileName: 'experiment.png' },
+                    { fileName: 'ohm_law.csv' },
+                    { fileName: 'resonance.tex' },
+                ],
+            });
+            await page.locator('.agent-chat__field').waitFor();
+
+            const layout = await page.evaluate(() => {
+                const box = (selector: string) =>
+                    document.querySelector(selector)!.getBoundingClientRect();
+                return {
+                    transcript: box('.agent-chat__transcript').height,
+                    viewport: window.innerHeight,
+                    upload: box('.agent-files__upload'),
+                    file: box('.agent-files__file'),
+                };
+            });
+            expect(layout.transcript / layout.viewport).toBeGreaterThan(0.4);
+            // одна строка: кнопка на высоте файлов, а не под ними
+            expect(Math.abs(layout.upload.top - layout.file.top)).toBeLessThan(
+                2
+            );
+            await expect(uploadButton(page)).toBeVisible();
+            expect(await promptFieldProblems(page)).toEqual([]);
+        });
+    });
+}
