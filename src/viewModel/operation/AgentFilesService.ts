@@ -76,7 +76,10 @@ export class AgentFilesService {
         if (!file) {
             return;
         }
-        this.repository.settingsViewModelRepository.setFilesToDelete([file]);
+        this.repository.settingsViewModelRepository.setFilesToDelete(
+            [file],
+            'agent_files'
+        );
     };
 
     onFileMentioned = (name: string): void => {

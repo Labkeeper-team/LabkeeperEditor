@@ -894,6 +894,14 @@ export const en: Translations = {
     },
     delete_files_modal: {
         title: 'You removed all file links from your code. Do you want to delete the following files from the project?',
+        agent_title: 'Delete the file from the project?',
+        agent_file_used:
+            'The file is used in the project code. Once it is deleted, the links to it will stop working.',
+        agent_file_unused:
+            'The file will be deleted from the project, not just from the list above the prompt.',
+        agent_irreversible: 'This cannot be undone.',
+        delete: 'Delete',
+        cancel: 'Cancel',
     },
     privacy_policy_acceptance_modal: {
         title: 'Privacy Policy',

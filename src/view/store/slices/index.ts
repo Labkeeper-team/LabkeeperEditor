@@ -53,6 +53,7 @@ import {
     ChatMessage,
     EditorNavigationTarget,
     HistoryRequestState,
+    FilesToDeleteReason,
     MobileView,
     SearchCurrentMatch,
     ViewerTab,
@@ -80,6 +81,8 @@ interface SettingsState {
     showPrivacyPolicyAcceptanceModal: boolean;
     showCrossBorderConsentModal: boolean;
     filesToDelete: LabkeeperFile[];
+    /** GH-298: почему спрашиваем об удалении, от этого зависит текст окна */
+    filesToDeleteReason: FilesToDeleteReason;
     captchaBypassToken: string | undefined;
     currentFolderPath: string;
     ephemeralFolders: string[];
@@ -368,6 +371,7 @@ export const settingsInitialState: SettingsState = {
     showPrivacyPolicyAcceptanceModal: false,
     showCrossBorderConsentModal: false,
     filesToDelete: [],
+    filesToDeleteReason: 'unused_links',
     captchaBypassToken: undefined,
     currentFolderPath: '',
     ephemeralFolders: [],
