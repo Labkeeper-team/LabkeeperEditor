@@ -119,14 +119,16 @@
     }
 
     &__add {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         width: 28px;
         height: 28px;
+        padding: 0;
         border: 1px solid $green;
         border-radius: 50%;
         background: $green;
         color: $white;
-        font-size: 20px;
-        line-height: 20px;
         cursor: pointer;
 
         &:hover {
@@ -137,7 +139,14 @@
     }
 
     &__add-icon {
+        flex-shrink: 0;
+        width: 20px;
+        height: 20px;
         transition: opacity 0.2s ease;
+
+        path {
+            fill: currentColor;
+        }
     }
 
     // GH-266: на планшете шапка без уменьшения, и место нужно названию

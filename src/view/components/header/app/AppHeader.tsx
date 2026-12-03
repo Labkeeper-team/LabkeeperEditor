@@ -28,6 +28,7 @@ import { ContactModal } from '../contact/modal';
 import { Routes } from '../../../../viewModel/routes.ts';
 import { MobileViewSwitcher } from '../mobileViewSwitcher';
 import { useIsMobile } from '../../../hooks/useMobile';
+import { PlusIcon } from '../../../icons';
 
 import '../style.scss';
 import { PrivacyPolicyAcceptanceModal } from '../../../pages/project/modals/privacy-policy-acceptance';
@@ -124,9 +125,11 @@ export const AppHeader = () => {
                                         dictionary.header_menu.top_up_balance
                                     }
                                 >
-                                    <span className="header-tokens__add-icon">
-                                        +
-                                    </span>
+                                    {/* GH-299: знак шрифта Firefox на macOS ставил ниже центра */}
+                                    <PlusIcon
+                                        className="header-tokens__add-icon"
+                                        aria-hidden
+                                    />
                                 </button>
                             </div>
                         ) : null}
