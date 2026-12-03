@@ -617,6 +617,7 @@ export const en: Translations = {
         editor: 'Editor',
         pdf: 'PDF',
         chat: 'AI agent',
+        to_agent: 'Open the AI agent',
     },
     tokens_page: {
         title: 'Top up your token balance',

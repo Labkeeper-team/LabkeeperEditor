@@ -35,6 +35,9 @@ export const useSynctexNavigation = (direction: 'toPdf' | 'toEditor') => {
         (state: StorageState) => state.ide.synctexEditorPosition
     );
     const isMobile = useIsMobile();
+    const mobileView = useSelector(
+        (state: StorageState) => state.settings.mobileView
+    );
 
     const segmentCount = program?.segments?.length ?? 0;
     // в markdown переход по сегментам есть только на телефоне, на десктопе только SyncTeX в latex
@@ -123,8 +126,32 @@ export const useSynctexNavigation = (direction: 'toPdf' | 'toEditor') => {
         }
     };
 
+    /**
+     * GH-307, GH-299: на телефоне стрелка не выключается. «К коду» без PDF
+     * уводит к коду, где кнопка сборки, а с экрана PDF ещё и объясняет, почему
+     * не к месту. «К PDF» без PDF говорит, что сначала нужна сборка
+     */
+    const onActivateWithoutTarget = () => {
+        if (!isMobile) {
+            return;
+        }
+        // в Markdown без PDF стрелка выключена только у пустого документа: PDF тут ни при чём
+        if (isToPdf) {
+            if (isLatexMode) {
+                dispatch(controller.onSyncWithoutPdfRequest('toPdf'));
+            }
+            return;
+        }
+        if (mobileView === 'pdf' && isLatexMode) {
+            dispatch(controller.onSyncWithoutPdfRequest('toEditor'));
+        }
+        dispatch(setMobileView('editor'));
+        resetLockedViewportScrollAfterFocus();
+    };
+
     const onActivate = () => {
         if (!canNavigate) {
+            onActivateWithoutTarget();
             return;
         }
         if (isLatexMode) {
@@ -134,5 +161,17 @@ export const useSynctexNavigation = (direction: 'toPdf' | 'toEditor') => {
         onActivateMarkdown();
     };
 
-    return { visible, canNavigate, title, isToPdf, onActivate };
+    // на телефоне «к коду» уводит к коду и без PDF, а «к PDF» хотя бы объясняет, что его нет
+    const actsWithoutTarget = isMobile;
+    const looksDisabled = !canNavigate && !(isMobile && !isToPdf);
+
+    return {
+        visible,
+        canNavigate,
+        actsWithoutTarget,
+        looksDisabled,
+        title,
+        isToPdf,
+        onActivate,
+    };
 };

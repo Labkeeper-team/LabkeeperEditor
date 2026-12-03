@@ -677,6 +677,7 @@ export const zh: Translations = {
         editor: '\u7F16\u8F91\u5668',
         pdf: 'PDF',
         chat: 'AI \u667A\u80FD\u4F53',
+        to_agent: '打开 AI 智能体',
     },
     tokens_page: {
         title: '\u5145\u503C\u4EE3\u5E01\u4F59\u989D',

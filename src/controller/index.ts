@@ -501,6 +501,15 @@ export class Controller {
         }
     );
 
+    onSyncWithoutPdfRequest = createAsyncThunk(
+        'onSyncWithoutPdfRequest',
+        async (direction: 'toPdf' | 'toEditor') => {
+            await this.wrapper('onSyncWithoutPdfRequest', () =>
+                this.programEditorService.onSyncWithoutPdf(direction)
+            );
+        }
+    );
+
     onSyncPdfToEditorRequest = createAsyncThunk(
         'onSyncPdfToEditorRequest',
         async () => {
