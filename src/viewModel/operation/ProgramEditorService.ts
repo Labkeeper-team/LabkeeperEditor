@@ -41,6 +41,17 @@ import {
     segmentFileKind,
     type SegmentFileKind,
 } from '../utils/segmentFileInsertion.ts';
+import {
+    asbukCounterLines,
+    escapeBracketsAfterBreak,
+    insertBeforeBeginDocument,
+    latexCode,
+    LatexHintFix,
+    providesTextCommand,
+    replaceNonBreakingSpaces,
+    TIKZ_PACKAGE_LINE,
+    wrapCyrillicIndexes,
+} from '../utils/latexHints.ts';
 
 /** Вставок в сегмент в аналитике не больше трёх в минуту: зажатый Ctrl+V залил бы ленту событий */
 const SEGMENT_PASTE_EVENTS_PER_MINUTE = 3;
@@ -633,6 +644,79 @@ export class ProgramEditorService {
         });
         await this.loaderService.segmentEditorSaveProgram();
         this.ideService.onProgramUpdated();
+    };
+
+    /**
+     * GH-316: кнопка подсказки к ошибке LaTeX правит код сама. header это
+     * шапка документа под движок проекта: у документа без своей преамбулы
+     * пакет некуда дописать, и шапку с ним ставим первым сегментом.
+     * false, если править было нечего или нельзя
+     */
+    applyLatexHintFix = async (
+        fix: LatexHintFix,
+        header: string
+    ): Promise<boolean> => {
+        if (
+            this.repository.projectViewModelRepository.projectIsReadonly() ||
+            this.editingLock.rejectEdit()
+        ) {
+            return false;
+        }
+        const segments = this.programService.getCurrentProgram().segments;
+        if (fix === 'add_tikz' || fix === 'add_asbuk_counter') {
+            const lines =
+                fix === 'add_tikz'
+                    ? TIKZ_PACKAGE_LINE
+                    : asbukCounterLines(segments);
+            const inPreamble = insertBeforeBeginDocument(segments, lines);
+            if (inPreamble) {
+                await this.onSegmentTextEdited(
+                    inPreamble.index,
+                    inPreamble.text
+                );
+                return true;
+            }
+            if (fix === 'add_asbuk_counter') {
+                return false;
+            }
+            // своей преамбулы нет: ставим шапку с пакетом и, если нужно, концовку
+            const withPackage = header.replace(
+                /\\begin\{document\}/,
+                `${lines}\n\\begin{document}`
+            );
+            const hasEnd = segments.some(
+                (segment) =>
+                    segment.type === 'latex' &&
+                    /\\end\s*\{document\}/.test(latexCode(segment.text))
+            );
+            await this.addLatexBoundarySegment(withPackage, 'start');
+            if (!hasEnd) {
+                await this.addLatexBoundarySegment(LATEX_DOCUMENT_END, 'end');
+            }
+            return true;
+        }
+        // без amsmath в своей преамбуле \text нет, а \textrm в формуле работает всегда
+        const textCommand = providesTextCommand(segments)
+            ? '\\text'
+            : '\\textrm';
+        const rewrite =
+            fix === 'escape_bracket'
+                ? escapeBracketsAfterBreak
+                : fix === 'wrap_cyrillic_index'
+                  ? (text: string) => wrapCyrillicIndexes(text, textCommand)
+                  : replaceNonBreakingSpaces;
+        let changed = false;
+        for (const [index, segment] of segments.entries()) {
+            if (segment.type !== 'latex') {
+                continue;
+            }
+            const text = rewrite(segment.text);
+            if (text !== segment.text) {
+                await this.onSegmentTextEdited(index, text);
+                changed = true;
+            }
+        }
+        return changed;
     };
 
     addLatexBoundarySegment = async (
