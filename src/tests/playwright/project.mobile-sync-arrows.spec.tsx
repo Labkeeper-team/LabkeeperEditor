@@ -37,6 +37,12 @@ async function openNeverCompiledLatex(page: Page) {
     await routeSetup.setupAgentHistoryRequest([]);
     await routeSetup.setupAgentSocket([]);
     await page.goto(`/project/${uuid}`);
+    // несобранный проект сам уводит телефон на агента, когда доедут файлы:
+    // переключать экраны раньше нельзя, иначе старт уведёт обратно
+    await expect(page.locator('.mobile-view-switcher-bar__label')).toHaveText(
+        'AI agent',
+        { timeout: 20000 }
+    );
 }
 
 const screen = (page: Page) => page.locator('.mobile-view-switcher-bar__label');
