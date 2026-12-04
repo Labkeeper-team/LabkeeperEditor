@@ -1,9 +1,6 @@
 import { mockContext } from '../common.ts';
 import { Events } from '../../../model/service/ObserverService.ts';
-import {
-    OAUTH_NO_EMAIL_ERROR,
-    OAUTH_RATE_LIMITED_ERROR,
-} from '../../../viewModel/operation/StartupService.ts';
+import { OAUTH_NO_EMAIL_ERROR } from '../../../viewModel/operation/StartupService.ts';
 
 const failedOauth = (body: unknown) => ({
     code: 401,
@@ -83,29 +80,4 @@ test('oauth-code-429-says-to-wait', async () => {
         Events.EVENT_AUTH_RATE_LIMITED,
         expect.objectContaining({ endpoint: 'oauth_code' })
     );
-});
-
-// GH-302: на переход к провайдеру 429 видит только браузер, nginx отправляет его сюда с error
-test('oauth-redirect-with-rate-limit-error-opens-login-without-a-request', async () => {
-    const { repository, rpi, startupService, observerService } = mockContext();
-    const onEvent = jest.spyOn(observerService, 'onEvent');
-    rpi.oauthCodeRequest = jest.fn();
-    startupService.onAppStartup = jest.fn().mockResolvedValue(undefined);
-
-    await startupService.onAppEnterWithOauthCode(
-        '',
-        '',
-        OAUTH_RATE_LIMITED_ERROR
-    );
-
-    expect(rpi.oauthCodeRequest).not.toHaveBeenCalled();
-    expect(repository.authViewModelRepository.currentView()).toBe('login');
-    expect(repository.authViewModelRepository.loginRequest()).toBe(
-        'tooManyRequests'
-    );
-    expect(onEvent).toHaveBeenCalledWith(
-        Events.EVENT_AUTH_RATE_LIMITED,
-        expect.objectContaining({ endpoint: 'oauth_authorization' })
-    );
-    expect(startupService.onAppStartup).toHaveBeenCalled();
 });

@@ -16,12 +16,7 @@ import { trackEvent } from '../utils/observerContext.ts';
 export const HTTP_TOO_MANY_REQUESTS = 429;
 
 export type RateLimitedAuthEndpoint =
-    | 'formlogin'
-    | 'email'
-    | 'code'
-    | 'password'
-    | 'oauth_code'
-    | 'oauth_authorization';
+    'formlogin' | 'email' | 'code' | 'password' | 'oauth_code';
 
 export class AuthService {
     repository: ViewModelRepository;

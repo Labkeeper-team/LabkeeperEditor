@@ -28,13 +28,6 @@ import type { Language } from '../dictionaries';
 
 /** Server error code for a Yandex ID account without any email */
 export const OAUTH_NO_EMAIL_ERROR = 'oauth_no_email';
-/**
- * GH-302: переход к провайдеру OAuth идёт браузером, и 429 nginx на него код
- * приложения не видит. Чтобы человек не остался на странице nginx, nginx
- * отправляет его на /oauth2/code?error=too_many_requests, а редактор открывает
- * окно входа с объяснением
- */
-export const OAUTH_RATE_LIMITED_ERROR = 'too_many_requests';
 const HTTP_TOO_MANY_REQUESTS = 429;
 
 const qrPagePattern = /\/qr\/v\d+/i;
@@ -95,26 +88,7 @@ export class StartupService {
         this.projectPageService = projectPageService;
     };
 
-    onAppEnterWithOauthCode = async (
-        code: string,
-        state: string,
-        error?: string
-    ) => {
-        if (!code && error === OAUTH_RATE_LIMITED_ERROR) {
-            this.track(Events.EVENT_LOGIN_FAILED, {
-                method: 'oauth',
-                reason: 'too_many_requests',
-            });
-            this.track(Events.EVENT_AUTH_RATE_LIMITED, {
-                endpoint: 'oauth_authorization',
-            });
-            this.repository.authViewModelRepository.setCurrentView('login');
-            this.repository.authViewModelRepository.setLoginRequest(
-                'tooManyRequests'
-            );
-            await this.onAppStartup();
-            return;
-        }
+    onAppEnterWithOauthCode = async (code: string, state: string) => {
         const response = await this.rpi.oauthCodeRequest(code, state);
 
         if (!response.isOk) {
