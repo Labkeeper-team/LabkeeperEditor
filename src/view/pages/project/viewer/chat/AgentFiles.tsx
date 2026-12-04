@@ -199,11 +199,16 @@ export const AgentFiles = ({ isEmpty }: { isEmpty: boolean }) => {
                 <button
                     type="button"
                     className="agent-files__upload"
+                    // GH-300: на телефоне в чате с историей от кнопки остаётся значок, имя остаётся у неё
+                    aria-label={text.upload}
+                    title={text.upload}
                     disabled={isRunning}
                     onClick={pickFiles}
                 >
                     <UploadIcon size={18} />
-                    {text.upload}
+                    <span className="agent-files__upload-label">
+                        {text.upload}
+                    </span>
                 </button>
                 <input
                     ref={inputRef}

@@ -7,6 +7,7 @@ import { AppDispatch, StorageState } from '../../../../store';
 import { useDictionary } from '../../../../store/selectors/translations.ts';
 import { controller } from '../../../../../main.tsx';
 import { FileIcon } from '../../../../icons';
+import { isFileLinkedInProgram } from '../../../../../viewModel/utils/fileLinks.ts';
 
 export const DeleteFilesModal = () => {
     const dispatch = useDispatch<AppDispatch>();
@@ -14,10 +15,27 @@ export const DeleteFilesModal = () => {
     const filesToDelete = useSelector(
         (state: StorageState) => state.settings.filesToDelete
     );
+    const reason = useSelector(
+        (state: StorageState) => state.settings.filesToDeleteReason
+    );
+    // GH-298: крестик у файла агента спрашивает о файле, который может быть в коде.
+    // Окно говорит, как есть: используется файл или нет
+    const fileIsUsed = useSelector(
+        (state: StorageState) =>
+            reason === 'agent_files' &&
+            (filesToDelete ?? []).some((file) =>
+                isFileLinkedInProgram(
+                    state.project.currentProgram,
+                    file.fileName
+                )
+            )
+    );
     const getFilesRequestState = useSelector(
         (state: StorageState) => state.ide.getFilesRequestState
     );
     const isDeleting = getFilesRequestState === 'loading';
+    const texts = dictionary.delete_files_modal;
+    const askedByAgentFiles = reason === 'agent_files';
 
     const onClose = () => {
         dispatch(controller.onDeleteFilesCancelRequest());
@@ -34,7 +52,7 @@ export const DeleteFilesModal = () => {
             <div className="delete-files-modal">
                 <Typography
                     type="h2"
-                    text={dictionary.delete_files_modal.title}
+                    text={askedByAgentFiles ? texts.agent_title : texts.title}
                     color="#0d0d0d"
                 />
                 <div className="delete-files-list">
@@ -49,12 +67,25 @@ export const DeleteFilesModal = () => {
                         </div>
                     ))}
                 </div>
+                {askedByAgentFiles ? (
+                    <p
+                        className="delete-files-explanation"
+                        data-testid="delete-files-explanation"
+                    >
+                        {fileIsUsed
+                            ? texts.agent_file_used
+                            : texts.agent_file_unused}{' '}
+                        {texts.agent_irreversible}
+                    </p>
+                ) : null}
                 <div className="delete-files-actions">
                     <Button
                         rounded
                         color="blue"
                         minimize={false}
-                        title={dictionary.yes}
+                        title={
+                            askedByAgentFiles ? texts.delete : dictionary.yes
+                        }
                         disabled={isDeleting}
                         titleIcon={
                             isDeleting
@@ -69,7 +100,7 @@ export const DeleteFilesModal = () => {
                         rounded
                         color="gray"
                         minimize={false}
-                        title={dictionary.no}
+                        title={askedByAgentFiles ? texts.cancel : dictionary.no}
                         disabled={isDeleting}
                         onPress={onClose}
                     />

@@ -88,6 +88,9 @@ const LoginView = () => {
         if (loginRequest === 'oauth_no_email') {
             return dictionary.authorization.errors.oauthNoEmail;
         }
+        if (loginRequest === 'tooManyRequests') {
+            return dictionary.authorization.errors.tooManyRequests;
+        }
         if (loginRequest === 'unknownError') {
             return dictionary.authorization.errors.unknownError;
         }
@@ -399,6 +402,9 @@ const EmailView = () => {
         if (status === 'captchaError') {
             return dictionary.authorization.errors.captchaError;
         }
+        if (status === 'tooManyRequests') {
+            return dictionary.authorization.errors.tooManyRequests;
+        }
         if (status === 'unknownError') {
             return dictionary.authorization.errors.unknownError;
         }
@@ -577,6 +583,11 @@ const CodeView = () => {
                         text={dictionary.authorization.errors.invalidCode}
                     />
                 )}
+                {status === 'tooManyRequests' && (
+                    <AuthErrorMessage
+                        text={dictionary.authorization.errors.tooManyRequests}
+                    />
+                )}
                 {status === 'unknownError' && (
                     <AuthErrorMessage
                         text={dictionary.authorization.errors.unknownError}
@@ -647,6 +658,9 @@ const PasswordView = () => {
         }
         if (status === 'validationError') {
             return dictionary.authorization.errors.passwordSetError;
+        }
+        if (status === 'tooManyRequests') {
+            return dictionary.authorization.errors.tooManyRequests;
         }
         if (status === 'unknownError') {
             return dictionary.authorization.errors.unknownError;

@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { MobileView, settingsInitialState, ViewerTab } from '../index.ts';
+import { FilesToDeleteReason } from '../../../../viewModel/repository';
 import {
     LabkeeperFile,
     ProjectExportFormat,
@@ -11,9 +12,15 @@ export const settingsSlice = createSlice({
     reducers: {
         setFilesToDelete: (
             state,
-            { payload }: PayloadAction<LabkeeperFile[]>
+            {
+                payload,
+            }: PayloadAction<{
+                files: LabkeeperFile[];
+                reason: FilesToDeleteReason;
+            }>
         ) => {
-            state.filesToDelete = payload;
+            state.filesToDelete = payload.files;
+            state.filesToDeleteReason = payload.reason;
         },
         setIsCompiling: (state, { payload }: PayloadAction<boolean>) => {
             state.isCompiling = payload;

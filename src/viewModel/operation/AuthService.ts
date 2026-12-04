@@ -9,6 +9,15 @@ import {
 } from '../../model/service/ObserverService.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 
+/**
+ * GH-302: nginx ограничивает частоту входа и регистрации по адресу и сверх
+ * лимита отвечает 429 страницей HTML. Это не ошибка данных: человеку надо подождать
+ */
+export const HTTP_TOO_MANY_REQUESTS = 429;
+
+export type RateLimitedAuthEndpoint =
+    'formlogin' | 'email' | 'code' | 'password' | 'oauth_code';
+
 export class AuthService {
     repository: ViewModelRepository;
     rpi: Rpi;
@@ -32,6 +41,10 @@ export class AuthService {
 
     private track(event: string, properties?: Record<string, unknown>) {
         trackEvent(this.observerService, this.repository, event, properties);
+    }
+
+    private trackRateLimited(endpoint: RateLimitedAuthEndpoint) {
+        this.track(Events.EVENT_AUTH_RATE_LIMITED, { endpoint });
     }
 
     private authFlow() {
@@ -72,6 +85,15 @@ export class AuthService {
             });
             this.repository.authViewModelRepository.setLoginRequest(
                 'bad_credentials'
+            );
+        } else if (response.code === HTTP_TOO_MANY_REQUESTS) {
+            this.track(Events.EVENT_LOGIN_FAILED, {
+                method: 'password',
+                reason: 'too_many_requests',
+            });
+            this.trackRateLimited('formlogin');
+            this.repository.authViewModelRepository.setLoginRequest(
+                'tooManyRequests'
             );
         } else {
             this.track(Events.EVENT_LOGIN_FAILED, {
@@ -210,6 +232,16 @@ export class AuthService {
             this.repository.authViewModelRepository.setEmailRequest(
                 'captchaError'
             );
+        } else if (result.code === HTTP_TOO_MANY_REQUESTS) {
+            this.track(Events.EVENT_AUTH_EMAIL_SENT, {
+                flow,
+                ok: false,
+                reason: 'too_many_requests',
+            });
+            this.trackRateLimited('email');
+            this.repository.authViewModelRepository.setEmailRequest(
+                'tooManyRequests'
+            );
         } else {
             this.track(Events.EVENT_AUTH_EMAIL_SENT, {
                 flow,
@@ -263,6 +295,16 @@ export class AuthService {
             this.repository.authViewModelRepository.setPasswordRequest(
                 'validationError'
             );
+        } else if (result.code === HTTP_TOO_MANY_REQUESTS) {
+            this.track(Events.EVENT_AUTH_PASSWORD_SET, {
+                flow,
+                ok: false,
+                reason: 'too_many_requests',
+            });
+            this.trackRateLimited('password');
+            this.repository.authViewModelRepository.setPasswordRequest(
+                'tooManyRequests'
+            );
         } else {
             this.track(Events.EVENT_AUTH_PASSWORD_SET, {
                 flow,
@@ -289,6 +331,17 @@ export class AuthService {
             this.repository.authViewModelRepository.setCodeCheckRequest('ok');
             this.repository.authViewModelRepository.setLastVerifiedCode(code);
             this.repository.authViewModelRepository.setCurrentView('password');
+        } else if (result.code === HTTP_TOO_MANY_REQUESTS) {
+            // код мог быть верным: «неверный код» тут ввёл бы человека в заблуждение
+            this.track(Events.EVENT_AUTH_CODE_SUBMITTED, {
+                flow,
+                ok: false,
+                reason: 'too_many_requests',
+            });
+            this.trackRateLimited('code');
+            this.repository.authViewModelRepository.setCodeCheckRequest(
+                'tooManyRequests'
+            );
         } else {
             this.track(Events.EVENT_AUTH_CODE_SUBMITTED, {
                 flow,

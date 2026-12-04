@@ -22,6 +22,13 @@ export const en: Translations = {
     label_add_more: 'Add',
     label_add_more_short: 'More',
     label_save_to_pdf: 'Save to PDF',
+    save_pdf_warning: {
+        title: 'The PDF was built with errors ({count}) and may be incomplete',
+        first_error: 'First error',
+        save_anyway: 'Save anyway',
+        show_errors: 'Show errors',
+        fix_with_agent: 'Fix with the agent',
+    },
     label_problems: 'Problems',
 
     short_segment: {
@@ -163,6 +170,36 @@ export const en: Translations = {
         three_digits: 'Three digits',
         two_meaning_digits: 'Two significant digits of the error',
         three_meaning_digits: 'Three significant digits of the error',
+    },
+    latex_hints: {
+        place: 'segment {segment}, line {line}',
+        bracket_after_line_break:
+            'A [ right after \\\\ is read as the size of a skip ({place}), so the line or the year disappears. Write \\\\{}[ or \\\\ \\relax [.',
+        tikz_package_missing:
+            'A TikZ picture without its package ({place}): the preamble has no \\usepackage{tikz}, so the PDF shows the code instead of the picture.',
+        text_after_end_document:
+            'Text after \\end{document} ({place}) will not get into the PDF. The project seems to hold two documents: keep one preamble and one \\end{document}.',
+        foreach_in_axis:
+            'pgfplots cannot read \\foreach with \\pgfmathsetmacro inside axis ({place}). Use \\pgfplotsinvokeforeach or put numbers instead of macros.',
+        asbuk_counter:
+            'label=\\asbuk* does not work with enumitem as is ({place}). Add \\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б} to the preamble or use \\alph*.',
+        unclosed_environment:
+            'The {environment} environment is opened ({place}) but never closed: add \\end{{environment}}.',
+        cyrillic_index:
+            'A Cyrillic letter in a formula index ({place}) breaks the pdfLaTeX build. Wrap it in \\text{}: x_{\\text{в}} (needs amsmath).',
+        non_breaking_spaces:
+            'The code holds {count} non-breaking spaces from copied text ({place}). LaTeX takes them for part of a word, and commands break.',
+        text_before_begin_document:
+            'Text or a picture stands before \\begin{document}. Move it below: only \\documentclass and \\usepackage go before \\begin{document}.',
+        package_without_preamble:
+            '\\usepackage only works in the preamble. Click the "LaTeX heading" card above the segments and add the package there before \\begin{document}.',
+        preamble_in_body:
+            'Preamble commands come after \\begin{document} ({place}): a segment seems to hold a whole document with its own preamble. Keep one preamble at the start of the project.',
+        fix_escape_bracket: 'Put \\\\{} before [',
+        fix_add_tikz: 'Add \\usepackage{tikz}',
+        fix_add_asbuk_counter: 'Add to the preamble',
+        fix_wrap_cyrillic_index: 'Wrap indexes in \\text{}',
+        fix_replace_nbsp: 'Replace with ordinary spaces',
     },
     latex_compiler: {
         label: 'LaTeX compiler',
@@ -617,6 +654,7 @@ export const en: Translations = {
         editor: 'Editor',
         pdf: 'PDF',
         chat: 'AI agent',
+        to_agent: 'Open the AI agent',
     },
     tokens_page: {
         title: 'Top up your token balance',
@@ -835,6 +873,8 @@ export const en: Translations = {
             oauthNoEmail:
                 'Your Yandex ID has no email. Add one in Yandex ID settings or sign in with email and password',
             unknownError: 'Unknown error',
+            // GH-302: nginx отвечает 429, когда входов или писем с адреса слишком много
+            tooManyRequests: 'Too many attempts, try again in a minute',
         },
     },
     loginModal: {
@@ -894,6 +934,14 @@ export const en: Translations = {
     },
     delete_files_modal: {
         title: 'You removed all file links from your code. Do you want to delete the following files from the project?',
+        agent_title: 'Delete the file from the project?',
+        agent_file_used:
+            'The file is used in the project code. Once it is deleted, the links to it will stop working.',
+        agent_file_unused:
+            'The file will be deleted from the project, not just from the list above the prompt.',
+        agent_irreversible: 'This cannot be undone.',
+        delete: 'Delete',
+        cancel: 'Cancel',
     },
     privacy_policy_acceptance_modal: {
         title: 'Privacy Policy',

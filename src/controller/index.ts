@@ -1,4 +1,8 @@
 import { AgentCheckpointMode } from '../viewModel/utils/agentCheckpoint.ts';
+import type {
+    LatexHintFix,
+    LatexHintKind,
+} from '../viewModel/utils/latexHints.ts';
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import {
     CompileErrorResult,
@@ -501,6 +505,15 @@ export class Controller {
         }
     );
 
+    onSyncWithoutPdfRequest = createAsyncThunk(
+        'onSyncWithoutPdfRequest',
+        async (direction: 'toPdf' | 'toEditor') => {
+            await this.wrapper('onSyncWithoutPdfRequest', () =>
+                this.programEditorService.onSyncWithoutPdf(direction)
+            );
+        }
+    );
+
     onSyncPdfToEditorRequest = createAsyncThunk(
         'onSyncPdfToEditorRequest',
         async () => {
@@ -688,6 +701,33 @@ export class Controller {
             await this.wrapper('onSwitchToXelatexRequest', () =>
                 this.projectPageService.onSwitchToXelatexClicked()
             );
+        }
+    );
+
+    onLatexHintFixRequest = createAsyncThunk(
+        'onLatexHintFixRequest',
+        async ({
+            kind,
+            fix,
+            header,
+        }: {
+            kind: LatexHintKind;
+            fix: LatexHintFix;
+            header: string;
+        }) => {
+            await this.wrapper('onLatexHintFixRequest', async () => {
+                if (
+                    await this.programEditorService.applyLatexHintFix(
+                        fix,
+                        header
+                    )
+                ) {
+                    await this.projectPageService.onLatexHintFixApplied(
+                        kind,
+                        fix
+                    );
+                }
+            });
         }
     );
 

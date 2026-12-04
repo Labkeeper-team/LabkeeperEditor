@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { RouteSetup } from './mock.routeSetUp.tsx';
-import { AgentHistoryEntry } from '../../model/domain.ts';
+import { AgentHistoryEntry, Program } from '../../model/domain.ts';
 
 /**
  * Файлы в чате агентского режима: файлового менеджера там нет, поэтому файл
@@ -29,16 +29,18 @@ async function openAgentMode(
         files = [],
         history = [],
         path = `/project/${uuid}/agent`,
+        program,
     }: {
         files?: ProjectFile[];
         history?: AgentHistoryEntry[];
         path?: string;
+        program?: Program;
     } = {}
 ) {
     const routeSetup = new RouteSetup(page);
     await routeSetup.setupGetUserInfoRequest(true);
     await routeSetup.acceptCrossBorderConsentLocally();
-    await routeSetup.setupGetProjectRequest(200, 'default');
+    await routeSetup.setupGetProjectRequest(200, 'default', program);
     await routeSetup.setupGetAllProjectsRequest();
     await routeSetup.setupSaveProgramRequest();
     await routeSetup.setupAgentHistoryRequest(history);
@@ -324,12 +326,51 @@ test('крестик у файла удаляет его после подтве
     const confirm = page.locator('.delete-files-modal');
     await expect(confirm).toContainText('data.csv');
     expect(deletes()).toEqual([]);
-    await confirm.getByRole('button', { name: 'Yes' }).click();
+    await confirm.getByRole('button', { name: 'Delete' }).click();
 
     await expect.poll(deletes).toEqual(['data.csv']);
     await expect(fileChips(page)).toHaveText(['plot.png']);
     // клик по крестику не дописывает файл в запрос
     expect(await promptText(page)).toBe('');
+});
+
+// GH-298: окно говорило «вы удалили все ссылки на файлы», хотя файл стоит в коде
+test('окно крестика говорит, используется ли файл в коде', async ({ page }) => {
+    await openAgentMode(page, {
+        files: [{ fileName: 'plot.png' }, { fileName: 'data.csv' }],
+        program: {
+            segments: [
+                {
+                    id: 1,
+                    type: 'md',
+                    text: '![plot](https://files.labkeeper.io/storage/plot.png)',
+                    parameters: { visible: true },
+                },
+            ],
+            parameters: { roundStrategy: 'noRound' },
+        },
+    });
+    const confirm = page.locator('.delete-files-modal');
+    const explanation = page.getByTestId('delete-files-explanation');
+
+    await fileChips(page).first().hover();
+    await page
+        .getByRole('button', { name: 'Delete the file plot.png' })
+        .click();
+    await expect(confirm).toContainText('Delete the file from the project?');
+    await expect(confirm).not.toContainText('You removed all file links');
+    await expect(explanation).toContainText(
+        'The file is used in the project code'
+    );
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+
+    await fileChips(page).nth(1).hover();
+    await page
+        .getByRole('button', { name: 'Delete the file data.csv' })
+        .click();
+    await expect(explanation).toContainText(
+        'not just from the list above the prompt'
+    );
 });
 
 test('крестик без подтверждения файл не удаляет', async ({ page }) => {
@@ -343,7 +384,7 @@ test('крестик без подтверждения файл не удаля�
         .click();
     await page
         .locator('.delete-files-modal')
-        .getByRole('button', { name: 'No' })
+        .getByRole('button', { name: 'Cancel' })
         .click();
 
     await expect(page.locator('.delete-files-modal')).toHaveCount(0);
@@ -549,6 +590,47 @@ for (const size of [
     });
 }
 
+// GH-308, GH-299: клавиатура или раскрытая помощь урезают чат, и файлы из ряда уходят,
+// а их крестики оставались на пустом месте
+for (const size of [
+    { width: 390, height: 640 },
+    { width: 390, height: 500 },
+    { width: 390, height: 450 },
+]) {
+    test.describe(`чат урезан до ${size.width}x${size.height}`, () => {
+        test.use({ viewport: size });
+
+        test('крестик виден, только пока виден его файл', async ({ page }) => {
+            await openAgentMode(page, {
+                history: HISTORY,
+                files: [{ fileName: 'data.csv' }, { fileName: 'plot.png' }],
+            });
+            await page.locator('.agent-chat__field').waitFor();
+            await expect(fileChips(page)).toHaveCount(2);
+
+            const shown = await page
+                .locator('.agent-files__item')
+                .evaluateAll((items) =>
+                    items.map((item) => {
+                        const visible = (selector: string) => {
+                            const node = item.querySelector(selector);
+                            return Boolean(
+                                node && node.getClientRects().length > 0
+                            );
+                        };
+                        return {
+                            file: visible('.agent-files__file'),
+                            cross: visible('.agent-files__delete'),
+                        };
+                    })
+                );
+            expect(shown.map(({ cross }) => cross)).toEqual(
+                shown.map(({ file }) => file)
+            );
+        });
+    });
+}
+
 test.describe('телефон без клавиатуры', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
@@ -601,3 +683,46 @@ test.describe('по-русски', () => {
             .toContain('Добавь в документ файл data.csv, который я загрузил');
     });
 });
+
+// GH-300: на телефоне лента истории сжималась до пятой части экрана: ряд файлов
+// с кнопкой загрузки второй строкой и высокое поле запроса забирали остальное
+for (const size of [
+    { width: 315, height: 631 },
+    { width: 390, height: 664 },
+]) {
+    test.describe(`телефон ${size.width}x${size.height} с историей`, () => {
+        test.use({ viewport: size });
+
+        test('лента занимает больше двух пятых экрана, кнопка загрузки в ряду с файлами', async ({
+            page,
+        }) => {
+            await openAgentMode(page, {
+                history: HISTORY,
+                files: [
+                    { fileName: 'experiment.png' },
+                    { fileName: 'ohm_law.csv' },
+                    { fileName: 'resonance.tex' },
+                ],
+            });
+            await page.locator('.agent-chat__field').waitFor();
+
+            const layout = await page.evaluate(() => {
+                const box = (selector: string) =>
+                    document.querySelector(selector)!.getBoundingClientRect();
+                return {
+                    transcript: box('.agent-chat__transcript').height,
+                    viewport: window.innerHeight,
+                    upload: box('.agent-files__upload'),
+                    file: box('.agent-files__file'),
+                };
+            });
+            expect(layout.transcript / layout.viewport).toBeGreaterThan(0.4);
+            // одна строка: кнопка на высоте файлов, а не под ними
+            expect(Math.abs(layout.upload.top - layout.file.top)).toBeLessThan(
+                2
+            );
+            await expect(uploadButton(page)).toBeVisible();
+            expect(await promptFieldProblems(page)).toEqual([]);
+        });
+    });
+}

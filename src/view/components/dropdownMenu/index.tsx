@@ -14,6 +14,7 @@ import classNames from 'classnames';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useIsMobile } from '../../hooks/useMobile';
 import { DropdownCloseContext } from './context';
+import { useHoverIntentClose } from '../../hooks/useHoverIntentClose';
 
 /** Зазор между меню и краем колонки, которая его обрезает */
 const MENU_EDGE_GAP = 8;
@@ -30,6 +31,71 @@ function horizontalClipOf(element: HTMLElement): HTMLElement | null {
         }
     }
     return null;
+}
+
+/** Ближайший предок, который обрезает содержимое по вертикали */
+function verticalClipOf(element: HTMLElement): HTMLElement | null {
+    for (
+        let parent = element.parentElement;
+        parent && parent !== document.body;
+        parent = parent.parentElement
+    ) {
+        if (getComputedStyle(parent).overflowY !== 'visible') {
+            return parent;
+        }
+    }
+    return null;
+}
+
+/** Меню стоит под кнопкой на этом расстоянии от верха её обёртки, как в style.scss */
+const MENU_TOP_OFFSET = 24;
+
+/**
+ * Меньше места под кнопкой меню поверх страницы не встаёт: у нижнего края окна
+ * вышла бы полоска с прокруткой. Там остаётся прежнее меню, до которого
+ * колонку можно докрутить
+ */
+const MIN_FIXED_MENU_HEIGHT = 240;
+
+type FixedPlacement = { top: number; right: number; maxHeight: number };
+
+const samePlacement = (a: FixedPlacement | null, b: FixedPlacement | null) =>
+    a === b ||
+    (a !== null &&
+        b !== null &&
+        a.top === b.top &&
+        a.right === b.right &&
+        a.maxHeight === b.maxHeight);
+
+/**
+ * GH-311: меню в колонке редактора, а колонка прокручивается и обрезает его.
+ * При длинном списке ошибок колонка низкая, и меню параметров проекта уходило
+ * под панель ошибок, а в колонке появлялась вторая прокрутка. Если меню не
+ * помещается в колонку, оно встаёт поверх страницы на том же месте, а высоту
+ * ему ограничивает окно: остальное прокручивается внутри меню
+ */
+function fixedPlacementFor(
+    root: HTMLElement,
+    menu: HTMLElement
+): FixedPlacement | null {
+    const rootRect = root.getBoundingClientRect();
+    const top = rootRect.top + MENU_TOP_OFFSET;
+    const clip = verticalClipOf(root);
+    const limit = clip
+        ? Math.min(clip.getBoundingClientRect().bottom, window.innerHeight)
+        : window.innerHeight;
+    if (top + menu.scrollHeight <= limit - MENU_EDGE_GAP) {
+        return null;
+    }
+    const room = window.innerHeight - top - MENU_EDGE_GAP;
+    if (room < Math.min(menu.scrollHeight, MIN_FIXED_MENU_HEIGHT)) {
+        return null;
+    }
+    return {
+        top,
+        right: document.documentElement.clientWidth - rootRect.right,
+        maxHeight: room,
+    };
 }
 
 /**
@@ -104,7 +170,12 @@ export const DropdownMenu = (
         };
     }, [showMenu]);
 
+    const { scheduleClose, cancelClose } = useHoverIntentClose(() =>
+        setShowMenu(false)
+    );
+
     const onHide = () => {
+        cancelClose();
         setShowMenu(false);
     };
 
@@ -115,6 +186,9 @@ export const DropdownMenu = (
     );
     // номер замера: окно или колонка поменяли ширину, пока меню открыто
     const [measureTick, setMeasureTick] = useState(0);
+    const [fixedPlacement, setFixedPlacement] = useState<FixedPlacement | null>(
+        null
+    );
 
     // до отрисовки: меню, которое не влезает, сразу появляется суженным.
     // Замер идёт без ограничения: его сбрасывает тот же рендер, что заказал замер
@@ -128,6 +202,46 @@ export const DropdownMenu = (
         const available = Math.floor(availableMenuWidth(root));
         setConstrainedWidth(menu.offsetWidth > available ? available : null);
     }, [isPopover, measureTick]);
+
+    // по высоте меряем после ширины: суженное меню выше
+    useLayoutEffect(() => {
+        const root = rootRef.current;
+        const menu = ref.current;
+        if (!isPopover || !root || !menu) {
+            setFixedPlacement(null);
+            return;
+        }
+        const next = fixedPlacementFor(root, menu);
+        setFixedPlacement((current) =>
+            samePlacement(current, next) ? current : next
+        );
+    }, [isPopover, measureTick, constrainedWidth]);
+
+    // поверх страницы меню не едет вместе с колонкой: прокрутка снаружи меню ставит его заново
+    const isFixed = fixedPlacement !== null;
+    useEffect(() => {
+        const root = rootRef.current;
+        if (!isPopover || !isFixed || !root) {
+            return;
+        }
+        const follow = (event: Event) => {
+            if (
+                event.target instanceof Node &&
+                ref.current?.contains(event.target)
+            ) {
+                return;
+            }
+            const menu = ref.current;
+            if (menu) {
+                const next = fixedPlacementFor(root, menu);
+                setFixedPlacement((current) =>
+                    samePlacement(current, next) ? current : next
+                );
+            }
+        };
+        document.addEventListener('scroll', follow, true);
+        return () => document.removeEventListener('scroll', follow, true);
+    }, [isPopover, isFixed]);
 
     // GH-254: окно сузили при открытом меню, и оно оставалось прежней ширины,
     // а левый край уходил под обрезку колонки. Меряем заново на каждое изменение
@@ -176,13 +290,22 @@ export const DropdownMenu = (
                         'dropdown-menu-content-container--fullscreen',
                     constrainedWidth !== null &&
                         'dropdown-menu-content-container--constrained',
+                    fixedPlacement !== null &&
+                        'dropdown-menu-content-container--fixed',
                     props.containerClassname
                 )}
-                style={
-                    constrainedWidth !== null
+                style={{
+                    ...(constrainedWidth !== null
                         ? { maxWidth: constrainedWidth }
-                        : undefined
-                }
+                        : {}),
+                    ...(fixedPlacement !== null
+                        ? {
+                              top: fixedPlacement.top,
+                              right: fixedPlacement.right,
+                              maxHeight: fixedPlacement.maxHeight,
+                          }
+                        : {}),
+                }}
             >
                 {props.children}
             </div>
@@ -212,7 +335,9 @@ export const DropdownMenu = (
     return (
         <div
             ref={rootRef}
-            onMouseLeave={useFullScreen ? undefined : onHide}
+            // GH-303: уход курсора закрывает меню не сразу, вернулся за 300 мс и меню на месте
+            onMouseLeave={useFullScreen ? undefined : scheduleClose}
+            onMouseEnter={useFullScreen ? undefined : cancelClose}
             style={{ position: 'relative' }}
         >
             <div
@@ -234,6 +359,7 @@ export const DropdownMenu = (
                 })}
                 onClick={() => {
                     if (props.clickable === undefined || props.clickable) {
+                        cancelClose();
                         setShowMenu(!showMenu);
                     }
                 }}

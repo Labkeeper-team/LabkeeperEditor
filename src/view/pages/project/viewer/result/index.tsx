@@ -8,14 +8,17 @@ import { Button } from '../../../../components/button';
 import { SavePdfIcon } from '../../../../icons';
 import { InterfaceTourAnchorClassnames } from '../../../../components/tour/helpers';
 import {
+    useCompiledErrors,
     useCompiledSuccesInfo,
     useCurrentFullProject,
 } from '../../../../store/selectors/program';
 import { useReactToPrint } from 'react-to-print';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import { SavePdfWarning } from './SavePdfWarning.tsx';
 import { useDictionary } from '../../../../store/selectors/translations';
 import { AppDispatch, StorageState } from '../../../../store';
 import { controller } from '../../../../../main.tsx';
+import { Events } from '../../../../../model/service/ObserverService.ts';
 
 declare global {
     interface Window {
@@ -46,7 +49,24 @@ export const Result = () => {
         documentTitle: currentProject?.title,
     });
 
+    const compileErrors = useSelector(useCompiledErrors);
+    const [warningShown, setWarningShown] = useState(false);
+
+    // GH-315: после сборки с ошибками сначала предупреждаем, что документ может быть неполным
     const onPress = () => {
+        if (compileErrors?.length) {
+            controller.trackUiEvent(Events.EVENT_SAVE_PDF_WARNING, {
+                action: 'shown',
+                error_count: compileErrors.length,
+                mode,
+            });
+            setWarningShown(true);
+            return;
+        }
+        save();
+    };
+
+    const save = () => {
         if (mode === 'latex') {
             if (!pdfUri) {
                 return;
@@ -157,6 +177,11 @@ export const Result = () => {
                 titleIcon={() => <SavePdfIcon />}
                 color="blue"
                 minimize={false}
+            />
+            <SavePdfWarning
+                show={warningShown}
+                onSave={save}
+                onClose={() => setWarningShown(false)}
             />
         </div>
     );

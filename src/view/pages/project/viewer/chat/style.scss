@@ -1197,8 +1197,9 @@ body.agent-chat-resizing {
         display: none;
     }
 
-    // ряд в одну строку: остаётся кнопка загрузки, упомянуть файл можно и текстом
-    .agent-files__file {
+    // ряд в одну строку: остаётся кнопка загрузки, упомянуть файл можно и текстом.
+    // GH-308: прячем файл вместе с крестиком, иначе от ряда оставались одни крестики
+    .agent-files__item {
         display: none;
     }
 
@@ -1317,10 +1318,43 @@ body.agent-chat-resizing {
     .agent-files__upload {
         min-height: 44px;
     }
+
+    // GH-300: в чате с историей место нужно ленте. Кнопка загрузки встаёт значком
+    // в ряд с файлами, а не второй строкой, и поле запроса по умолчанию ниже
+    .agent-chat:not(.agent-chat--empty) {
+        .agent-files__row {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) 44px;
+        }
+
+        .agent-files__upload {
+            grid-column: -2;
+            padding: 0;
+        }
+
+        .agent-files__upload-label {
+            display: none;
+        }
+
+        // строка с микрофоном в углу: ниже кнопка микрофона легла бы на ряд кнопок
+        .agent-chat__input .cm-editor {
+            min-height: 40px;
+        }
+    }
 }
 
 // до 380px кнопки 100k, 200k и 300k вместе с режимом, настройками и отправкой не влезают в строку, и отправка уезжает вниз; запас нужен под системный шрифт iOS, он шире Arial
 @media screen and (max-width: 379px) {
+    // GH-300: три файла рядом со значком загрузки оставляли от имён по букве
+    .agent-chat:not(.agent-chat--empty) {
+        .agent-files__row {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) 44px;
+        }
+
+        .agent-files__item:nth-child(n + 3) {
+            display: none;
+        }
+    }
+
     .agent-chat__setting .segmented-control__item {
         padding: 2px 6px;
     }

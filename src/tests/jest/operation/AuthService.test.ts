@@ -205,3 +205,83 @@ test('a-failed-logout-keeps-the-session-id', async () => {
 
     expect(onLogout).not.toHaveBeenCalled();
 });
+
+// GH-302: nginx ограничивает частоту входа и регистрации и отвечает 429 страницей HTML
+const tooManyRequests = () => ({
+    code: 429,
+    body: '<html>429 Too Many Requests</html>',
+    isOk: false,
+    isUnauth: false,
+    isForbidden: false,
+});
+
+test('429 on form login says to wait instead of an unknown error', async () => {
+    const { authService, repository, rpi, observerService } = mockContext();
+    const onEvent = jest.spyOn(observerService, 'onEvent');
+    rpi.formLoginRequest = jest.fn().mockResolvedValue(tooManyRequests());
+
+    await authService.onFormLoginClicked('a@gmail.com', 'password', 'captcha');
+
+    expect(repository.authViewModelRepository.loginRequest()).toBe(
+        'tooManyRequests'
+    );
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_LOGIN_FAILED,
+        expect.objectContaining({ reason: 'too_many_requests' })
+    );
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AUTH_RATE_LIMITED,
+        expect.objectContaining({ endpoint: 'formlogin' })
+    );
+});
+
+test('429 on the email with a code says to wait', async () => {
+    const { authService, repository, rpi, observerService } = mockContext();
+    const onEvent = jest.spyOn(observerService, 'onEvent');
+    rpi.sendEmailWithCodeRequest = jest
+        .fn()
+        .mockResolvedValue(tooManyRequests());
+
+    await authService.onEmailSendButtonClicked('a@gmail.com', 'captcha');
+
+    expect(repository.authViewModelRepository.emailRequest()).toBe(
+        'tooManyRequests'
+    );
+    expect(repository.authViewModelRepository.currentView()).not.toBe('code');
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AUTH_RATE_LIMITED,
+        expect.objectContaining({ endpoint: 'email' })
+    );
+});
+
+test('429 on the code check is not reported as a wrong code', async () => {
+    const { authService, repository, rpi, observerService } = mockContext();
+    const onEvent = jest.spyOn(observerService, 'onEvent');
+    rpi.checkCodeRequest = jest.fn().mockResolvedValue(tooManyRequests());
+
+    await authService.onSendCodeButtonClicked('123456');
+
+    expect(repository.authViewModelRepository.codeCheckRequest()).toBe(
+        'tooManyRequests'
+    );
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AUTH_RATE_LIMITED,
+        expect.objectContaining({ endpoint: 'code' })
+    );
+});
+
+test('429 on setting the password says to wait', async () => {
+    const { authService, repository, rpi, observerService } = mockContext();
+    const onEvent = jest.spyOn(observerService, 'onEvent');
+    rpi.setPasswordRequest = jest.fn().mockResolvedValue(tooManyRequests());
+
+    await authService.onSendPasswordButtonClicked('password1');
+
+    expect(repository.authViewModelRepository.passwordSetRequest()).toBe(
+        'tooManyRequests'
+    );
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AUTH_RATE_LIMITED,
+        expect.objectContaining({ endpoint: 'password' })
+    );
+});

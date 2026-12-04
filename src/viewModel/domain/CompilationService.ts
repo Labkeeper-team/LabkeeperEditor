@@ -37,7 +37,7 @@ export type AutoCompileReason =
  * событием auto_run с причиной, иначе в аналитике они считались нажатиями
  */
 export type CompileStart =
-    | { trigger: 'button' | 'hotkey' | 'xelatex_hint' }
+    | { trigger: 'button' | 'hotkey' | 'xelatex_hint' | 'latex_hint' }
     | { reason: AutoCompileReason };
 
 export class CompilationService {

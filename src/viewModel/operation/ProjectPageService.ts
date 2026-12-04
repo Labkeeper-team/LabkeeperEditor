@@ -535,6 +535,18 @@ export class ProjectPageService {
         await this.run({ trigger: 'xelatex_hint' });
     };
 
+    /**
+     * GH-316: кнопка подсказки к ошибке LaTeX: код уже поправлен, собираем
+     * заново, как и кнопка XeLaTeX, чтобы человек сразу увидел, помогло ли
+     */
+    onLatexHintFixApplied = async (
+        kind: string,
+        fix: string
+    ): Promise<void> => {
+        this.track(Events.EVENT_LATEX_HINT_FIX, { kind, fix });
+        await this.run({ trigger: 'latex_hint' });
+    };
+
     /** GH-219: сборка без нажатия, в аналитике она не считается нажатием «Выполнить» */
     runAutomatically = (reason: AutoCompileReason): Promise<void> =>
         this.run({ reason });

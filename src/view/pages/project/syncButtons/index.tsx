@@ -13,8 +13,16 @@ type SynctexButtonProps = {
 };
 
 export const SynctexButton = ({ direction, className }: SynctexButtonProps) => {
-    const { visible, canNavigate, title, isToPdf, onActivate } =
-        useSynctexNavigation(direction);
+    const {
+        visible,
+        canNavigate,
+        actsWithoutTarget,
+        looksDisabled,
+        title,
+        isToPdf,
+        onActivate,
+    } = useSynctexNavigation(direction);
+    const disabled = !canNavigate && !actsWithoutTarget;
     const isMobile = useIsMobile();
 
     if (!visible) {
@@ -28,16 +36,16 @@ export const SynctexButton = ({ direction, className }: SynctexButtonProps) => {
                 'synctex-button',
                 {
                     'synctex-button--reverse': !isToPdf,
-                    'synctex-button--disabled': !canNavigate,
+                    'synctex-button--disabled': looksDisabled,
                     'synctex-button--header': isMobile,
                 },
                 className
             )}
             // у выключенной кнопки событий мыши нет, и подсказку с клавишами не показать: остаётся родная
-            title={canNavigate ? undefined : title}
+            title={disabled ? title : undefined}
             {...hotkeyHint(isToPdf ? 'sync_to_pdf' : 'sync_to_editor', title)}
             aria-label={title}
-            disabled={!canNavigate}
+            disabled={disabled}
             onMouseDown={
                 isToPdf
                     ? (event) => {

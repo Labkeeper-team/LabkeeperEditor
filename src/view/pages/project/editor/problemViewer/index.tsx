@@ -16,6 +16,7 @@ import { AppDispatch, StorageState } from '../../../../store';
 import { controller } from '../../../../../main.tsx';
 import { hotkeyHint } from '../../hotkeys/hint.ts';
 import { XelatexHint } from './XelatexHint.tsx';
+import { LatexHints } from './LatexHints.tsx';
 
 export const ProblemViewer = () => {
     const dispatch = useDispatch<AppDispatch>();
@@ -77,6 +78,7 @@ export const ProblemViewer = () => {
                 }
             />
             <XelatexHint />
+            <LatexHints />
             <div
                 className={classNames('problem-list', {
                     'problem-list-container-expanded': expanded,

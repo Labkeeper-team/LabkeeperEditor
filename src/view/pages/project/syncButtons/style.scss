@@ -70,4 +70,31 @@
             height: 16px;
         }
     }
+
+    // GH-307: без собранного PDF стрелка «к PDF» на телефоне только объясняет, что его нет
+    &--header.synctex-button--disabled {
+        opacity: 0.45;
+    }
+}
+
+// GH-307: с экрана PDF на телефоне можно вернуться к агенту одной кнопкой, а не через список экранов
+.mobile-agent-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: $gray-10;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    color: $gray-50;
+    cursor: pointer;
+
+    svg {
+        width: 18px;
+        height: 18px;
+    }
 }

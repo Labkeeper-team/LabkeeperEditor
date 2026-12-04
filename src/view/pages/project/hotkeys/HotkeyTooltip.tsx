@@ -10,6 +10,7 @@ import {
 } from './catalog.ts';
 import { HINT_SELECTOR } from './hint.ts';
 import { Keys } from './Keys.tsx';
+import { HOVER_CLOSE_DELAY_MS } from '../../../hooks/useHoverIntentClose';
 
 import './tooltip.scss';
 
@@ -61,11 +62,17 @@ export const HotkeyTooltip = () => {
             return;
         }
         let timer: number | undefined;
+        let hideTimer: number | undefined;
         let hovered: Element | null = null;
+        // кнопка, чья подсказка сейчас на экране
+        let visible: Element | null = null;
 
         const hide = () => {
             window.clearTimeout(timer);
+            window.clearTimeout(hideTimer);
             timer = undefined;
+            hideTimer = undefined;
+            visible = null;
             setShown(null);
         };
         const onMouseOver = (event: MouseEvent) => {
@@ -74,14 +81,30 @@ export const HotkeyTooltip = () => {
             if (anchor === hovered) {
                 return;
             }
-            hide();
-            hovered = anchor;
-            if (!anchor) {
+            // GH-303: курсор вернулся на кнопку раньше, чем подсказка ушла
+            if (anchor && anchor === visible) {
+                window.clearTimeout(hideTimer);
+                hideTimer = undefined;
+                hovered = anchor;
                 return;
             }
+            // ушёл с кнопки на пустое место. Закрытие обычно уже заказал mouseout, но
+            // кнопку могли перерисовать под курсором, и тогда mouseout не придёт
+            if (!anchor) {
+                hovered = null;
+                window.clearTimeout(timer);
+                timer = undefined;
+                if (visible && hideTimer === undefined) {
+                    hideTimer = window.setTimeout(hide, HOVER_CLOSE_DELAY_MS);
+                }
+                return;
+            }
+            hide();
+            hovered = anchor;
             timer = window.setTimeout(() => {
                 const hotkeys = hotkeysOf(anchor.getAttribute('data-hotkey'));
                 if (anchor.isConnected && hotkeys) {
+                    visible = anchor;
                     setShown({
                         anchor,
                         label: anchor.getAttribute('data-hotkey-label'),
@@ -96,7 +119,13 @@ export const HotkeyTooltip = () => {
                 return;
             }
             hovered = null;
-            hide();
+            // ещё не всплывшая подсказка уже не нужна, а всплывшая уходит через 300 мс
+            window.clearTimeout(timer);
+            timer = undefined;
+            if (visible) {
+                window.clearTimeout(hideTimer);
+                hideTimer = window.setTimeout(hide, HOVER_CLOSE_DELAY_MS);
+            }
         };
 
         document.addEventListener('mouseover', onMouseOver, true);
@@ -108,6 +137,7 @@ export const HotkeyTooltip = () => {
         window.addEventListener('resize', hide);
         return () => {
             window.clearTimeout(timer);
+            window.clearTimeout(hideTimer);
             document.removeEventListener('mouseover', onMouseOver, true);
             document.removeEventListener('mouseout', onMouseOut, true);
             document.removeEventListener('pointerdown', hide, true);

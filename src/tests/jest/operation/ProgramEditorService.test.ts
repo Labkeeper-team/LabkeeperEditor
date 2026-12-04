@@ -1132,3 +1132,63 @@ describe('подключение файла .tex к сегментам', () => {
         expect(texts(ctx)).toEqual(['текст']);
     });
 });
+
+// GH-316: кнопки подсказок к ошибкам LaTeX правят код сами
+describe('latex hint fixes', () => {
+    async function latexProject(...texts: string[]) {
+        const ctx = mockContext();
+        mockAuthenticatedStartup(ctx.rpi);
+        mockSaveProgramRequest(ctx.rpi);
+        await ctx.startupService.onAppStartup();
+        ctx.repository.projectViewModelRepository.setProjectType('latex');
+        for (const [index, text] of texts.entries()) {
+            ctx.programEditorService.onAddSegmentClicked('latex');
+            await ctx.programEditorService.onSegmentTextEdited(index, text);
+        }
+        return ctx;
+    }
+    const texts = (ctx: ReturnType<typeof mockContext>) =>
+        ctx.programService
+            .getCurrentProgram()
+            .segments.map((segment) => segment.text);
+
+    test('a package goes before \\begin{document} of the own preamble', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{article}\n\\usepackage{enumitem}\n\\begin{document}',
+            '\\begin{enumerate}[label=\\asbuk*)]\n\\item a\n\\end{enumerate}\n\\end{document}'
+        );
+
+        expect(
+            await ctx.programEditorService.applyLatexHintFix(
+                'add_asbuk_counter',
+                'unused header'
+            )
+        ).toBe(true);
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass{article}\n\\usepackage{enumitem}\n\\makeatletter\n\\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б}\n\\makeatother\n\\begin{document}'
+        );
+        expect(texts(ctx)).toHaveLength(2);
+    });
+
+    test('indexes and spaces are fixed in every LaTeX segment', async () => {
+        const ctx = await latexProject('$x_в$', 'a\u00a0b $v^ср$');
+
+        await ctx.programEditorService.applyLatexHintFix(
+            'wrap_cyrillic_index',
+            ''
+        );
+        await ctx.programEditorService.applyLatexHintFix('replace_nbsp', '');
+
+        expect(texts(ctx)).toEqual(['$x_{\\text{в}}$', 'a b $v^{\\text{ср}}$']);
+    });
+
+    test('nothing to fix gives false and keeps the program', async () => {
+        const ctx = await latexProject('plain text');
+
+        expect(
+            await ctx.programEditorService.applyLatexHintFix('replace_nbsp', '')
+        ).toBe(false);
+        expect(texts(ctx)).toEqual(['plain text']);
+    });
+});

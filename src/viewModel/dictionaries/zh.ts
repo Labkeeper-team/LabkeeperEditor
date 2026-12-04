@@ -24,6 +24,13 @@ export const zh: Translations = {
     label_add_more: '\u6DFB\u52A0',
     label_add_more_short: '\u66F4\u591A',
     label_save_to_pdf: '\u4FDD\u5B58\u4E3A PDF',
+    save_pdf_warning: {
+        title: 'PDF 在构建时出现错误（{count}），可能不完整',
+        first_error: '第一个错误',
+        save_anyway: '仍然保存',
+        show_errors: '查看错误',
+        fix_with_agent: '让智能体修复',
+    },
     label_problems: '\u95EE\u9898',
 
     short_segment: {
@@ -177,6 +184,36 @@ export const zh: Translations = {
             '\u8BEF\u5DEE\u7684\u4E24\u4F4D\u6709\u6548\u6570\u5B57',
         three_meaning_digits:
             '\u8BEF\u5DEE\u7684\u4E09\u4F4D\u6709\u6548\u6570\u5B57',
+    },
+    latex_hints: {
+        place: '片段 {segment}，第 {line} 行',
+        bracket_after_line_break:
+            '\\\\ 后紧跟 [，LaTeX 会把方括号当作间距大小（{place}），导致该行或年份消失。请写成 \\\\{}[ 或 \\\\ \\relax [。',
+        tikz_package_missing:
+            'TikZ 图缺少宏包（{place}）：导言区没有 \\usepackage{tikz}，PDF 中显示的是代码而不是图。',
+        text_after_end_document:
+            '\\end{document} 之后的文本（{place}）不会进入 PDF。项目中似乎有两个文档：只保留一个导言区和一个 \\end{document}。',
+        foreach_in_axis:
+            'pgfplots 无法解析 axis 中带有 \\pgfmathsetmacro 的 \\foreach（{place}）。请使用 \\pgfplotsinvokeforeach 或用数字代替宏。',
+        asbuk_counter:
+            'label=\\asbuk* 不能直接用于 enumitem（{place}）。请在导言区添加 \\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б} 或使用 \\alph*。',
+        unclosed_environment:
+            '环境 {environment} 已打开（{place}）但未关闭：请添加 \\end{{environment}}。',
+        cyrillic_index:
+            '公式下标中的西里尔字母（{place}）会使 pdfLaTeX 编译失败。请用 \\text{} 包裹：x_{\\text{в}}（需要 amsmath）。',
+        non_breaking_spaces:
+            '代码中有 {count} 个来自复制文本的不间断空格（{place}）。LaTeX 会把它们当作单词的一部分，导致命令出错。',
+        text_before_begin_document:
+            '文本或图片位于 \\begin{document} 之前。请将其移到后面：\\begin{document} 之前只能写 \\documentclass 和 \\usepackage。',
+        package_without_preamble:
+            '\\usepackage 只能写在导言区。请点击片段上方的“LaTeX 文首”卡片，并在 \\begin{document} 之前添加宏包。',
+        preamble_in_body:
+            '导言区命令出现在 \\begin{document} 之后（{place}）：某个片段似乎包含带自己导言区的完整文档。请在项目开头只保留一个导言区。',
+        fix_escape_bracket: '在 [ 前加 \\\\{}',
+        fix_add_tikz: '添加 \\usepackage{tikz}',
+        fix_add_asbuk_counter: '添加到导言区',
+        fix_wrap_cyrillic_index: '用 \\text{} 包裹下标',
+        fix_replace_nbsp: '替换为普通空格',
     },
     latex_compiler: {
         label: 'LaTeX 编译器',
@@ -677,6 +714,7 @@ export const zh: Translations = {
         editor: '\u7F16\u8F91\u5668',
         pdf: 'PDF',
         chat: 'AI \u667A\u80FD\u4F53',
+        to_agent: '打开 AI 智能体',
     },
     tokens_page: {
         title: '\u5145\u503C\u4EE3\u5E01\u4F59\u989D',
@@ -917,6 +955,8 @@ export const zh: Translations = {
             oauthNoEmail:
                 '\u60A8\u7684 Yandex ID \u6CA1\u6709\u7535\u5B50\u90AE\u7BB1\u3002\u8BF7\u5728 Yandex ID \u8BBE\u7F6E\u4E2D\u6DFB\u52A0\uFF0C\u6216\u4F7F\u7528\u90AE\u7BB1\u548C\u5BC6\u7801\u767B\u5F55',
             unknownError: '\u672A\u77E5\u9519\u8BEF',
+            // GH-302: nginx отвечает 429, когда входов или писем с адреса слишком много
+            tooManyRequests: '尝试次数过多，请一分钟后再试',
         },
     },
     loginModal: {
@@ -987,6 +1027,13 @@ export const zh: Translations = {
     },
     delete_files_modal: {
         title: '\u4F60\u5DF2\u4ECE\u4EE3\u7801\u4E2D\u79FB\u9664\u6240\u6709\u6587\u4EF6\u5F15\u7528\u3002\u662F\u5426\u8981\u4ECE\u9879\u76EE\u4E2D\u5220\u9664\u4EE5\u4E0B\u6587\u4EF6\uFF1F',
+        agent_title: '要从项目中删除该文件吗？',
+        agent_file_used: '项目代码中使用了该文件。删除后，指向它的链接将失效。',
+        agent_file_unused:
+            '该文件将从项目中删除，而不仅仅是从输入框上方的列表中移除。',
+        agent_irreversible: '此操作无法撤销。',
+        delete: '删除',
+        cancel: '取消',
     },
     privacy_policy_acceptance_modal: {
         title: '\u9690\u79C1\u653F\u7B56',

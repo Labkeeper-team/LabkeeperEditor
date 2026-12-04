@@ -20,6 +20,14 @@ export const ru: Translations = {
     label_add_markdown: 'Маркдаун',
     label_add_markdown_short: 'MD',
     label_save_to_pdf: 'Сохранить в PDF',
+    // GH-315: «Сохранить PDF» после сборки с ошибками
+    save_pdf_warning: {
+        title: 'PDF собран с ошибками ({count}) и может быть неполным',
+        first_error: 'Первая ошибка',
+        save_anyway: 'Всё равно сохранить',
+        show_errors: 'Показать ошибки',
+        fix_with_agent: 'Исправить с агентом',
+    },
     label_problems: 'Проблемы',
     label_add_code: 'Вычисление',
     label_add_latex: 'Latex',
@@ -166,6 +174,37 @@ export const ru: Translations = {
         three_digits: '3 знака',
         two_meaning_digits: 'Две значащие цифры погрешности',
         three_meaning_digits: 'Три значащие цифры погрешности',
+    },
+    // GH-316: подсказки к частым ошибкам LaTeX в панели ошибок
+    latex_hints: {
+        place: 'сегмент {segment}, строка {line}',
+        bracket_after_line_break:
+            'После \\\\ сразу стоит [, и LaTeX принимает скобку за величину отступа ({place}): строка или год пропадают. Напишите \\\\{}[ или \\\\ \\relax [.',
+        tikz_package_missing:
+            'Рисунок TikZ без пакета ({place}): в преамбуле нет \\usepackage{tikz}, и вместо рисунка в PDF печатается код.',
+        text_after_end_document:
+            'Текст после \\end{document} ({place}) не попадёт в PDF. Похоже, в проекте два документа: оставьте одну преамбулу и одно \\end{document}.',
+        foreach_in_axis:
+            '\\foreach с \\pgfmathsetmacro внутри axis ({place}) pgfplots не разбирает. Используйте \\pgfplotsinvokeforeach или подставьте числа вместо макросов.',
+        asbuk_counter:
+            'label=\\asbuk* не работает с enumitem без подсказки ({place}). Добавьте в преамбулу \\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б} или используйте \\alph*.',
+        unclosed_environment:
+            'Окружение {environment} открыто ({place}), но не закрыто: допишите \\end{{environment}}.',
+        cyrillic_index:
+            'Русская буква в индексе формулы ({place}) ломает сборку pdfLaTeX. Оберните её в \\text{}: x_{\\text{в}} (нужен пакет amsmath).',
+        non_breaking_spaces:
+            'В коде {count} неразрывных пробелов из скопированного текста ({place}). LaTeX считает их частью слова, и команды ломаются.',
+        text_before_begin_document:
+            'Текст или картинка стоят до \\begin{document}. Перенесите их ниже: до \\begin{document} пишут только \\documentclass и \\usepackage.',
+        package_without_preamble:
+            '\\usepackage работает только в преамбуле. Нажмите карточку «LaTeX заголовок» над сегментами и допишите пакет в неё перед \\begin{document}.',
+        preamble_in_body:
+            'Команды преамбулы стоят после \\begin{document} ({place}): похоже, в сегменте целый документ со своей преамбулой. Оставьте одну преамбулу в начале проекта.',
+        fix_escape_bracket: 'Поставить \\\\{} перед [',
+        fix_add_tikz: 'Добавить \\usepackage{tikz}',
+        fix_add_asbuk_counter: 'Добавить в преамбулу',
+        fix_wrap_cyrillic_index: 'Обернуть индексы в \\text{}',
+        fix_replace_nbsp: 'Заменить на обычные пробелы',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',
@@ -616,6 +655,7 @@ export const ru: Translations = {
         editor: 'Редактор',
         pdf: 'PDF',
         chat: 'Агент',
+        to_agent: 'Открыть агента',
     },
     tokens_page: {
         title: 'Пополните баланс токенов',
@@ -839,6 +879,8 @@ export const ru: Translations = {
             oauthNoEmail:
                 'В вашем Яндекс ID нет почты. Добавьте её в настройках Яндекс ID или войдите по почте и паролю',
             unknownError: 'Неизвестная ошибка',
+            // GH-302: nginx отвечает 429, когда входов или писем с адреса слишком много
+            tooManyRequests: 'Слишком много попыток, попробуйте через минуту',
         },
     },
     loginModal: {
@@ -903,6 +945,15 @@ export const ru: Translations = {
     },
     delete_files_modal: {
         title: 'Вы удалили все ссылки на файлы из вашего кода. Хотите удалить следующие файлы из проекта?',
+        // GH-298: крестик у файла над полем запроса агента
+        agent_title: 'Удалить файл из проекта?',
+        agent_file_used:
+            'Файл используется в коде проекта. После удаления ссылки на него перестанут работать.',
+        agent_file_unused:
+            'Файл удалится из проекта, а не только из списка над полем запроса.',
+        agent_irreversible: 'Вернуть файл будет нельзя.',
+        delete: 'Удалить',
+        cancel: 'Отмена',
     },
     privacy_policy_acceptance_modal: {
         title: 'Политика конфиденциальности',

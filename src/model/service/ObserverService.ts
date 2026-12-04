@@ -12,6 +12,11 @@ export const Events = {
     EVENT_MOVE_SEGMENT: 'segment_move',
     EVENT_INSERT_SEGMENT_BETWEEN: 'segment_insert_between',
     EVENT_PRINT: 'print_doc',
+    // GH-315: «Сохранить PDF» после сборки с ошибками, в action что выбрал человек
+    EVENT_SAVE_PDF_WARNING: 'save_pdf_warning',
+    // GH-316: подсказка к частой ошибке LaTeX появилась в панели ошибок и её кнопка сработала
+    EVENT_LATEX_HINT_SHOWN: 'latex_hint_shown',
+    EVENT_LATEX_HINT_FIX: 'latex_hint_fix',
     EVENT_QR_V1: 'qr_v1',
     EVENT_PAYMENT_REQUIRED: 'payment_required',
     EVENT_PAYMENT_STARTED: 'payment_started',
@@ -43,6 +48,8 @@ export const Events = {
     EVENT_AUTH_EMAIL_SENT: 'auth_email_sent',
     EVENT_AUTH_CODE_SUBMITTED: 'auth_code_submitted',
     EVENT_AUTH_PASSWORD_SET: 'auth_password_set',
+    // GH-302: nginx ограничил частоту входа и регистрации, в endpoint какой запрос получил 429
+    EVENT_AUTH_RATE_LIMITED: 'auth_rate_limited',
     EVENT_LOGOUT_CONFIRMED: 'logout_confirmed',
     EVENT_PRIVACY_POLICY_ACCEPTED: 'privacy_policy_accepted',
     // GH-253: SmartCaptcha не загрузилась, причина в параметре reason
@@ -168,6 +175,9 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_ERROR]: 'Run error',
     [Events.EVENT_MOVE_SEGMENT]: 'Segment moved',
     [Events.EVENT_PRINT]: 'Save PDF clicked',
+    [Events.EVENT_SAVE_PDF_WARNING]: 'Save PDF warning',
+    [Events.EVENT_LATEX_HINT_SHOWN]: 'LaTeX hint shown',
+    [Events.EVENT_LATEX_HINT_FIX]: 'LaTeX hint fix applied',
     [Events.EVENT_QR_V1]: 'QR v1',
     [Events.EVENT_PAYMENT_REQUIRED]: 'Payment required',
     [Events.EVENT_PAYMENT_STARTED]: 'Payment started',
@@ -194,6 +204,7 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_AUTH_EMAIL_SENT]: 'Auth email sent',
     [Events.EVENT_AUTH_CODE_SUBMITTED]: 'Auth code submitted',
     [Events.EVENT_AUTH_PASSWORD_SET]: 'Auth password set',
+    [Events.EVENT_AUTH_RATE_LIMITED]: 'Auth rate limited',
     [Events.EVENT_LOGOUT_CONFIRMED]: 'Logout confirmed',
     [Events.EVENT_PRIVACY_POLICY_ACCEPTED]: 'Privacy policy accepted',
     [Events.EVENT_CAPTCHA_FAILED]: 'Captcha failed',

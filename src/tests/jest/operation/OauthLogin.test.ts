@@ -56,3 +56,28 @@ test('oauth-login-failure-without-body-shows-generic-error', async () => {
         'oauth_error'
     );
 });
+
+// GH-302: nginx отвечает 429 и на обмен кода OAuth
+test('oauth-code-429-says-to-wait', async () => {
+    const { repository, rpi, startupService, observerService } = mockContext();
+    const onEvent = jest.spyOn(observerService, 'onEvent');
+    rpi.oauthCodeRequest = jest.fn().mockResolvedValue({
+        code: 429,
+        body: '<html>429</html>',
+        isOk: false,
+        isUnauth: false,
+        isForbidden: false,
+    });
+    startupService.onAppStartup = jest.fn().mockResolvedValue(undefined);
+
+    await startupService.onAppEnterWithOauthCode('code', 'state');
+
+    expect(repository.authViewModelRepository.currentView()).toBe('login');
+    expect(repository.authViewModelRepository.loginRequest()).toBe(
+        'tooManyRequests'
+    );
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AUTH_RATE_LIMITED,
+        expect.objectContaining({ endpoint: 'oauth_code' })
+    );
+});

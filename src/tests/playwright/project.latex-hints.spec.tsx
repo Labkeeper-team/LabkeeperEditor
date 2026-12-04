@@ -1,0 +1,192 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import type { Program } from '../../model/domain.ts';
+import { RouteSetup } from './mock.routeSetUp.tsx';
+
+/**
+ * GH-316: подсказки к частым ошибкам LaTeX в панели ошибок. Тексты ошибок
+ * сняты с сервера сборки 03.12.2026
+ */
+
+const uuid = '2cd18704-6c3f-48cb-96f1-9a923930f8cb';
+const pdf = readFileSync(
+    new URL('./fixtures/pdf-links-selection.pdf', import.meta.url)
+);
+
+test.use({ viewport: { width: 1360, height: 900 } });
+
+const latexProgram = (...texts: string[]): Program => ({
+    segments: texts.map((text, index) => ({
+        id: index + 1,
+        type: 'latex',
+        text,
+        parameters: { visible: true },
+    })),
+    parameters: { roundStrategy: 'noRound' },
+});
+
+const error = (latexErrorMessage: string, line = 0) => ({
+    code: 700,
+    payload: { segmentId: 1, line, latexErrorMessage },
+});
+
+/** Первая сборка отвечает ошибками, остальные удаются. Программы складывает */
+async function openProject(
+    page: Page,
+    program: Program,
+    firstErrors: ReturnType<typeof error>[]
+) {
+    const builds: unknown[] = [];
+    const routeSetup = new RouteSetup(page);
+    await routeSetup.setupGetUserInfoRequest(true);
+    await routeSetup.acceptCrossBorderConsentLocally();
+    routeSetup.setupLatexProject();
+    await routeSetup.setupGetProjectRequest(200, 'default', program);
+    await routeSetup.setupGetAllProjectsRequest();
+    await routeSetup.setupSaveProgramRequest();
+    await routeSetup.setupListFilesRequest(200, 'emptyFiles');
+    await routeSetup.setupAgentHistoryRequest([]);
+    await routeSetup.setupAgentSocket([]);
+    await page.route(`**/public/project/${uuid}/compile/pdf**`, (route) => {
+        builds.push(route.request().url());
+        return route.fulfill(
+            builds.length === 1 && firstErrors.length
+                ? {
+                      status: 203,
+                      json: {
+                          errors: firstErrors,
+                          unfinishedPdfUri: '/files/unfinished.pdf',
+                      },
+                  }
+                : { json: { pdfUri: '/files/result.pdf' } }
+        );
+    });
+    await page.route('**/files/*.pdf', (route) =>
+        route.fulfill({ contentType: 'application/pdf', body: pdf })
+    );
+    await page.goto(`/project/${uuid}`);
+    await expect(page.locator('#ide-segment-0 .cm-content')).toBeVisible({
+        timeout: 20000,
+    });
+    await page.locator('.run-button').click();
+    return { builds };
+}
+
+/** Строки редактора сегмента: так видно, что код поправлен */
+const segmentLines = (page: Page, index: number) =>
+    page.locator(`#ide-segment-${index} .cm-line`).allInnerTexts();
+
+const hint = (page: Page, kind: string) =>
+    page.locator(`.problem-viewer-hint[data-hint="${kind}"]`);
+
+test('TikZ без пакета: кнопка ставит шапку с \\usepackage{tikz} и собирает заново', async ({
+    page,
+}) => {
+    const { builds } = await openProject(
+        page,
+        latexProgram(
+            '\\begin{tikzpicture}\n  \\draw (0,0) rectangle (1,1);\n\\end{tikzpicture}'
+        ),
+        [
+            error('Undefined control sequence.', 1),
+            error('LaTeX Error: Environment tikzpicture undefined.'),
+        ]
+    );
+
+    await expect(hint(page, 'tikz_package_missing')).toContainText(
+        'the preamble has no \\usepackage{tikz}'
+    );
+    await hint(page, 'tikz_package_missing')
+        .getByRole('button', { name: 'Add \\usepackage{tikz}' })
+        .click();
+
+    await expect.poll(() => builds.length).toBe(2);
+    // своей преамбулы не было: встали шапка с пакетом и концовка документа
+    await expect
+        .poll(() => segmentLines(page, 0))
+        .toContain('\\usepackage{tikz}');
+    const header = await segmentLines(page, 0);
+    expect(header.indexOf('\\usepackage{tikz}')).toBe(
+        header.indexOf('\\begin{document}') - 1
+    );
+    expect(await segmentLines(page, 1)).toContain('\\begin{tikzpicture}');
+    expect(await segmentLines(page, 2)).toEqual(['\\end{document}']);
+    await expect(hint(page, 'tikz_package_missing')).toHaveCount(0);
+});
+
+test('\\\\ перед [: кнопка ставит {} и собирает заново', async ({ page }) => {
+    const { builds } = await openProject(
+        page,
+        latexProgram(
+            '\\documentclass{article}\n\\begin{document}\nЛисток\\\\[2026--2027 уч. г.]\n\\end{document}'
+        ),
+        [error('Illegal unit of measure (pt inserted).', 2)]
+    );
+
+    await expect(hint(page, 'bracket_after_line_break')).toContainText(
+        'segment 1, line 3'
+    );
+    await hint(page, 'bracket_after_line_break').getByRole('button').click();
+
+    await expect.poll(() => builds.length).toBe(2);
+    expect(await segmentLines(page, 0)).toContain(
+        'Листок\\\\{}[2026--2027 уч. г.]'
+    );
+});
+
+test('второй документ: предупреждение и после чистой сборки', async ({
+    page,
+}) => {
+    await openProject(
+        page,
+        latexProgram(
+            '\\documentclass{article}\n\\begin{document}\nFirst.\n\\end{document}',
+            '\\documentclass{article}\n\\begin{document}\nSecond is lost.\n\\end{document}'
+        ),
+        []
+    );
+
+    await expect(page.locator('.header-problem-title')).toContainText('(0)');
+    await expect(hint(page, 'text_after_end_document')).toContainText(
+        'will not get into the PDF'
+    );
+    // кнопки нет: какой документ нужен, решает человек
+    await expect(
+        hint(page, 'text_after_end_document').getByRole('button')
+    ).toHaveCount(0);
+});
+
+test('вставка в LaTeX-сегмент заменяет неразрывные пробелы обычными', async ({
+    page,
+}) => {
+    await openProject(
+        page,
+        latexProgram('\\begin{document}\n\\end{document}'),
+        []
+    );
+    const editor = page.locator('#ide-segment-0 .cm-content');
+    await editor.click();
+    await page.keyboard.press('ControlOrMeta+End');
+
+    await editor.evaluate((node) => {
+        const data = new DataTransfer();
+        data.setData(
+            'text/plain',
+            '\n\\begin{axis}[\u00a0\u00a0axis lines=middle]'
+        );
+        node.dispatchEvent(
+            new ClipboardEvent('paste', {
+                clipboardData: data,
+                bubbles: true,
+                cancelable: true,
+            })
+        );
+    });
+
+    await expect
+        .poll(() => editor.evaluate((node) => (node as HTMLElement).innerText))
+        .toContain('[  axis lines=middle]');
+    expect(
+        await editor.evaluate((node) => (node as HTMLElement).innerText)
+    ).not.toMatch(/\u00a0/);
+});

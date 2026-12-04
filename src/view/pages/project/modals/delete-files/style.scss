@@ -51,6 +51,14 @@
     white-space: nowrap;
 }
 
+// GH-298: что будет с файлом, если удалить его крестиком над полем запроса агента
+.delete-files-explanation {
+    margin: 12px 32px 0 32px;
+    font-size: 14px;
+    line-height: 20px;
+    color: $gray-10;
+}
+
 .delete-files-actions {
     display: flex;
     gap: 12px;

@@ -13,6 +13,12 @@ import {
 
 export type MobileView = 'files' | 'editor' | 'pdf' | 'chat';
 export type ViewerTab = 'pdf' | 'chat';
+/**
+ * GH-298: окно удаления файлов открывают двое. Правка сегмента убрала последние
+ * ссылки на файлы, и окно предлагает убрать их из проекта. Или человек нажал
+ * крестик у файла над полем запроса агента и сам просит удалить файл
+ */
+export type FilesToDeleteReason = 'unused_links' | 'agent_files';
 import {
     AgentHistoryEntry,
     CompileErrorResultList,
@@ -46,9 +52,15 @@ export type EmailRequestState =
     | 'userExists'
     | 'validationError'
     | 'captchaError'
+    | 'tooManyRequests'
     | 'unknownError';
 export type CodeRequestState =
-    'unknown' | 'loading' | 'ok' | 'invalid' | 'unknownError';
+    | 'unknown'
+    | 'loading'
+    | 'ok'
+    | 'invalid'
+    | 'tooManyRequests'
+    | 'unknownError';
 export type PasswordRequestState =
     | 'unknown'
     | 'loading'
@@ -56,6 +68,7 @@ export type PasswordRequestState =
     | 'userNotFound'
     | 'userExists'
     | 'validationError'
+    | 'tooManyRequests'
     | 'unknownError';
 export type LoginRequestState =
     | 'unknown'
@@ -64,6 +77,7 @@ export type LoginRequestState =
     | 'bad_credentials'
     | 'oauth_error'
     | 'oauth_no_email'
+    | 'tooManyRequests'
     | 'unknownError';
 
 export type CloneRequestState = 'unknown' | 'ok' | 'error' | 'loading';
@@ -922,7 +936,11 @@ export interface SettingsViewModelRepository {
     setIsCompiling: (value: boolean) => void;
     setExportingProject: (format: ProjectExportFormat | null) => void;
     setIsFileDraggedToFileManager: (value: boolean) => void;
-    setFilesToDelete: (files: LabkeeperFile[]) => void;
+    /** Без причины это файлы, на которые в коде не осталось ссылок */
+    setFilesToDelete: (
+        files: LabkeeperFile[],
+        reason?: FilesToDeleteReason
+    ) => void;
     setCurrentFolderPath: (path: string) => void;
     setEphemeralFolders: (folders: string[]) => void;
     addEphemeralFolder: (folder: string) => void;

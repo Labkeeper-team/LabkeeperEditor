@@ -566,8 +566,10 @@ export const createViewModelStateFromStore = (
                 store.dispatch(setExportingProject(format)),
             setIsFileDraggedToFileManager: (edit: boolean) =>
                 store.dispatch(setIsFileDraggedToFileManager(edit)),
-            setFilesToDelete: (files: LabkeeperFile[]) =>
-                store.dispatch(setFilesToDelete(files)),
+            setFilesToDelete: (
+                files: LabkeeperFile[],
+                reason = 'unused_links'
+            ) => store.dispatch(setFilesToDelete({ files, reason })),
             setCurrentFolderPath: (path: string) =>
                 store.dispatch(setCurrentFolderPath(path)),
             setEphemeralFolders: (folders: string[]) =>
