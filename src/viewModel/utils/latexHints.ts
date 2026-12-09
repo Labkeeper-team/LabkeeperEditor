@@ -25,7 +25,12 @@ export type LatexHintKind =
     | 'non_breaking_spaces'
     | 'text_before_begin_document'
     | 'package_without_preamble'
-    | 'preamble_in_body';
+    | 'preamble_in_body'
+    // GH-336
+    | 'command_already_defined'
+    | 'amssymb_conflict'
+    | 'math_in_macro'
+    | 'math_command_in_text';
 
 /** Что умеет починить кнопка подсказки */
 export type LatexHintFix =
@@ -33,7 +38,10 @@ export type LatexHintFix =
     | 'add_tikz'
     | 'add_asbuk_counter'
     | 'wrap_cyrillic_index'
-    | 'replace_nbsp';
+    | 'replace_nbsp'
+    | 'renewcommand'
+    | 'remove_amssymb'
+    | 'ensuremath';
 
 export interface LatexHint {
     kind: LatexHintKind;
@@ -44,6 +52,10 @@ export interface LatexHint {
     line?: number;
     environment?: string;
     count?: number;
+    /** Команда, о которой подсказка, с обратной косой: \cdot */
+    command?: string;
+    /** Свои макросы, которые чинит кнопка, без обратной косой */
+    commands?: string[];
 }
 
 /** Сегмент LaTeX и его номер в программе */
@@ -540,6 +552,34 @@ export function detectLatexHints({
         });
     }
 
+    if (has(messages, ALREADY_DEFINED)) {
+        const own = alreadyDefinedByUser(sources, messages);
+        if (own) {
+            hints.push({
+                kind: 'command_already_defined',
+                fix: 'renewcommand',
+                ...own,
+            });
+        } else if (
+            usesPackage(sources, 'amssymb') &&
+            (usesPackage(sources, 'newtxmath') ||
+                usesPackage(sources, 'newpxmath'))
+        ) {
+            hints.push({
+                kind: 'amssymb_conflict',
+                fix: 'remove_amssymb',
+                ...(firstMatch(sources, /\\usepackage[^\n]*\bamssymb\b/) ?? {}),
+            });
+        }
+    }
+
+    if (has(messages, /Missing \$ inserted|invalid in math mode/)) {
+        const found = mathInText(sources);
+        if (found) {
+            hints.push(found);
+        }
+    }
+
     if (compiler !== 'xelatex' && has(messages, /Missing [{}] inserted/)) {
         for (const source of sources) {
             const [first] = cyrillicIndexes(source.text);
@@ -583,6 +623,261 @@ export function detectLatexHints({
     }
 
     return hints;
+}
+
+/** GH-336: «Command \X already defined» */
+const ALREADY_DEFINED = /Command \\([A-Za-z@]+) already defined/;
+
+/** \newcommand{\X} и \newcommand\X, в том числе со звёздочкой */
+const newcommandOf = (command: string, flags = '') =>
+    new RegExp(
+        String.raw`\\newcommand(\s*\*?\s*)(\{\s*\\${command}\s*\}|\\${command}(?![A-Za-z@]))`,
+        flags
+    );
+
+/** Свои макросы из ошибок «already defined»: их чинит \renewcommand */
+function alreadyDefinedByUser(
+    sources: LatexSource[],
+    messages: string[]
+): { commands: string[]; segment: number; line: number } | null {
+    const commands: string[] = [];
+    let place: { segment: number; line: number } | null = null;
+    for (const message of messages) {
+        const command = ALREADY_DEFINED.exec(message)?.[1];
+        if (!command || commands.includes(command)) {
+            continue;
+        }
+        const found = firstMatch(sources, newcommandOf(command));
+        if (found) {
+            commands.push(command);
+            place ??= found;
+        }
+    }
+    return place ? { commands, ...place } : null;
+}
+
+/** Исправление: \newcommand своих макросов из списка становится \renewcommand */
+export function renewCommands(text: string, commands: string[]): string {
+    const code = latexCode(text);
+    const inserts = commands.flatMap((command) =>
+        Array.from(code.matchAll(newcommandOf(command, 'g')), (match) => ({
+            at: match.index + 1,
+            text: 're',
+        }))
+    );
+    return insertAt(text, inserts);
+}
+
+const usesPackage = (sources: LatexSource[], name: string) =>
+    sources.some((source) =>
+        new RegExp(
+            String.raw`\\usepackage\s*(\[[^\]]*\])?\s*\{[^}]*\b${name}\b[^}]*\}`
+        ).test(source.text)
+    );
+
+const AMSSYMB_PACKAGE =
+    /\\usepackage\s*(\[[^\]]*\])?\s*\{([^}]*\bamssymb\b[^}]*)\}/g;
+
+/** Исправление: amssymb уходит из \usepackage, а строка без других пакетов целиком */
+export function removeAmssymb(text: string): string {
+    const code = latexCode(text);
+    let result = text;
+    for (const match of [...code.matchAll(AMSSYMB_PACKAGE)].reverse()) {
+        const names = match[2]
+            .split(',')
+            .map((name) => name.trim())
+            .filter((name) => name && name !== 'amssymb');
+        const start = match.index;
+        const end = start + match[0].length;
+        if (names.length > 0) {
+            const options = match[1] ?? '';
+            result = `${result.slice(0, start)}\\usepackage${options}{${names.join(',')}}${result.slice(end)}`;
+            continue;
+        }
+        // вместе со своей строкой, если на ней больше ничего нет
+        const lineStart = result.lastIndexOf('\n', start - 1) + 1;
+        const lineEnd = result.indexOf('\n', end);
+        const stop = lineEnd < 0 ? result.length : lineEnd;
+        const alone = result.slice(lineStart, stop).trim() === match[0].trim();
+        result = alone
+            ? result.slice(0, lineStart) +
+              result.slice(Math.min(stop + 1, result.length))
+            : result.slice(0, start) + result.slice(end);
+    }
+    return result;
+}
+
+/** Команды только для формул: в обычном тексте они дают «Missing $ inserted» */
+const MATH_ONLY_COMMANDS = new Set(
+    (
+        'cdot times div pm mp leq le geq ge neq ne approx equiv sim simeq propto infty ' +
+        'partial nabla sum prod int iint oint frac dfrac tfrac sqrt circ angle perp ' +
+        'alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa ' +
+        'lambda mu nu xi pi varpi rho sigma tau upsilon phi varphi chi psi omega ' +
+        'Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega ' +
+        'rightarrow leftarrow Rightarrow Leftarrow leftrightarrow Leftrightarrow to mapsto ' +
+        'in notin subset subseteq supset cup cap forall exists mathbb mathcal mathrm ' +
+        'mathbf mathit vec hat bar dot ddot overline cdots ddots ' +
+        'lim log ln sin cos tan exp max min'
+    ).split(' ')
+);
+
+/** Определение макроса: имя и где его тело стоит в коде */
+interface MacroDefinition {
+    command: string;
+    at: number;
+    bodyStart: number;
+    bodyEnd: number;
+}
+
+const MACRO_HEAD =
+    /\\(?:re)?newcommand\s*\*?\s*(?:\{\s*\\([A-Za-z@]+)\s*\}|\\([A-Za-z@]+))\s*(?:\[\d\]\s*)?(?:\[[^\]]*\]\s*)?\{/g;
+
+/** Закрывающая скобка группы, открытой в open, или -1 */
+function groupEnd(code: string, open: number): number {
+    let depth = 0;
+    for (let at = open; at < code.length; at++) {
+        const char = code[at];
+        if (char === '\\') {
+            at++;
+            continue;
+        }
+        if (char === '{') {
+            depth++;
+        } else if (char === '}') {
+            depth--;
+            if (depth === 0) {
+                return at;
+            }
+        }
+    }
+    return -1;
+}
+
+function macroDefinitions(code: string): MacroDefinition[] {
+    return Array.from(code.matchAll(MACRO_HEAD)).flatMap((match) => {
+        const open = match.index + match[0].length - 1;
+        const close = groupEnd(code, open);
+        return close < 0
+            ? []
+            : [
+                  {
+                      command: match[1] ?? match[2],
+                      at: match.index,
+                      bodyStart: open + 1,
+                      bodyEnd: close,
+                  },
+              ];
+    });
+}
+
+/** Первая команда формулы вне формул: с косой и смещением, или null */
+function mathCommandOutsideMath(
+    code: string,
+    skip: [number, number][],
+    withScripts: boolean
+): { command: string; at: number } | null {
+    // \ensuremath сам ставит формулу: его аргумент уже в ней
+    const ensured = Array.from(
+        code.matchAll(/\\ensuremath\s*\{/g),
+        (match): [number, number] => [
+            match.index,
+            groupEnd(code, match.index + match[0].length - 1) + 1 ||
+                code.length,
+        ]
+    );
+    const ranges = [...mathRanges(code), ...skip, ...ensured];
+    const inRange = (at: number) =>
+        ranges.some(([from, to]) => at >= from && at < to);
+    const token = withScripts ? /\\([A-Za-z]+)|[\^_]/g : /\\([A-Za-z]+)/g;
+    for (const match of code.matchAll(token)) {
+        if (inRange(match.index) || !isLineBreakAt(code, match.index)) {
+            continue;
+        }
+        if (!match[1] || MATH_ONLY_COMMANDS.has(match[1])) {
+            return { command: match[0], at: match.index };
+        }
+    }
+    return null;
+}
+
+/** Где в коде определения макросов: там команды формул не в тексте */
+const definitionRanges = (source: LatexSource): [number, number][] =>
+    macroDefinitions(source.text).map((definition) => [
+        definition.at,
+        definition.bodyEnd + 1,
+    ]);
+
+/** Стоит ли макрос в тексте: вне формул и вне определений */
+function usedInText(sources: LatexSource[], command: string): boolean {
+    const use = new RegExp(String.raw`\\${command}(?![A-Za-z@])`, 'g');
+    return sources.some((source) => {
+        const skip = [...mathRanges(source.text), ...definitionRanges(source)];
+        return Array.from(source.text.matchAll(use)).some(
+            (found) =>
+                !skip.some(
+                    ([from, to]) => found.index >= from && found.index < to
+                )
+        );
+    });
+}
+
+/**
+ * GH-336: «Missing $ inserted» от команды формулы в тексте. Чаще всего она в
+ * теле своего макроса, который потом стоит в тексте: такой макрос чинит
+ * \ensuremath. Иначе показываем саму команду в тексте
+ */
+function mathInText(sources: LatexSource[]): LatexHint | null {
+    const broken = sources.flatMap((source) =>
+        macroDefinitions(source.text)
+            .filter((definition) =>
+                mathCommandOutsideMath(
+                    source.text.slice(definition.bodyStart, definition.bodyEnd),
+                    [],
+                    true
+                )
+            )
+            .filter((definition) => usedInText(sources, definition.command))
+            .map((definition) => ({ definition, source }))
+    );
+    if (broken.length > 0) {
+        const [first] = broken;
+        return {
+            kind: 'math_in_macro',
+            fix: 'ensuremath',
+            commands: broken.map(({ definition }) => definition.command),
+            ...placeOf(first.source, first.definition.at),
+        };
+    }
+    for (const source of sources) {
+        const found = mathCommandOutsideMath(
+            source.text,
+            definitionRanges(source),
+            false
+        );
+        if (found) {
+            return {
+                kind: 'math_command_in_text',
+                command: found.command,
+                ...placeOf(source, found.at),
+            };
+        }
+    }
+    return null;
+}
+
+/** Исправление: тело макросов из списка оборачивается в \ensuremath{…} */
+export function wrapMacrosInEnsuremath(
+    text: string,
+    commands: string[]
+): string {
+    const inserts = macroDefinitions(latexCode(text))
+        .filter((definition) => commands.includes(definition.command))
+        .flatMap((definition) => [
+            { at: definition.bodyStart, text: '\\ensuremath{' },
+            { at: definition.bodyEnd, text: '}' },
+        ]);
+    return insertAt(text, inserts);
 }
 
 /** Строка, которую добавляют в преамбулу кнопки подсказок */
@@ -649,5 +944,10 @@ export function describeLatexHint(
     return text
         .split('{environment}')
         .join(hint.environment ?? '')
-        .replace('{count}', String(hint.count ?? ''));
+        .replace('{count}', String(hint.count ?? ''))
+        .replace('{command}', hint.command ?? '')
+        .replace(
+            '{commands}',
+            (hint.commands ?? []).map((command) => `\\${command}`).join(', ')
+        );
 }

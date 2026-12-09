@@ -53,11 +53,14 @@ import {
     escapeBracketsAfterBreak,
     insertBeforeBeginDocument,
     latexCode,
-    LatexHintFix,
+    LatexHint,
     providesTextCommand,
+    removeAmssymb,
+    renewCommands,
     replaceNonBreakingSpaces,
     TIKZ_PACKAGE_LINE,
     wrapCyrillicIndexes,
+    wrapMacrosInEnsuremath,
 } from '../utils/latexHints.ts';
 
 /** Вставок в сегмент в аналитике не больше трёх в минуту: зажатый Ctrl+V залил бы ленту событий */
@@ -683,10 +686,12 @@ export class ProgramEditorService {
      * false, если править было нечего или нельзя
      */
     applyLatexHintFix = async (
-        fix: LatexHintFix,
+        hint: Pick<LatexHint, 'fix' | 'commands'>,
         header: string
     ): Promise<boolean> => {
+        const { fix } = hint;
         if (
+            !fix ||
             this.repository.projectViewModelRepository.projectIsReadonly() ||
             this.editingLock.rejectEdit()
         ) {
@@ -729,12 +734,23 @@ export class ProgramEditorService {
         const textCommand = providesTextCommand(segments)
             ? '\\text'
             : '\\textrm';
-        const rewrite =
-            fix === 'escape_bracket'
-                ? escapeBracketsAfterBreak
-                : fix === 'wrap_cyrillic_index'
-                  ? (text: string) => wrapCyrillicIndexes(text, textCommand)
-                  : replaceNonBreakingSpaces;
+        const commands = hint.commands ?? [];
+        const rewrites: Partial<
+            Record<NonNullable<LatexHint['fix']>, (text: string) => string>
+        > = {
+            escape_bracket: escapeBracketsAfterBreak,
+            wrap_cyrillic_index: (text) =>
+                wrapCyrillicIndexes(text, textCommand),
+            replace_nbsp: replaceNonBreakingSpaces,
+            // GH-336
+            renewcommand: (text) => renewCommands(text, commands),
+            remove_amssymb: removeAmssymb,
+            ensuremath: (text) => wrapMacrosInEnsuremath(text, commands),
+        };
+        const rewrite = rewrites[fix];
+        if (!rewrite) {
+            return false;
+        }
         let changed = false;
         for (const [index, segment] of segments.entries()) {
             if (segment.type !== 'latex') {

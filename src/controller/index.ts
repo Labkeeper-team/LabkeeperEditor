@@ -1,8 +1,5 @@
 import { AgentCheckpointMode } from '../viewModel/utils/agentCheckpoint.ts';
-import type {
-    LatexHintFix,
-    LatexHintKind,
-} from '../viewModel/utils/latexHints.ts';
+import type { LatexHint } from '../viewModel/utils/latexHints.ts';
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import {
     CompileErrorResult,
@@ -729,25 +726,18 @@ export class Controller {
 
     onLatexHintFixRequest = createAsyncThunk(
         'onLatexHintFixRequest',
-        async ({
-            kind,
-            fix,
-            header,
-        }: {
-            kind: LatexHintKind;
-            fix: LatexHintFix;
-            header: string;
-        }) => {
+        async ({ hint, header }: { hint: LatexHint; header: string }) => {
             await this.wrapper('onLatexHintFixRequest', async () => {
                 if (
-                    await this.programEditorService.applyLatexHintFix(
-                        fix,
+                    hint.fix &&
+                    (await this.programEditorService.applyLatexHintFix(
+                        hint,
                         header
-                    )
+                    ))
                 ) {
                     await this.projectPageService.onLatexHintFixApplied(
-                        kind,
-                        fix
+                        hint.kind,
+                        hint.fix
                     );
                 }
             });

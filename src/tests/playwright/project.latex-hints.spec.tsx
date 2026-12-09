@@ -190,3 +190,29 @@ test('вставка в LaTeX-сегмент заменяет неразрывн
         await editor.evaluate((node) => (node as HTMLElement).innerText)
     ).not.toMatch(/\u00a0/);
 });
+
+// GH-336: свой \Prob уже определён babel с опцией russian
+test('макрос уже определён пакетом: кнопка ставит \\renewcommand и собирает заново', async ({
+    page,
+}) => {
+    const { builds } = await openProject(
+        page,
+        latexProgram(
+            '\\documentclass{article}\n\\usepackage[russian]{babel}\n\\newcommand{\\Prob}{\\mathbb{P}}\n\\begin{document}\n$\\Prob(A)$\n\\end{document}'
+        ),
+        [error('LaTeX Error: Command \\Prob already defined.', 2)]
+    );
+
+    await expect(hint(page, 'command_already_defined')).toContainText(
+        'The command \\Prob is already defined by a package, and \\newcommand defines it again (segment 1, line 3).'
+    );
+    await hint(page, 'command_already_defined')
+        .getByRole('button', { name: 'Replace with \\renewcommand' })
+        .click();
+
+    await expect.poll(() => builds.length).toBe(2);
+    await expect(hint(page, 'command_already_defined')).toHaveCount(0);
+    expect((await segmentLines(page, 0))[2]).toBe(
+        '\\renewcommand{\\Prob}{\\mathbb{P}}'
+    );
+});

@@ -474,3 +474,134 @@ describe('edge cases', () => {
         });
     });
 });
+
+// GH-336: тексты ошибок сняты гостевой сборкой на проде 09.12.2026
+describe('GH-336 already defined and formula commands in text', () => {
+    const BABEL_PROB = [
+        '\\documentclass{article}',
+        '\\usepackage[T2A]{fontenc}',
+        '\\usepackage[utf8]{inputenc}',
+        '\\usepackage[russian]{babel}',
+        '\\usepackage{amssymb}',
+        '\\newcommand{\\Prob}{\\mathbb{P}}',
+        '\\begin{document}',
+        '$\\Prob(A)$',
+        '\\end{document}',
+    ].join('\n');
+
+    test('own macro defined by a package: \\renewcommand at its line', () => {
+        expect(
+            hints(latex(BABEL_PROB), [
+                'LaTeX Error: Command \\Prob already defined.',
+            ])
+        ).toContainEqual({
+            kind: 'command_already_defined',
+            fix: 'renewcommand',
+            commands: ['Prob'],
+            segment: 1,
+            line: 6,
+        });
+    });
+
+    test('newtxmath with amssymb: amssymb goes away', () => {
+        const found = hints(
+            latex(
+                '\\documentclass{article}\n\\usepackage{newtxmath}\n\\usepackage{amssymb}\n\\begin{document}\n$x$\n\\end{document}'
+            ),
+            ['LaTeX Error: Command \\Bbbk already defined.']
+        );
+        expect(found).toContainEqual({
+            kind: 'amssymb_conflict',
+            fix: 'remove_amssymb',
+            segment: 1,
+            line: 3,
+        });
+        expect(kinds(found)).not.toContain('command_already_defined');
+    });
+
+    const NS = [
+        '\\documentclass{article}',
+        '\\usepackage{amsmath}',
+        '\\newcommand{\\Ns}{\\text{N}\\cdot\\text{s/m}}',
+        '\\begin{document}',
+        '\\begin{itemize}',
+        '\\item b [\\Ns] damping',
+        '\\end{itemize}',
+        '\\end{document}',
+    ].join('\n');
+
+    test('macro with \\cdot used in text: \\ensuremath at its definition', () => {
+        expect(
+            hints(latex(NS), [
+                'Missing $ inserted.',
+                'LaTeX Error: Command \\end{itemize} invalid in math mode.',
+            ])
+        ).toContainEqual({
+            kind: 'math_in_macro',
+            fix: 'ensuremath',
+            commands: ['Ns'],
+            segment: 1,
+            line: 3,
+        });
+    });
+
+    test('macro used only in formulas is fine', () => {
+        const onlyInMath = NS.replace('[\\Ns]', '$[\\Ns]$');
+        expect(
+            kinds(hints(latex(onlyInMath), ['Missing $ inserted.']))
+        ).not.toContain('math_in_macro');
+    });
+
+    test('macro already wrapped in \\ensuremath is fine', () => {
+        const ensured = NS.replace(
+            '{\\text{N}\\cdot\\text{s/m}}',
+            '{\\ensuremath{\\text{N}\\cdot\\text{s/m}}}'
+        );
+        expect(
+            kinds(hints(latex(ensured), ['Missing $ inserted.']))
+        ).not.toContain('math_in_macro');
+    });
+
+    test('formula command right in the text: its line, no fix', () => {
+        expect(
+            hints(latex('Сила $F$ равна m \\cdot a, а $a$ ускорение.'), [
+                'Missing $ inserted.',
+            ])
+        ).toContainEqual({
+            kind: 'math_command_in_text',
+            command: '\\cdot',
+            segment: 1,
+            line: 1,
+        });
+    });
+
+    test('\\underline and \\vdots work in text too and are not blamed', () => {
+        expect(
+            hints(latex('Сила $F$ \\underline{важна}, \\vdots и m \\cdot a.'), [
+                'Missing $ inserted.',
+            ])
+        ).toContainEqual(
+            expect.objectContaining({
+                kind: 'math_command_in_text',
+                command: '\\cdot',
+            })
+        );
+    });
+
+    test('formula commands inside formulas and \\ensuremath give no hint', () => {
+        expect(
+            kinds(
+                hints(
+                    latex(
+                        '$a \\cdot b$, \\[ \\alpha \\] и \\ensuremath{\\beta}\n\\begin{equation}\\sum x\\end{equation}'
+                    ),
+                    ['Missing $ inserted.']
+                )
+            )
+        ).not.toContain('math_command_in_text');
+    });
+
+    test('without the error there is no hint', () => {
+        expect(kinds(hints(latex(NS), []))).not.toContain('math_in_macro');
+    });
+});

@@ -214,6 +214,17 @@ export const ru: Translations = {
         fix_add_asbuk_counter: 'Добавить в преамбулу',
         fix_wrap_cyrillic_index: 'Обернуть индексы в \\text{}',
         fix_replace_nbsp: 'Заменить на обычные пробелы',
+        command_already_defined:
+            'Команда {commands} уже определена в пакете, и \\newcommand повторяет её ({place}). Замените \\newcommand на \\renewcommand или переименуйте свой макрос.',
+        amssymb_conflict:
+            'newtxmath уже содержит символы amssymb, и amssymb объявляет их второй раз ({place}). Уберите \\usepackage{amssymb}.',
+        math_in_macro:
+            'В макросе {commands} команда формулы, а сам он стоит в обычном тексте ({place}), отсюда «Missing $ inserted». Оберните тело макроса в \\ensuremath{…}: тогда он работает и в тексте, и в формуле.',
+        math_command_in_text:
+            'Команда формулы {command} стоит в обычном тексте ({place}), отсюда «Missing $ inserted». Поставьте её внутрь $…$.',
+        fix_renewcommand: 'Заменить на \\renewcommand',
+        fix_remove_amssymb: 'Убрать amssymb',
+        fix_ensuremath: 'Обернуть в \\ensuremath',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',

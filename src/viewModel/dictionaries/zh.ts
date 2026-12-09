@@ -223,6 +223,17 @@ export const zh: Translations = {
         fix_add_asbuk_counter: '添加到导言区',
         fix_wrap_cyrillic_index: '用 \\text{} 包裹下标',
         fix_replace_nbsp: '替换为普通空格',
+        command_already_defined:
+            '\u547D\u4EE4 {commands} \u5DF2\u7531\u5B8F\u5305\u5B9A\u4E49\uFF0C\\newcommand \u53C8\u5B9A\u4E49\u4E86\u4E00\u6B21\uFF08{place}\uFF09\u3002\u8BF7\u628A \\newcommand \u6362\u6210 \\renewcommand\uFF0C\u6216\u7ED9\u81EA\u5DF1\u7684\u5B8F\u6539\u540D\u3002',
+        amssymb_conflict:
+            'newtxmath \u5DF2\u5305\u542B amssymb \u7684\u7B26\u53F7\uFF0Camssymb \u53C8\u58F0\u660E\u4E86\u4E00\u6B21\uFF08{place}\uFF09\u3002\u8BF7\u5220\u9664 \\usepackage{amssymb}\u3002',
+        math_in_macro:
+            '\u5B8F {commands} \u542B\u6709\u516C\u5F0F\u547D\u4EE4\uFF0C\u5374\u7528\u5728\u666E\u901A\u6587\u672C\u4E2D\uFF08{place}\uFF09\uFF0C\u56E0\u6B64\u51FA\u73B0\u300CMissing $ inserted\u300D\u3002\u8BF7\u628A\u5B8F\u7684\u5185\u5BB9\u5305\u5728 \\ensuremath{\u2026} \u4E2D\uFF0C\u8FD9\u6837\u5B83\u5728\u6587\u672C\u548C\u516C\u5F0F\u4E2D\u90FD\u80FD\u7528\u3002',
+        math_command_in_text:
+            '\u516C\u5F0F\u547D\u4EE4 {command} \u51FA\u73B0\u5728\u666E\u901A\u6587\u672C\u4E2D\uFF08{place}\uFF09\uFF0C\u56E0\u6B64\u51FA\u73B0\u300CMissing $ inserted\u300D\u3002\u8BF7\u628A\u5B83\u653E\u8FDB $\u2026$ \u4E2D\u3002',
+        fix_renewcommand: '\u6362\u6210 \\renewcommand',
+        fix_remove_amssymb: '\u5220\u9664 amssymb',
+        fix_ensuremath: '\u5305\u5728 \\ensuremath \u4E2D',
     },
     latex_compiler: {
         label: 'LaTeX 编译器',

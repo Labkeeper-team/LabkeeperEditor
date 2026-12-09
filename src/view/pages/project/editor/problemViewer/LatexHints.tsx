@@ -22,6 +22,9 @@ const FIX_LABEL = {
     add_asbuk_counter: 'fix_add_asbuk_counter',
     wrap_cyrillic_index: 'fix_wrap_cyrillic_index',
     replace_nbsp: 'fix_replace_nbsp',
+    renewcommand: 'fix_renewcommand',
+    remove_amssymb: 'fix_remove_amssymb',
+    ensuremath: 'fix_ensuremath',
 } as const;
 
 /**
@@ -98,8 +101,7 @@ export const LatexHints = () => {
                             onClick={() =>
                                 dispatch(
                                     controller.onLatexHintFixRequest({
-                                        kind: hint.kind,
-                                        fix: hint.fix!,
+                                        hint,
                                         header: latexHeaderFor(
                                             program?.parameters.latexCompiler
                                         ),
