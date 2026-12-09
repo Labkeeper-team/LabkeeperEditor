@@ -219,6 +219,10 @@ export interface Translations {
         fix_open_files: string;
         fix_rename_environment: string;
         fix_set_cyrillic_fonts: string;
+        back_to_pdflatex: string;
+        polyglossia_with_pdflatex: string;
+        fix_use_pdflatex: string;
+        fix_replace_polyglossia: string;
     };
     latex_compiler: {
         label: string;

@@ -271,3 +271,63 @@ test('одинаковые ошибки одного места идут одн�
     }
     await expect(repeated.locator('.error-item__count')).toHaveText('×3');
 });
+
+// GH-313: документ для pdfLaTeX под XeLaTeX теряет кириллицу
+test('документ для pdfLaTeX под XeLaTeX: кнопка возвращает pdfLaTeX и собирает', async ({
+    page,
+}) => {
+    const program = latexProgram(
+        '\\documentclass{report}\n\\usepackage[T2A]{fontenc}\n\\usepackage[utf8]{inputenc}\n\\usepackage[russian]{babel}\n\\begin{document}\nПривет\n\\end{document}'
+    );
+    program.parameters.latexCompiler = 'xelatex';
+    const { builds } = await openProject(page, program, [
+        error('Missing character: There is no П ("41F) in font larm1000.', 5),
+    ]);
+
+    await hint(page, 'back_to_pdflatex')
+        .getByRole('button', { name: 'Switch back to pdfLaTeX' })
+        .click();
+
+    await expect.poll(() => builds.length).toBe(2);
+    await page
+        .locator('.code-settings-header-container .dropdown-menu-container')
+        .first()
+        .click();
+    await expect(
+        page.locator('.project-settings-dropdown .labkeeper-radio', {
+            hasText: /^pdfLaTeX$/,
+        })
+    ).toHaveClass(/checked/);
+});
+
+// GH-313: polyglossia в преамбуле для pdfLaTeX: XeLaTeX не предлагаем
+test('polyglossia в преамбуле для pdfLaTeX: вместо XeLaTeX кнопка ставит babel', async ({
+    page,
+}) => {
+    const { builds } = await openProject(
+        page,
+        latexProgram(
+            '\\documentclass{report}\n\\usepackage[T2A]{fontenc}\n\\usepackage[utf8]{inputenc}\n\\usepackage{polyglossia}\n\\setdefaultlanguage{russian}\n\\begin{document}\nПривет\n\\end{document}'
+        ),
+        [
+            error(
+                'Package fontspec Error: The fontspec package requires either XeTeX or LuaTeX.',
+                3
+            ),
+        ]
+    );
+
+    await expect(hint(page, 'polyglossia_with_pdflatex')).toBeVisible();
+    await expect(
+        page.getByRole('button', { name: 'Switch to XeLaTeX' })
+    ).toHaveCount(0);
+
+    await hint(page, 'polyglossia_with_pdflatex')
+        .getByRole('button', { name: 'Replace with babel' })
+        .click();
+
+    await expect.poll(() => builds.length).toBe(2);
+    const lines = await segmentLines(page, 0);
+    expect(lines).toContain('\\usepackage[english,russian]{babel}');
+    expect(lines.join('\n')).not.toContain('polyglossia');
+});

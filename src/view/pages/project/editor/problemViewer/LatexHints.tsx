@@ -32,6 +32,8 @@ const FIX_LABEL = {
     open_files: 'fix_open_files',
     rename_environment: 'fix_rename_environment',
     set_cyrillic_fonts: 'fix_set_cyrillic_fonts',
+    use_pdflatex: 'fix_use_pdflatex',
+    replace_polyglossia: 'fix_replace_polyglossia',
 } as const;
 
 /**

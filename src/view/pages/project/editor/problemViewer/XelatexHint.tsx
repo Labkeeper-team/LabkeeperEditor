@@ -2,10 +2,12 @@ import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch, StorageState } from '../../../../store';
 import {
     useCompiledErrors,
+    useCurrentProgram,
     useIsProjectReadonly,
 } from '../../../../store/selectors/program';
 import { useDictionary } from '../../../../store/selectors/translations';
 import { requiresXelatex } from '../../../../../viewModel/utils/compileErrors.ts';
+import { pdflatexDocumentWithPolyglossia } from '../../../../../viewModel/utils/latexHints.ts';
 import { controller } from '../../../../../main.tsx';
 
 /**
@@ -28,9 +30,18 @@ export const XelatexHint = () => {
     const isCompiling = useSelector(
         (state: StorageState) => state.settings.isCompiling
     );
+    const program = useSelector(useCurrentProgram);
 
-    // движок чужого проекта не сменить, а XeLaTeX уже выбран: подсказывать нечего
-    if (isReadonly || !isLatex || isXelatex || !requiresXelatex(errors)) {
+    // движок чужого проекта не сменить, а XeLaTeX уже выбран: подсказывать нечего.
+    // GH-313: документ для pdfLaTeX с одной лишь polyglossia под XeLaTeX потеряет
+    // кириллицу, ему подсказка предлагает babel
+    if (
+        isReadonly ||
+        !isLatex ||
+        isXelatex ||
+        !requiresXelatex(errors) ||
+        pdflatexDocumentWithPolyglossia(program?.segments ?? [])
+    ) {
         return null;
     }
 

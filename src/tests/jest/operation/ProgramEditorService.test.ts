@@ -1298,6 +1298,46 @@ describe('latex hint fixes', () => {
         );
     });
 
+    // GH-313
+    test('switching back to pdfLaTeX changes the compiler and says where from', async () => {
+        const ctx = await latexProject('Привет');
+        const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+        await ctx.programEditorService.onLatexCompilerSet('xelatex');
+
+        expect(
+            await ctx.programEditorService.applyLatexHintFix(
+                { fix: 'use_pdflatex' },
+                ''
+            )
+        ).toBe(true);
+
+        expect(
+            ctx.programService.getCurrentProgram().parameters.latexCompiler
+        ).toBe('pdflatex');
+        expect(onEvent).toHaveBeenCalledWith(
+            Events.EVENT_LATEX_COMPILER_CHANGED,
+            expect.objectContaining({
+                compiler: 'pdflatex',
+                source: 'error_hint',
+            })
+        );
+    });
+
+    test('polyglossia is replaced with babel in the own preamble', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{report}\n\\usepackage[T2A]{fontenc}\n\\usepackage{polyglossia}\n\\setdefaultlanguage{russian}\n\\begin{document}'
+        );
+
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'replace_polyglossia' },
+            ''
+        );
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass{report}\n\\usepackage[T2A]{fontenc}\n\\usepackage[english,russian]{babel}\n\\begin{document}'
+        );
+    });
+
     test('nothing to fix gives false and keeps the program', async () => {
         const ctx = await latexProject('plain text');
 
