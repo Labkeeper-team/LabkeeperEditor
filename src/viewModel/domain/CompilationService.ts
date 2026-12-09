@@ -23,7 +23,10 @@ import { HunkService } from '../operation/HunkService.ts';
 import { logBreadcrumb } from '../utils/logBreadcrumb.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
-import { requiresXelatex } from '../utils/compileErrors.ts';
+import {
+    requiresXelatex,
+    withoutPlaceForLoginErrors,
+} from '../utils/compileErrors.ts';
 import { unlessLeavingPage } from '../utils/unlessLeavingPage.ts';
 
 /**
@@ -168,9 +171,10 @@ export class CompilationService {
 
     /** Окно входа при запрещённом файле открывает только кнопка Run: посреди прогона агента оно перекрыло бы ленту */
     applyCompileErrors = (result: CompileErrorResultList) => {
-        this.repository.projectViewModelRepository.setCompileErrorResult(
-            result
-        );
+        this.repository.projectViewModelRepository.setCompileErrorResult({
+            ...result,
+            errors: withoutPlaceForLoginErrors(result.errors),
+        });
         this.repository.settingsViewModelRepository.setExpandProblemViewer(
             true
         );
@@ -306,21 +310,18 @@ export class CompilationService {
                 'error'
             );
         } else if (result.code === 425) {
-            this.repository.projectViewModelRepository.setCompileErrorResult({
+            this.applyCompileErrors({
                 errors: [
                     {
                         payload: {
                             line: NaN,
                             position: NaN,
-                            segmentId: 1,
+                            segmentId: null,
                         },
                         code: CompileError.LOGIN_REQUIRED,
                     },
                 ],
             });
-            this.repository.settingsViewModelRepository.setExpandProblemViewer(
-                true
-            );
             this.track(Events.EVENT_COMPILE_FAILED, {
                 mode,
                 http_code: 425,

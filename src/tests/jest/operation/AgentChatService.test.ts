@@ -3312,7 +3312,17 @@ test('agent-compilation-errors-open-the-panel-with-the-unfinished-pdf', async ()
     expect(
         ctx.repository.projectViewModelRepository.compileErrorResult()
     ).toEqual({
-        errors: [LATEX_ERROR, FILE_ERROR],
+        errors: [
+            LATEX_ERROR,
+            // 308 говорит о входе, а не о месте: в панели он среди общих ошибок
+            {
+                code: FILE_ERROR.code,
+                payload: expect.objectContaining({
+                    segmentId: null,
+                    latexFile: null,
+                }),
+            },
+        ],
         unfinishedPdfUri: UNFINISHED_PDF,
     });
     expect(
