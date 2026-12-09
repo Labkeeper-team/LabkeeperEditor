@@ -361,3 +361,37 @@ test('agent-mark-placed-while-the-pdf-is-hidden-stays-in-place', async ({
     expect(placement?.top).toBeCloseTo(MARK_TOP_PT / PAGE_HEIGHT_PT, 2);
     expect(placement?.bottom).toBeCloseTo(MARK_BOTTOM_PT / PAGE_HEIGHT_PT, 2);
 });
+
+// GH-333: щелчок по отметке открыл правку, а стрелка «в редактор» после него
+// говорила «Кликните в PDF, чтобы выбрать позицию»
+for (const mode of ['editor', 'agent'] as const) {
+    test(`agent-mark-click-also-chooses-the-position-for-go-to-source-${mode}`, async ({
+        page,
+    }) => {
+        // из агентского режима щелчок уводит в обычный, и просмотрщик PDF монтируется заново
+        const { release } = await openProjectWithAgentChange(
+            page,
+            mode === 'agent' ? `/project/${uuid}/agent` : `/project/${uuid}`
+        );
+        release();
+        await expect(firstPageMark(page)).toHaveCount(1, PDF_RENDER);
+        const asked: unknown[] = [];
+        await page.route('**/navigation/doc', (route) => {
+            asked.push(route.request().postDataJSON());
+            return route.fulfill({ json: { segmentId: 1, line: 2 } });
+        });
+        const center = await markCenter(page);
+
+        await page.mouse.click(center.x, center.y);
+        await expect
+            .poll(() => focusedEditorLine(page))
+            .toBe('Short line for selection');
+        await page.getByRole('button', { name: 'Go to source' }).click();
+
+        await expect(
+            page.getByText('Click in the PDF to choose a position.')
+        ).toHaveCount(0);
+        await expect.poll(() => asked.length).toBe(1);
+        expect(asked[0]).toMatchObject({ page: 1 });
+    });
+}
