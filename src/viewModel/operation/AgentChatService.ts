@@ -50,6 +50,7 @@ const ERROR_STOP_REASONS: AgentStopReason[] = [
     'UnauthorizedLimitExceeded',
     // запрос отклонён до запуска, применять нечего
     'PromptTooLong',
+    'ProviderUnavailable',
     'UnknownError',
 ];
 
