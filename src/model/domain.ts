@@ -8,7 +8,6 @@ export type ProgramRoundStrategy =
     | 'oneDigit'
     | 'fiveDigits'
     | 'firstMeaningDigit'
-    /** Есть в спеке, в меню проекта их нет, но агент может их поставить (GH-284) */
     | 'twoMeaningDigits'
     | 'threeMeaningDigits';
 /** Labkeeper-team/LabkeeperServer#669: движок сборки PDF latex-проекта */

@@ -11,6 +11,7 @@ import { AppDispatch, StorageState } from '../../../../../../../store';
 import { controller } from '../../../../../../../../main.tsx';
 import {
     LatexCompiler,
+    ProgramRoundStrategy,
     ProjectExportFormat,
     ProjectType,
 } from '../../../../../../../../model/domain.ts';
@@ -19,9 +20,23 @@ import { useIsProjectReadonly } from '../../../../../../../store/selectors/progr
 import { useIsMobile } from '../../../../../../../hooks/useMobile';
 import { HintTooltip } from '../../../../../../../components/hintTooltip';
 import { ProjectParameterHunks } from '../../../segments/parameters-hunk';
+import { ROUND_STRATEGY_LABELS } from '../../../segments/parameters-hunk/roundStrategyLabels.ts';
 
 const EXPORT_HINT_TOOLTIP_ID = 'project-export-hint';
 const LATEX_COMPILER_HINT_TOOLTIP_ID = 'project-latex-compiler-hint';
+
+// GH-297: в меню все режимы, которые может поставить агент; id прежних пунктов не менялись
+const ROUND_STRATEGY_OPTIONS: { strategy: ProgramRoundStrategy; id: string }[] =
+    [
+        { strategy: 'noRound', id: 'noRound' },
+        { strategy: 'oneDigit', id: 'oneDigit' },
+        { strategy: 'twoDigits', id: 'twoDigits' },
+        { strategy: 'threeDigits', id: 'threeDigits' },
+        { strategy: 'fiveDigits', id: 'fixedNumber' },
+        { strategy: 'firstMeaningDigit', id: 'firstMeaningDigit' },
+        { strategy: 'twoMeaningDigits', id: 'twoMeaningDigits' },
+        { strategy: 'threeMeaningDigits', id: 'threeMeaningDigits' },
+    ];
 
 const LATEX_COMPILERS: LatexCompiler[] = ['pdflatex', 'xelatex'];
 // у программ, сохранённых до выбора движка, поля нет: сервер собирает их pdflatex
@@ -92,92 +107,27 @@ export const ProjectSettings = () => {
                 color={colors.gray10}
             />
             <div className="project-settings-dropdown__section">
-                <Radio
-                    id="noRound"
-                    checked={
-                        activeProgram?.parameters.roundStrategy === 'noRound'
-                    }
-                    onChange={() =>
-                        dispatch(
-                            controller.onRoundStrategySetRequest({
-                                strategy: 'noRound',
-                            })
-                        )
-                    }
-                    title={dictionary.rounding_mode.without_round}
-                />
-                <Radio
-                    id="oneDigit"
-                    checked={
-                        activeProgram?.parameters.roundStrategy === 'oneDigit'
-                    }
-                    onChange={() =>
-                        dispatch(
-                            controller.onRoundStrategySetRequest({
-                                strategy: 'oneDigit',
-                            })
-                        )
-                    }
-                    title={dictionary.rounding_mode.one_digit}
-                />
-                <Radio
-                    id="twoDigits"
-                    checked={
-                        activeProgram?.parameters.roundStrategy === 'twoDigits'
-                    }
-                    onChange={() =>
-                        dispatch(
-                            controller.onRoundStrategySetRequest({
-                                strategy: 'twoDigits',
-                            })
-                        )
-                    }
-                    title={dictionary.rounding_mode.two_digits}
-                />
-                <Radio
-                    id="threeDigits"
-                    checked={
-                        activeProgram?.parameters.roundStrategy ===
-                        'threeDigits'
-                    }
-                    onChange={() =>
-                        dispatch(
-                            controller.onRoundStrategySetRequest({
-                                strategy: 'threeDigits',
-                            })
-                        )
-                    }
-                    title={dictionary.rounding_mode.three_digits}
-                />
-                <Radio
-                    id="fixedNumber"
-                    checked={
-                        activeProgram?.parameters.roundStrategy === 'fiveDigits'
-                    }
-                    onChange={() =>
-                        dispatch(
-                            controller.onRoundStrategySetRequest({
-                                strategy: 'fiveDigits',
-                            })
-                        )
-                    }
-                    title={dictionary.rounding_mode.five_digits}
-                />
-                <Radio
-                    id="firstMeaningDigit"
-                    checked={
-                        activeProgram?.parameters.roundStrategy ===
-                        'firstMeaningDigit'
-                    }
-                    onChange={() =>
-                        dispatch(
-                            controller.onRoundStrategySetRequest({
-                                strategy: 'firstMeaningDigit',
-                            })
-                        )
-                    }
-                    title={dictionary.rounding_mode.first_digit}
-                />
+                {ROUND_STRATEGY_OPTIONS.map(({ strategy, id }) => (
+                    <Radio
+                        key={strategy}
+                        id={id}
+                        checked={
+                            activeProgram?.parameters.roundStrategy === strategy
+                        }
+                        onChange={() =>
+                            dispatch(
+                                controller.onRoundStrategySetRequest({
+                                    strategy,
+                                })
+                            )
+                        }
+                        title={
+                            dictionary.rounding_mode[
+                                ROUND_STRATEGY_LABELS[strategy]
+                            ]
+                        }
+                    />
+                ))}
             </div>
             {/* Labkeeper-team/LabkeeperServer#669: markdown-проект PDF не собирает, движок ему не нужен */}
             {mode === 'latex' ? (

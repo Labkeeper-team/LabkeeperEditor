@@ -340,3 +340,57 @@ test('у пустого документа карточка тоже видна'
         page.locator('.empty-project-placeholder-container')
     ).toBeVisible();
 });
+
+// GH-297: режим, который поставил агент, есть в меню и отмечен, его можно выбрать и вручную
+test('округление до значащих цифр от агента отмечено в меню и выбирается вручную', async ({
+    page,
+}) => {
+    const saved: unknown[] = [];
+    await openProject(
+        page,
+        {
+            projectType: 'latex',
+            program: {
+                ...latexBody(),
+                parameters: {
+                    roundStrategy: 'twoMeaningDigits',
+                    latexCompiler: 'xelatex',
+                },
+            },
+        },
+        projectHunk({ roundStrategy: 'firstMeaningDigit' })
+    );
+    await page.route(`**/api/v4/public/project/${uuid}/program**`, (route) => {
+        saved.push(route.request().postDataJSON());
+        return route.fulfill({ json: {} });
+    });
+
+    await settingsMenu(page).first().click();
+    const option = (title: string) =>
+        page.locator('.project-settings-dropdown .labkeeper-radio', {
+            hasText: new RegExp(`^${title}$`),
+        });
+    await expect(option('Two significant digits of the error')).toHaveClass(
+        /checked/
+    );
+    await expect(
+        page.locator('.project-settings-dropdown .checked', {
+            hasText: /digit/,
+        })
+    ).toHaveCount(1);
+
+    await option('Three significant digits of the error').click();
+
+    await expect(option('Three significant digits of the error')).toHaveClass(
+        /checked/
+    );
+    await expect
+        .poll(() =>
+            saved.some(
+                (body) =>
+                    (body as Program).parameters?.roundStrategy ===
+                    'threeMeaningDigits'
+            )
+        )
+        .toBe(true);
+});
