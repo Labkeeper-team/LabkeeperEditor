@@ -32,7 +32,10 @@ import {
     ProjectsPageService,
 } from '../viewModel/operation/ProjectsPageService.ts';
 import { StartupService } from '../viewModel/operation/StartupService.ts';
-import { TokenPageService } from '../viewModel/operation/TokenPageService.ts';
+import {
+    PurchaseConsent,
+    TokenPageService,
+} from '../viewModel/operation/TokenPageService.ts';
 import { HunkService } from '../viewModel/operation/HunkService.ts';
 import { AgentChatService } from '../viewModel/operation/AgentChatService.ts';
 import { AgentFilesService } from '../viewModel/operation/AgentFilesService.ts';
@@ -203,6 +206,17 @@ export class Controller {
         'onBillingPurchaseCreate',
         async ({ tokenPriceId }: { tokenPriceId: string }) =>
             this.tokenPageService.onBillingPurchaseCreate(tokenPriceId)
+    );
+
+    onPurchaseModalClosedRequest = createAsyncThunk(
+        'onPurchaseModalClosed',
+        async ({
+            tokenPriceId,
+            checked,
+        }: {
+            tokenPriceId: string;
+            checked: PurchaseConsent[];
+        }) => this.tokenPageService.onPurchaseModalClosed(tokenPriceId, checked)
     );
 
     onBillingPurchaseFlowResetRequest = createAsyncThunk(
