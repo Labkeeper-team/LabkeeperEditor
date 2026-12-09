@@ -104,6 +104,10 @@ const emptyProgram = {
 const emit = (ctx: ReturnType<typeof setup>, event: AgentEvent) =>
     ctx.agentSocketState.handlers?.onEvent(event);
 
+/** GH-295: на сервер уходит только программа с несохранённой правкой */
+const editLocally = (ctx: ReturnType<typeof setup>) =>
+    ctx.repository.ideViewModelRepository.markProgramChanged();
+
 test('agent-start-sends-prompt-and-settings', async () => {
     const ctx = setup();
     ctx.repository.chatViewModelRepository.setInput('сделай таблицу');
@@ -994,6 +998,7 @@ test('unauthorized-redo-through-two-agent-replies-keeps-each-step', async () => 
 
 test('agent-start-is-abandoned-when-the-project-changes-while-saving', async () => {
     const ctx = setup();
+    editLocally(ctx);
     let releaseSave: () => void = () => {};
     ctx.rpi.saveProgramRequest = jest.fn().mockReturnValue(
         new Promise((resolve) => {
@@ -1014,6 +1019,7 @@ test('agent-start-is-abandoned-when-the-project-changes-while-saving', async () 
 
 test('agent-does-not-start-when-saving-the-program-fails', async () => {
     const ctx = setup();
+    editLocally(ctx);
     ctx.rpi.saveProgramRequest = jest.fn().mockResolvedValue({
         code: 500,
         body: {},
@@ -1036,6 +1042,31 @@ test('agent-does-not-start-when-saving-the-program-fails', async () => {
                 message.kind === 'error' ? message.reason : message.kind
             )
     ).toContain('save_failed');
+});
+
+// GH-295: копия программы без своих правок могла устареть, и её отправка затёрла бы сервер
+test('agent-start-does-not-resend-a-program-without-local-edits', async () => {
+    const ctx = setup();
+    ctx.repository.chatViewModelRepository.setInput('сделай таблицу');
+
+    await ctx.agentChatService.onPromptSubmit();
+
+    expect(ctx.rpi.saveProgramRequest).not.toHaveBeenCalled();
+    expect(ctx.agentSocketState.started).not.toBeNull();
+});
+
+test('agent-start-saves-a-local-edit-first', async () => {
+    const ctx = setup();
+    editLocally(ctx);
+    ctx.repository.chatViewModelRepository.setInput('сделай таблицу');
+
+    await ctx.agentChatService.onPromptSubmit();
+
+    expect(ctx.rpi.saveProgramRequest).toHaveBeenCalledTimes(1);
+    expect(ctx.agentSocketState.started).not.toBeNull();
+    // сохранённое второй раз не уходит
+    await ctx.programEditorService.onProgramSaveTimeout();
+    expect(ctx.rpi.saveProgramRequest).toHaveBeenCalledTimes(1);
 });
 
 test('events-of-a-closed-session-do-not-reach-the-chat', async () => {
@@ -1673,7 +1704,7 @@ test('guest-connection-drop-does-not-resync', async () => {
     expect(ctx.rpi.getProjectRequest).not.toHaveBeenCalled();
 });
 
-test('next-request-resyncs-before-saving', async () => {
+test('next-request-resyncs-and-does-not-send-the-fresh-program-back', async () => {
     const ctx = setup();
     await submitAndFailReload(ctx);
     // и в конце прогона сверить не вышло
@@ -1690,7 +1721,9 @@ test('next-request-resyncs-before-saving', async () => {
     ctx.repository.chatViewModelRepository.setInput('ещё');
     await ctx.agentChatService.onPromptSubmit();
 
-    expect(savedTexts(ctx)).toEqual(['a\nX']);
+    expect(segmentText(ctx)).toBe('a\nX');
+    // GH-295: перечитанная программа и есть серверная, отправлять её незачем
+    expect(savedTexts(ctx)).toEqual([]);
 });
 
 test('next-request-does-not-start-over-a-stale-program', async () => {
@@ -1764,6 +1797,52 @@ test('late-reload-after-a-drop-keeps-what-the-user-typed', async () => {
     await toolCall;
 
     expect(segmentText(ctx)).toBe('мой текст');
+    // опоздавший ответ старше сверки при обрыве: следующий запрос набранное не затирает
+    (ctx.rpi.getProjectRequest as jest.Mock).mockClear();
+    (ctx.rpi.saveProgramRequest as jest.Mock).mockClear();
+    ctx.repository.chatViewModelRepository.setInput('ещё');
+    await ctx.agentChatService.onPromptSubmit();
+    expect(ctx.rpi.getProjectRequest).not.toHaveBeenCalled();
+    expect(segmentText(ctx)).toBe('мой текст');
+    expect(ctx.rpi.saveProgramRequest).toHaveBeenCalledTimes(1);
+});
+
+// GH-295: ревизия сдвинулась посреди прогона, и перечитанная правка агента отброшена.
+// Без сверки в конце в редакторе осталась бы старая программа, и её сохранение
+// затёрло бы правку агента на сервере
+test('reload-dropped-during-the-run-is-redone-when-the-run-ends', async () => {
+    const ctx = setup();
+    ctx.repository.chatViewModelRepository.setInput('добавь строку');
+    await ctx.agentChatService.onPromptSubmit();
+    ctx.repository.projectViewModelRepository.setCurrentProgram(
+        oneSegment('a')
+    );
+    ctx.rpi.listHunksRequest = jest
+        .fn()
+        .mockResolvedValue(okResult({ hunks: [addedLines(2, 'X')] }));
+    const dropped = pending<unknown>();
+    ctx.rpi.getProjectRequest = jest
+        .fn()
+        .mockReturnValueOnce(dropped.promise)
+        .mockResolvedValue(okResult({ program: oneSegment('a\nX') }));
+
+    const toolCall = emit(ctx, {
+        kind: 'toolCall',
+        toolName: 'add_lines_to_segment',
+    });
+    await settled();
+    ctx.repository.ideViewModelRepository.markProgramChanged();
+    dropped.resolve(okResult({ program: oneSegment('a\nX') }));
+    await toolCall;
+    expect(segmentText(ctx)).toBe('a');
+
+    await emit(ctx, {
+        kind: 'finished',
+        message: 'готово',
+        stopReason: 'Done',
+    });
+
+    expect(segmentText(ctx)).toBe('a\nX');
 });
 
 test('reload-answer-for-a-left-project-is-dropped', async () => {
@@ -1834,8 +1913,11 @@ test('next-request-after-an-unknown-tool-does-not-overwrite-its-edit', async () 
     ctx.repository.chatViewModelRepository.setInput('ещё');
     await ctx.agentChatService.onPromptSubmit();
 
-    // запрос сохраняет программу целиком, старая затёрла бы текст агента на сервере
-    expect(savedTexts(ctx)).toEqual(['текст агента']);
+    // сохранение заменяет программу целиком, старая затёрла бы текст агента на сервере.
+    // GH-295: своих правок у человека нет, и программа не отправляется вовсе
+    expect(segmentText(ctx)).toBe('текст агента');
+    expect(savedTexts(ctx)).toEqual([]);
+    expect(ctx.agentSocketState.started).not.toBeNull();
 });
 
 test('unknown-tool-call-of-a-guest-gives-the-common-line-without-requests', async () => {
@@ -2638,6 +2720,7 @@ test('abort-does-not-revert-what-the-agent-already-applied', async () => {
 
 test('abort-before-the-run-starts-does-not-touch-the-project', async () => {
     const ctx = setup();
+    editLocally(ctx);
     let releaseSave: () => void = () => {};
     ctx.rpi.saveProgramRequest = jest.fn().mockReturnValue(
         new Promise((resolve) => {

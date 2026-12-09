@@ -89,8 +89,8 @@ export class LoaderService {
         const savedProgram = structuredClone(
             this.programService.getCurrentProgram()
         );
-        const savingRevision =
-            this.repository.ideViewModelRepository.programChangeRevision();
+        const ide = this.repository.ideViewModelRepository;
+        const savingRevision = ide.programChangeRevision();
         const project = this.repository.projectViewModelRepository.project();
         if (
             !project &&
@@ -102,9 +102,16 @@ export class LoaderService {
             return;
         }
         if (project) {
-            this.repository.ideViewModelRepository.setSaveProjectRequestState(
-                'loading'
-            );
+            // GH-295: сервер заменяет программу целиком и версию не сверяет. Копия без
+            // своих правок могла устареть (второе окно, правки агента), и её отправка
+            // затёрла бы то, что уже лежит на сервере
+            if (savingRevision === ide.savedProgramRevision()) {
+                if (ide.saveProjectRequestState() === 'error') {
+                    ide.setSaveProjectRequestState('ok');
+                }
+                return;
+            }
+            ide.setSaveProjectRequestState('loading');
             const result = await this.rpi.saveProgramRequest(
                 project.projectId,
                 savedProgram

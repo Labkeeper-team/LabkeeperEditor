@@ -144,13 +144,16 @@ test('unknown-writing-tool-edit-reaches-the-editor-and-is-not-overwritten', asyn
         COMMON_LINE,
     ]);
 
-    // следующий запрос сохраняет программу целиком, старый текст затёр бы правку агента
+    // сохранение заменяет программу целиком, старый текст затёр бы правку агента.
+    // GH-295: своих правок нет, поэтому следующий запрос программу не отправляет вовсе
     const savesBefore = saved.length;
+    const runsBefore = sent.length;
     await submitPrompt(page, 'проверь');
-    await expect.poll(() => saved.length).toBeGreaterThan(savesBefore);
+    await expect.poll(() => sent.length).toBeGreaterThan(runsBefore);
     expect(
         saved.slice(savesBefore).map((program) => program.segments[0].text)
     ).not.toContain('старый текст');
+    expect(saved).toHaveLength(savesBefore);
 });
 
 test('open-file-deleted-by-an-unknown-tool-is-closed-and-not-uploaded-again', async ({

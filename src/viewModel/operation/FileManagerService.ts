@@ -530,10 +530,7 @@ export class FileManagerService {
         }
         if (result.isOk) {
             this.track(Events.EVENT_FOLDER_RENAMED);
-            this.programService.replaceAllInProgram(
-                `${oldPath}/`,
-                `${normalizedNewPath}/`
-            );
+            this.saveRenamedReferences(`${oldPath}/`, `${normalizedNewPath}/`);
             this.remapCurrentFolderAfterRename(oldPath, normalizedNewPath);
             await this.textFileEditorService.onOpenFilePathChanged(
                 oldPath,
@@ -622,6 +619,20 @@ export class FileManagerService {
         } else {
             this.restoreFilesReadyState();
         }
+    };
+
+    /**
+     * Ссылки на переименованный файл или папку правятся прямо в программе.
+     * GH-295: сохранение отправляет только изменённую программу, поэтому
+     * правка отмечается и уходит сразу, а не со следующей правкой человека
+     */
+    private saveRenamedReferences = (from: string, to: string) => {
+        if (!this.programService.replaceAllInProgram(from, to)) {
+            return;
+        }
+        this.repository.ideViewModelRepository.markProgramChanged();
+        this.ideService.onProgramUpdated();
+        void this.loaderService.segmentEditorSaveProgram();
     };
 
     private restoreFilesReadyState = () => {
@@ -789,7 +800,7 @@ export class FileManagerService {
             this.track(Events.EVENT_FILE_RENAMED, {
                 ext: fileExtension(newName),
             });
-            this.programService.replaceAllInProgram(oldName, newName);
+            this.saveRenamedReferences(oldName, newName);
             await this.textFileEditorService.onOpenFilePathChanged(
                 oldName,
                 newName

@@ -1332,6 +1332,12 @@ export class AgentChatService {
             editedAfter !==
                 this.repository.ideViewModelRepository.programChangeRevision()
         ) {
+            // GH-295: правка агента в редактор не попала, и конец прогона сверится заново.
+            // Ответ, опоздавший после конца, старше сверки при обрыве: она уже прошла,
+            // а новая сверка затёрла бы то, что человек успел набрать
+            if (!this.runEnded) {
+                this.programMayBeStale = true;
+            }
             return false;
         }
         // setNewProgram, а не replaceProgram: двадцать итераций дадут двадцать точек отмены

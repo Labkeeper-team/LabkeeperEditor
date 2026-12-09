@@ -1632,13 +1632,16 @@ test('repeated-edit-of-one-segment-reaches-the-editor', async ({ page }) => {
         'Changes have been made to segment №1',
     ]);
 
-    // следующий запрос сперва сохраняет программу, старый текст затёр бы правку агента
+    // старый текст при сохранении затёр бы правку агента. GH-295: своих правок
+    // нет, поэтому следующий запрос программу не отправляет вовсе
     const savesBefore = saved.length;
+    const runsBefore = sent.length;
     await submitPrompt(page, 'проверь');
-    await expect.poll(() => saved.length).toBeGreaterThan(savesBefore);
+    await expect.poll(() => sent.length).toBeGreaterThan(runsBefore);
     expect(saved.map((program) => program.segments[0].text)).not.toContain(
         'первая\nвторая'
     );
+    expect(saved).toHaveLength(savesBefore);
 });
 
 test('mobile-chat-tab-is-last', async ({ page }) => {
