@@ -184,7 +184,12 @@ export type AgentErrorReason =
     /** Прогон прервали у гостя: правки приезжают в финале, поэтому результата нет вовсе */
     | 'aborted_guest'
     /** Прогон прервали, но перечитать проект не вышло, и что изменилось, неизвестно */
-    | 'aborted_unsynced';
+    | 'aborted_unsynced'
+    /** GH-320: агент упёрся в лимит сборок за прогон */
+    | 'compilation_limit'
+    /** GH-320: гость упёрся в лимит для незарегистрированных, вход его поднимает */
+    | 'guest_partial_limit'
+    | 'guest_compilation_limit';
 export type BillingPurchaseRequestState = 'idle' | 'loading' | 'ok' | 'error';
 
 export type PendingSegmentEditorCursor = {

@@ -178,9 +178,18 @@ const NoticeBlock = ({
     reason: Extract<ChatMessage, { kind: 'notice' }>['reason'];
     changes?: AgentChangeSummary[];
 }) => {
+    const dispatch = useDispatch<AppDispatch>();
     const dictionary = useSelector(useDictionary);
+    const isAuthenticated = useSelector(
+        (state: StorageState) => state.user.isAuthenticated
+    );
     const stop = dictionary.agent_chat.stop as Record<string, string>;
     const texts = dictionary.agent_chat.change as Record<string, string>;
+    // GH-320: гость упёрся в свой лимит, и вход его поднимает
+    const offerLogin =
+        !isAuthenticated &&
+        (reason === 'guest_partial_limit' ||
+            reason === 'guest_compilation_limit');
     return (
         <div className="agent-chat__notice">
             <div className="agent-chat__notice-label">
@@ -189,6 +198,21 @@ const NoticeBlock = ({
             <div className="agent-chat__notice-text">
                 {stop[reason] ?? stop.UnknownError}
             </div>
+            {offerLogin && (
+                <button
+                    type="button"
+                    className="agent-chat__login"
+                    onClick={() =>
+                        dispatch(
+                            controller.onAuthButtonClickedRequest(
+                                'agent_partial_limit'
+                            )
+                        )
+                    }
+                >
+                    {dictionary.agent_chat.guest_login_action}
+                </button>
+            )}
             {changes && changes.length > 0 && (
                 <ul className="agent-chat__notice-changes">
                     {changes.map((change) => (
