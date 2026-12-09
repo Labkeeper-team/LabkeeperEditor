@@ -907,7 +907,7 @@ export const en: Translations = {
         empty: 'No files yet',
         errors: {
             tooMuchFiles: 'Too much files for one project',
-            tooBigFile: 'Too big file.Maximum is ${replace1} mb`',
+            tooBigFile: 'The file is too large',
             sessionExpired: 'Session has expired',
             notEnoughRights: "You don't have enough rights to view the project",
             internalError: 'Internal error.\nWe are working on it!',

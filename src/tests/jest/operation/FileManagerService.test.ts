@@ -6,6 +6,7 @@ import {
     withoutLockPauses,
 } from '../common.ts';
 import { en } from '../../../viewModel/dictionaries/en.ts';
+import { Events } from '../../../model/service/ObserverService.ts';
 
 /*
 Сценарий:
@@ -66,6 +67,47 @@ test('file-manager-test-onUploadFiles-csv-with-empty-mime', async () => {
     await fileManagerService.onUploadFiles([file]);
 
     expect(rpi.uploadFileRequest).toHaveBeenCalledTimes(1);
+});
+
+// GH-321: на слишком большой файл сервер отвечает 413, сообщение и событие берутся из ответа
+test('file-manager-test-onUploadFiles-413-shows-too-big-and-tracks-it', async () => {
+    const {
+        startupService,
+        fileManagerService,
+        rpi,
+        repository,
+        observerService,
+    } = mockContext();
+    mockAuthenticatedStartup(rpi);
+    await startupService.onAppStartup();
+
+    rpi.uploadFileRequest = jest.fn().mockResolvedValue({
+        code: 413,
+        body: '',
+        isOk: false,
+        isUnauth: false,
+        isForbidden: false,
+    });
+    const toastSpy = jest.spyOn(repository, 'toast');
+    const onEvent = jest.spyOn(observerService, 'onEvent');
+    const file = new File(['%PDF-1.4'], 'scan.pdf', {
+        type: 'application/pdf',
+    });
+    Object.defineProperty(file, 'size', { value: 12 * 1048576 });
+
+    expect(await fileManagerService.onUploadFiles([file])).toEqual([]);
+
+    expect(rpi.uploadFileRequest).toHaveBeenCalledTimes(1);
+    expect(toastSpy).toHaveBeenCalledTimes(1);
+    expect(toastSpy).toHaveBeenCalledWith('The file is too large', 'error');
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_FILE_UPLOAD_REJECTED,
+        expect.objectContaining({
+            reason: 'too_big',
+            extension: 'pdf',
+            size: 12 * 1048576,
+        })
+    );
 });
 
 test('file-manager-test-onUploadFiles-with-folder-prefix', async () => {

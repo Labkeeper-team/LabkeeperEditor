@@ -270,13 +270,7 @@ export class ProgramEditorService {
                         thisCopy.repository.ideViewModelRepository.setGetFilesRequestState(
                             'ok'
                         );
-                        thisCopy.repository.toast(
-                            thisCopy.repository.dictionary.filemanager.errors.tooBigFile.replace(
-                                '${replace1}',
-                                '10'
-                            ),
-                            'error'
-                        );
+                        thisCopy.fileService.rejectTooBig(file);
                     } else if (res.code === 409) {
                         thisCopy.repository.ideViewModelRepository.setGetFilesRequestState(
                             'ok'

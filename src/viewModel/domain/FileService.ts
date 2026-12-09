@@ -39,7 +39,7 @@ export class FileService {
 
     /** segment: файл вставили в сегмент, где для него нет разметки (GH-230) */
     trackRejected = (
-        file: File,
+        file: Pick<File, 'name' | 'type' | 'size'>,
         reason: 'too_big' | 'format' | 'segment',
         segmentType?: string
     ) => {
@@ -58,23 +58,23 @@ export class FileService {
         );
     };
 
+    /**
+     * GH-321: лимит размера задаёт только конфиг сервера, на слишком большой файл
+     * он отвечает 413. Отсюда и сообщение, и событие too_big
+     */
+    rejectTooBig = (file: Pick<File, 'name' | 'type' | 'size'>) => {
+        this.trackRejected(file, 'too_big');
+        this.repository.toast(
+            this.repository.dictionary.filemanager.errors.tooBigFile,
+            'error'
+        );
+    };
+
+    /** Размер здесь не проверяется: его проверяет сервер (GH-321) */
     checkFile = async (
         file: File,
         dictionary: Translations
     ): Promise<boolean> => {
-        const mbInBytes = 1048576;
-        const maxSizeInMb = 5;
-        if (file.size > mbInBytes * maxSizeInMb) {
-            this.trackRejected(file, 'too_big');
-            toast(
-                dictionary.filemanager.errors.tooBigFile.replace(
-                    '${replace1}',
-                    maxSizeInMb.toString()
-                ),
-                { type: 'error' }
-            );
-            return false;
-        }
         // GH-209: текст принимаем с любым расширением, двоичное только из списка
         const isSupported =
             file.type.startsWith('image/') ||

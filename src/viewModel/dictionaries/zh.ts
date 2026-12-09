@@ -992,8 +992,7 @@ export const zh: Translations = {
         errors: {
             tooMuchFiles:
                 '\u5355\u4E2A\u9879\u76EE\u7684\u6587\u4EF6\u8FC7\u591A',
-            tooBigFile:
-                '\u6587\u4EF6\u8FC7\u5927\uFF0C\u6700\u5927\u4E3A ${replace1} MB',
+            tooBigFile: '\u6587\u4EF6\u8FC7\u5927',
             sessionExpired: '\u4F1A\u8BDD\u5DF2\u8FC7\u671F',
             notEnoughRights:
                 '\u4F60\u6CA1\u6709\u67E5\u770B\u6B64\u9879\u76EE\u7684\u6743\u9650',

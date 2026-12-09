@@ -539,6 +539,14 @@ export class TextFileEditorService {
             return;
         }
 
+        // GH-321: лимит размера знает только сервер
+        if (result.code === 413) {
+            this.repository.toast(
+                this.repository.dictionary.filemanager.errors.tooBigFile,
+                'error'
+            );
+        }
+
         if (result.isOk) {
             this.repository.ideViewModelRepository.setSaveTextFileRequestState(
                 'ok'

@@ -155,13 +155,11 @@ export class FileManagerService {
             );
 
             if (result.code === 413) {
-                this.repository.toast(
-                    this.repository.dictionary.filemanager.errors.tooBigFile.replace(
-                        '${replace1}',
-                        '10'
-                    ),
-                    'error'
-                );
+                this.fileService.rejectTooBig({
+                    name: fileName,
+                    type: blob.type,
+                    size: blob.size,
+                });
                 this.restoreFilesReadyState();
                 return;
             }
@@ -283,13 +281,7 @@ export class FileManagerService {
                     name
                 );
                 if (result.code === 413) {
-                    this.repository.toast(
-                        this.repository.dictionary.filemanager.errors.tooBigFile.replace(
-                            '${replace1}',
-                            '10'
-                        ),
-                        'error'
-                    );
+                    this.fileService.rejectTooBig(file);
                 }
                 if (result.code === 400) {
                     this.repository.toast(

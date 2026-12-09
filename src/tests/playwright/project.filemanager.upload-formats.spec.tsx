@@ -142,10 +142,15 @@ test('двоичный файл неизвестного формата откл
     expect(uploads).toEqual([]);
 });
 
-// Лимит размера не трогали: файл больше пяти мегабайт по-прежнему отклоняется
-test('слишком большой класс отклоняется по размеру', async ({ page }) => {
+// GH-321:лимит размера задаёт сервер, слишком большой файл он отвергает кодом 413
+test('слишком большой класс уходит на сервер, а его 413 даёт сообщение', async ({
+    page,
+}) => {
     const uploads = recordUploads(page);
     await openFileManager(page);
+    await page.route('**/file/upload**', (route) =>
+        route.fulfill({ status: 413, body: '' })
+    );
 
     await pickFile(page, {
         name: 'huge.cls',
@@ -153,8 +158,8 @@ test('слишком большой класс отклоняется по ра�
         body: 'x'.repeat(6 * 1048576),
     });
 
-    await expect(toasts(page)).toBeVisible();
-    expect(uploads).toEqual([]);
+    await expect(toasts(page)).toContainText('The file is too large');
+    expect(uploads).toEqual(['huge.cls']);
 });
 
 /** Перетаскивание в корень дерева, как это делает e2e: dragenter, dragover и drop */

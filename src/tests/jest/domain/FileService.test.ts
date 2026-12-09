@@ -159,16 +159,17 @@ test('двоичный файл неизвестного формата откл
     );
 });
 
-test('слишком большой файл отклоняется с причиной too_big', async () => {
+// GH-321: лимит размера задаёт сервер, браузер файл больше 5 МБ не отсекает
+test('большой файл браузер не отклоняет: размер проверяет сервер', async () => {
     const { fileService, onEvent } = setup();
     const sixMb = 6 * 1048576;
 
     expect(await fileService.checkFile(fileOf('big.tex', '', sixMb), ru)).toBe(
-        false
+        true
     );
-    expect(onEvent).toHaveBeenCalledWith(
+    expect(onEvent).not.toHaveBeenCalledWith(
         Events.EVENT_FILE_UPLOAD_REJECTED,
-        expect.objectContaining({ reason: 'too_big', extension: 'tex' })
+        expect.anything()
     );
 });
 
