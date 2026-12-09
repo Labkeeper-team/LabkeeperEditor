@@ -1670,6 +1670,39 @@ test('oauth2-code-offline-provider', async ({ page }) => {
     ).toBeVisible();
 });
 
+// GH-325: «Назад» привёл вошедшего на /oauth2/code с уже обменянным кодом
+test('oauth2-code-of-a-signed-in-user-opens-the-project-without-the-code', async ({
+    page,
+}) => {
+    const routeSetup = new RouteSetup(page);
+    await routeSetup.setupGetUserInfoRequest(true);
+    await routeSetup.setupGetDefaultProjectRequest();
+    await routeSetup.setupGetProjectRequest();
+    await routeSetup.setupListFilesRequest();
+    let codeSent = false;
+    await page.route(
+        /\/api\/v\d+\/sec\/login\/oauth2\/code\/provider.*/,
+        async (route) => {
+            codeSent = true;
+            await route.fulfill({ status: 401, body: '' });
+        }
+    );
+
+    await page.goto('/oauth2/code?code=used&state=xyz');
+
+    await expect(page).toHaveURL(`/project/${uuid}`);
+    // проект открыт: в шапке его имя
+    await expect(page.getByRole('textbox').first()).toHaveValue(
+        'Default Project'
+    );
+    expect(codeSent).toBe(false);
+    await expect(
+        page.getByText('Error while authenticating via third party provider')
+    ).toHaveCount(0);
+    // страница с кодом заменена проектом: «Назад» на неё не вернёт
+    expect(await page.evaluate(() => history.length)).toBe(2);
+});
+
 /** Открывает проект по умолчанию: тестам про шапку хватает пустого */
 async function openProjectForHeaderTests(page: Page, isAuthenticated = true) {
     const routeSetup = new RouteSetup(page);

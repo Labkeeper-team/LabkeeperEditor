@@ -89,6 +89,14 @@ export class StartupService {
     };
 
     onAppEnterWithOauthCode = async (code: string, state: string) => {
+        // GH-325: «Назад» и восстановленная вкладка приводят сюда с кодом, который
+        // уже обменян. Сервер отвечает на него 401, и вошедший видел «Ошибку входа»
+        const current = await this.rpi.getUserInfoRequest();
+        if (current.isOk && current.body.isAuthenticated) {
+            logBreadcrumb('startup', 'oauth code skipped: already signed in');
+            await this.onAppStartup();
+            return;
+        }
         const response = await this.rpi.oauthCodeRequest(code, state);
 
         if (!response.isOk) {
@@ -157,11 +165,17 @@ export class StartupService {
             // OpenPanel копит события до профиля: без ответа о пользователе представляемся
             // гостем, иначе очередь висела бы до закрытия вкладки
             this.initObservers(undefined);
-            this.repository.toast(
-                this.repository.dictionary.filemanager.errors.noNetwork,
-                'error'
-            );
-            this.repository.setLocation(Routes.Home);
+            // об обрыве связи уже сказало общее сообщение, второе такое же не нужно
+            if (!result.isNetworkError) {
+                this.repository.toast(
+                    this.repository.dictionary.filemanager.errors.noNetwork,
+                    'error'
+                );
+            }
+            // GH-325: со страницы кода «Назад» не должен возвращать на неё
+            this.repository.setLocation(Routes.Home, {
+                replace: this.isEditorLandingPath(this.repository.location()),
+            });
             return;
         }
 
@@ -202,11 +216,19 @@ export class StartupService {
             this.repository.persistenceViewModelRepository.setLastOpenedProjectUuid(
                 undefined
             );
-            if (!lastOpenedProjectUuid) {
+            if (lastOpenedProjectUuid) {
+                await this.openProjectById(userInfo, lastOpenedProjectUuid);
+            }
+            // GH-325: проекта до входа не было, или он не открылся (удалён,
+            // закрыт): вместо вечного индикатора на странице кода проект по умолчанию
+            if (this.isOnCodePage()) {
                 await this.openDefaultProject(userInfo, open, query);
                 compileQuery = this.hasExampleProgram(query);
-            } else {
-                await this.openProjectById(userInfo, lastOpenedProjectUuid);
+            }
+            if (this.isOnCodePage()) {
+                this.repository.setLocation(Routes.ProjectDefault, {
+                    replace: true,
+                });
             }
         }
 
@@ -260,6 +282,9 @@ export class StartupService {
             await this.projectPageService?.runAutomatically('example');
         }
     };
+
+    private isOnCodePage = (): boolean =>
+        this.cutOfLastSlash(this.repository.location()) === Routes.CodePage;
 
     /** Язык выбран в шапке или меню: аналитика узнаёт и о смене, и о новом языке сессии */
     onLanguageSelected = (language: Language): void => {
@@ -377,9 +402,17 @@ export class StartupService {
      * `/` and `/project/default` (including `?open=latex`) are landing URLs.
      * Replace them in history so Back skips the extra editor entry.
      */
+    /**
+     * Адрес, который проект заменяет, а не дополняет в истории. GH-325: с
+     * /oauth2/code «Назад» вернуло бы на уже обменянный код
+     */
     private isEditorLandingPath(location: string): boolean {
         const path = this.withoutAgentMode(location);
-        return path === Routes.Home || path === Routes.ProjectDefault;
+        return (
+            path === Routes.Home ||
+            path === Routes.ProjectDefault ||
+            path === Routes.CodePage
+        );
     }
 
     private setEditorLocation(url: string): void {
@@ -483,10 +516,11 @@ export class StartupService {
                 ':id',
                 project.projectId
             );
+            const location = this.repository.location();
             this.repository.setLocation(this.keepingAgentMode(projectPath), {
                 replace:
-                    this.withoutAgentMode(this.repository.location()) ===
-                    projectPath,
+                    this.withoutAgentMode(location) === projectPath ||
+                    this.cutOfLastSlash(location) === Routes.CodePage,
             });
             this.observerService.setUserState(
                 States.STATE_PROJECT,
