@@ -168,6 +168,8 @@ export const zh: Translations = {
                 '\u538B\u7F29\u5305\u4E2D\u7684\u6587\u4EF6\u8FC7\u591A',
             archive_too_big:
                 '\u538B\u7F29\u5305\u6216\u5176\u4E2D\u7684\u6587\u4EF6\u8FC7\u5927',
+            archive_network:
+                '\u65E0\u6CD5\u8FDE\u63A5\u5230\u670D\u52A1\u5668\uFF0C\u538B\u7F29\u5305\u672A\u4E0A\u4F20\u3002\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5',
             failed: '\u65E0\u6CD5\u521B\u5EFA\u9879\u76EE\uFF0C\u8BF7\u91CD\u8BD5',
         },
     },
@@ -1004,7 +1006,8 @@ export const zh: Translations = {
                 '\u5185\u90E8\u9519\u8BEF\u3002\n\u6211\u4EEC\u6B63\u5728\u5904\u7406\uFF01',
             notSupported: '\u4E0D\u652F\u6301\u8BE5\u5A92\u4F53\u7C7B\u578B',
             notFound: '\u672A\u627E\u5230\u9879\u76EE',
-            noNetwork: '\u65E0\u6CD5\u8FDE\u63A5\u5230\u670D\u52A1\u5668',
+            noNetwork:
+                '\u65E0\u6CD5\u8FDE\u63A5\u5230\u670D\u52A1\u5668\u3002\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5',
             bad_name:
                 '\u540D\u79F0\u5305\u542B\u65E0\u6548\u5B57\u7B26\u6216\u8FC7\u957F',
             fileAlreadyExists: '\u5DF2\u5B58\u5728\u540C\u540D\u6587\u4EF6',

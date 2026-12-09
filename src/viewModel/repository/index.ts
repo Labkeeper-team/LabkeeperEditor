@@ -802,6 +802,11 @@ export const mockViewModelState = (): MockViewModelRepository => {
     };
 };
 
+/** id: сообщение с тем же id не повторяется, пока прежнее на экране */
+export interface ToastPlacement {
+    id?: string;
+}
+
 export interface ProjectViewModelRepository {
     project: () => Project | undefined;
     compileSuccessResult: () => CompileSuccessResult;
@@ -1102,7 +1107,11 @@ export interface ViewModelRepository {
     settingsViewModelRepository: SettingsViewModelRepository;
     chatViewModelRepository: ChatViewModelRepository;
     setLocation: (url: string, options?: SetLocationOptions) => void;
-    toast: (message: string, type: TypeOptions) => void;
+    toast: (
+        message: string,
+        type: TypeOptions,
+        options?: ToastPlacement
+    ) => void;
     /** Скачивает файл по адресу под именем fileName */
     downloadFile: (url: string, fileName: string) => Promise<void>;
     dictionary: Translations;

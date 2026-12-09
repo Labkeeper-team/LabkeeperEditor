@@ -509,7 +509,8 @@ export class ProjectPageService {
                         .too_many_projects,
                     'error'
                 );
-            } else {
+            } else if (!result.isNetworkError) {
+                // об обрыве связи уже сказало общее сообщение
                 this.repository.toast(
                     this.repository.dictionary.filemanager.errors.internalError,
                     'error'
@@ -708,7 +709,10 @@ export class ProjectPageService {
                 );
                 return;
             default:
-                this.repository.toast(errors.internalError, 'error');
+                // об обрыве связи уже сказало общее сообщение
+                if (!result.isNetworkError) {
+                    this.repository.toast(errors.internalError, 'error');
+                }
         }
     };
 

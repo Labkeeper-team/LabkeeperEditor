@@ -160,6 +160,7 @@ export interface Translations {
             archive_invalid: string;
             archive_too_many_files: string;
             archive_too_big: string;
+            archive_network: string;
             failed: string;
         };
     };

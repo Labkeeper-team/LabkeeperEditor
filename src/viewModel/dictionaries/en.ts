@@ -157,6 +157,8 @@ export const en: Translations = {
                 'This is not a project archive: use a Labkeeper export zip or an archive with main.tex',
             archive_too_many_files: 'The archive has too many files',
             archive_too_big: 'The archive or a file in it is too large',
+            archive_network:
+                'No connection to the server, the archive was not uploaded. Check your internet connection and try again',
             failed: 'Could not create the project, please try again',
         },
     },
@@ -917,7 +919,8 @@ export const en: Translations = {
             internalError: 'Internal error.\nWe are working on it!',
             notSupported: 'Media type is not supported',
             notFound: 'Project not found',
-            noNetwork: 'No connection with backend',
+            noNetwork:
+                'No connection to the server. Check your internet connection and try again',
             bad_name: 'Name contains invalid characters or is too long',
             fileAlreadyExists: 'A file with this name already exists',
             rename_file_failed: 'Could not rename file. Please try again',

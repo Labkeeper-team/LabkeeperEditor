@@ -26,6 +26,7 @@ import { AgentPdfMarksService } from './operation/AgentPdfMarksService.ts';
 import { HunkService } from './operation/HunkService.ts';
 import { Controller } from '../controller/index.ts';
 import { AgentSocket } from '../model/rpi/agentSocket.ts';
+import { withNetworkErrorNotice } from './utils/networkErrorNotice.ts';
 import { AgentChatService } from './operation/AgentChatService.ts';
 import { AgentFilesService } from './operation/AgentFilesService.ts';
 import { AgentEventService } from './domain/AgentEventService.ts';
@@ -34,12 +35,14 @@ import { VoiceInputService } from './operation/VoiceInputService.ts';
 import { VoiceRecorder } from '../model/voice.ts';
 
 export function setupContext(
-    rpi: Rpi,
+    serverRpi: Rpi,
     repository: ViewModelRepository,
     observerService: ObserverService,
     agentSocket: AgentSocket,
     voiceRecorder: VoiceRecorder
 ) {
+    // GH-326: об обрыве связи на любом запросе говорит одно общее сообщение
+    const rpi = withNetworkErrorNotice(serverRpi, repository);
     /*
     DOMAIN
      */
@@ -239,7 +242,8 @@ export function setupContext(
         MISC
          */
         repository,
-        rpi,
+        // опыты подменяют методы прямо в нём и считают их вызовы
+        rpi: serverRpi,
         controller,
         /*
         OPERATION

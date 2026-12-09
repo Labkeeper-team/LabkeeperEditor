@@ -37,6 +37,7 @@ import {
     SpeechRecognitionResponse,
     ExportProjectResponse,
     ProjectTagsResponse,
+    NETWORK_ERROR_CODE,
 } from '../../model/rpi';
 import * as Sentry from '@sentry/react';
 import {
@@ -44,6 +45,7 @@ import {
     ObserverService,
 } from '../../model/service/ObserverService.ts';
 import { logBreadcrumb } from '../../viewModel/utils/logBreadcrumb.ts';
+import { unlessLeavingPage } from '../../viewModel/utils/unlessLeavingPage.ts';
 import { getSessionId, LABKEEPER_SESSION_HEADER } from '../session.ts';
 import { getRequestLanguage } from '../requestLanguage.ts';
 import { VoiceRecording } from '../../model/voice.ts';
@@ -198,12 +200,17 @@ export class WebRpi implements Rpi {
             const axiosError = error as AxiosError;
             const status = axiosError?.response?.status;
             hasHttpStatus = status != null;
+            // GH-326: axios отправил запрос, а ответа нет: оборвалась связь, а не сервер
+            // ответил 500. Исключение не из axios это ошибка в коде запроса, она 500
+            const networkError =
+                !hasHttpStatus && axiosError?.isAxiosError === true;
             result = {
-                code: status || 500,
+                code: status ?? (networkError ? NETWORK_ERROR_CODE : 500),
                 body: axiosError?.response?.data as T,
                 isOk: false,
                 isUnauth: status === 401,
                 isForbidden: status === 403,
+                ...(networkError ? { isNetworkError: true } : {}),
             };
         }
         const expected = hasHttpStatus && expectedCodes.includes(result.code);
@@ -225,6 +232,16 @@ export class WebRpi implements Rpi {
         );
         if (result.code === HTTP_LOCKED) {
             this.reportLocked(method, expectedCodes, projectId);
+        }
+        if (result.isNetworkError) {
+            unlessLeavingPage(() =>
+                this.observerService.onEvent(Events.EVENT_RPI_NETWORK_ERROR, {
+                    source: RPI_SOURCES[method],
+                    operation: method,
+                    network_error: true,
+                    ...(projectId ? { project_id: projectId } : {}),
+                })
+            );
         }
         if (hasHttpStatus) {
             this.reportUnexpectedRpiStatus(method, expectedCodes, result);

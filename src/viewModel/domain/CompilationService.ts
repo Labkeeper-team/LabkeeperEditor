@@ -23,6 +23,7 @@ import { HunkService } from '../operation/HunkService.ts';
 import { logBreadcrumb } from '../utils/logBreadcrumb.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 import { requiresXelatex } from '../utils/compileErrors.ts';
+import { unlessLeavingPage } from '../utils/unlessLeavingPage.ts';
 
 /**
  * Сборка, которую запускает не человек: пример с сайта открылся, агент
@@ -296,6 +297,17 @@ export class CompilationService {
             });
             this.track(Events.EVENT_AUTH_MODAL_OPENED, { source: 'compile' });
             this.repository.authViewModelRepository.setCurrentView('login');
+        } else if (result.isNetworkError) {
+            // GH-326: ответа нет, связь оборвалась. Об этом уже сказало общее
+            // сообщение, а «Внутренняя ошибка» и 500 в аналитике были бы неправдой.
+            // Сборку, оборванную уходом со страницы, не считаем
+            unlessLeavingPage(() =>
+                this.track(Events.EVENT_COMPILE_FAILED, {
+                    mode,
+                    network_error: true,
+                    error_count: 0,
+                })
+            );
         } else {
             this.repository.toast(
                 this.repository.dictionary.filemanager.errors.internalError,
