@@ -996,7 +996,7 @@ export interface BillingViewModelRepository {
 }
 
 /** GH-224: почему окно входа открылось само, текст об этом стоит в окне */
-export type LoginReason = 'files';
+export type LoginReason = keyof Translations['authorization']['login_reasons'];
 
 export interface AuthViewModelRepository {
     currentView: () => AuthView;
