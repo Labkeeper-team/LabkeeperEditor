@@ -225,6 +225,27 @@ export const ru: Translations = {
         fix_renewcommand: 'Заменить на \\renewcommand',
         fix_remove_amssymb: 'Убрать amssymb',
         fix_ensuremath: 'Обернуть в \\ensuremath',
+        cyrillic_without_t2a:
+            'Русские буквы без кириллицы в преамбуле ({place}): pdfLaTeX нужны \\usepackage[T2A]{fontenc}, \\usepackage[utf8]{inputenc} и \\usepackage[english,russian]{babel}. Из-за этого и сотни ошибок ниже.',
+        unicode_character:
+            'pdfLaTeX не печатает символы {chars} ({place}). Кнопка заменит греческие буквы и знаки командами формул ($\\alpha$), а остальные символы удалит. Если они нужны, соберите документ XeLaTeX.',
+        double_superscript:
+            "Два верхних индекса подряд ({place}): штрих '' после степени LaTeX тоже считает индексом. Поставьте {} между ними: 10^{-5}{}''.",
+        listing_unicode:
+            'listings под pdfLaTeX не понимает в листинге символы не из ASCII ({place}): {chars}. Кнопка заменит особые дефисы и кавычки обычными, а для кириллицы добавит её описание для listings.',
+        file_not_found:
+            'Файла {file} нет в проекте ({place}). Загрузите его в менеджере файлов под этим же именем: класс или пакет вуза, картинку, библиографию.',
+        unknown_environment:
+            'Окружения {environment} нет ({place}): проверьте название или подключите пакет, в котором оно описано.',
+        font_without_cyrillic:
+            'В шрифте документа нет русских букв, и XeLaTeX их пропускает. Задайте шрифт с кириллицей: \\setmainfont{CMU Serif}, а для кода \\setmonofont{CMU Typewriter Text}.',
+        fix_add_cyrillic_encoding: 'Добавить в преамбулу',
+        fix_replace_unicode: 'Заменить символы',
+        fix_double_superscript: 'Поставить {} перед штрихом',
+        fix_listings: 'Поправить листинги',
+        fix_open_files: 'Открыть файлы',
+        fix_rename_environment: 'Заменить на {suggestion}',
+        fix_set_cyrillic_fonts: 'Задать шрифты',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',
@@ -349,6 +370,10 @@ export const ru: Translations = {
         errors: {
             image_moved_out_of_preamble:
                 'Картинка не может стоять в преамбуле, до \\begin{document}: сборка упала бы. Она встала сразу после \\begin{document}',
+            non_authorized_paste_file:
+                'Чтобы загружать файлы в проект, войдите в аккаунт',
+            file_uploaded_to_project:
+                'Файл {file} загружен в проект: LaTeX найдёт его по имени',
             non_authorized_paste_image:
                 'Что бы вставить изображение вам необходимо авторизоваться',
             paste_file_not_supported:
@@ -359,6 +384,7 @@ export const ru: Translations = {
                 image: 'картинки',
                 csv: 'таблицы .csv',
                 tex: 'файлы .tex',
+                project_file: 'классы и пакеты LaTeX (.cls, .sty, .bib)',
                 and: ' и ',
             },
             paste_tex_markdown_project:

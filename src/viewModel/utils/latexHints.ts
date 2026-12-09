@@ -30,7 +30,15 @@ export type LatexHintKind =
     | 'command_already_defined'
     | 'amssymb_conflict'
     | 'math_in_macro'
-    | 'math_command_in_text';
+    | 'math_command_in_text'
+    // GH-328
+    | 'cyrillic_without_t2a'
+    | 'unicode_character'
+    | 'double_superscript'
+    | 'listing_unicode'
+    | 'file_not_found'
+    | 'unknown_environment'
+    | 'font_without_cyrillic';
 
 /** Что умеет починить кнопка подсказки */
 export type LatexHintFix =
@@ -41,7 +49,14 @@ export type LatexHintFix =
     | 'replace_nbsp'
     | 'renewcommand'
     | 'remove_amssymb'
-    | 'ensuremath';
+    | 'ensuremath'
+    | 'add_cyrillic_encoding'
+    | 'replace_unicode'
+    | 'fix_double_superscript'
+    | 'fix_listings'
+    | 'open_files'
+    | 'rename_environment'
+    | 'set_cyrillic_fonts';
 
 export interface LatexHint {
     kind: LatexHintKind;
@@ -56,7 +71,18 @@ export interface LatexHint {
     command?: string;
     /** Свои макросы, которые чинит кнопка, без обратной косой */
     commands?: string[];
+    /** Символы, которых нет в шрифте или кодировке */
+    chars?: string[];
+    /** Файл, которого нет в проекте */
+    file?: string;
+    /** Похожее известное окружение вместо неизвестного */
+    suggestion?: string;
+    /** Шрифты без кириллицы: основной, без засечек, моноширинный */
+    fonts?: FontFamily[];
 }
+
+/** GH-328: семейство шрифта, у которого нет кириллицы */
+export type FontFamily = 'main' | 'sans' | 'mono';
 
 /** Сегмент LaTeX и его номер в программе */
 interface LatexSource {
@@ -484,12 +510,30 @@ export function detectLatexHints({
     compiler?: LatexCompiler;
 }): LatexHint[] {
     const sources = latexSources(segments);
-    if (sources.length === 0) {
+    // GH-328: символ, которого нет в pdfLaTeX, бывает и в одних Markdown-сегментах
+    if (textSources(segments).length === 0) {
         return [];
     }
     const messages = latexMessages(errors);
     const failed = messages.length > 0;
     const hints: LatexHint[] = [];
+
+    // GH-328: кириллица без T2A даёт сотни ошибок, поэтому её подсказка первая
+    const unicode = unicodeCharacters(messages);
+    if (
+        compiler !== 'xelatex' &&
+        (unicode.some((char) => CYRILLIC.test(char)) ||
+            has(messages, /unavailable in encoding OT1/))
+    ) {
+        hints.push({
+            kind: 'cyrillic_without_t2a',
+            ...(hasOwnPreamble(segments) &&
+            missingCyrillicEncodingLines(segments)
+                ? { fix: 'add_cyrillic_encoding' as const }
+                : {}),
+            ...(firstMatch(sources, CYRILLIC) ?? {}),
+        });
+    }
 
     if (has(messages, /\\usepackage before \\documentclass/)) {
         hints.push({ kind: 'package_without_preamble' });
@@ -550,6 +594,95 @@ export function detectLatexHints({
                 : {}),
             ...(firstMatch(sources, ASBUK) ?? {}),
         });
+    }
+
+    const otherCharacters = unicode.filter((char) => !CYRILLIC.test(char));
+    if (compiler !== 'xelatex' && otherCharacters.length > 0) {
+        const pattern = new RegExp(
+            otherCharacters.map(escapeRegExp).join('|'),
+            'u'
+        );
+        hints.push({
+            kind: 'unicode_character',
+            fix: 'replace_unicode',
+            chars: otherCharacters,
+            ...(firstMatch(textSources(segments), pattern) ?? {}),
+        });
+    }
+
+    if (has(messages, /Double superscript/)) {
+        const [place] = sources.flatMap((source) =>
+            primesAfterSuperscript(source.text).map((at) => placeOf(source, at))
+        );
+        hints.push({
+            kind: 'double_superscript',
+            ...(place
+                ? { fix: 'fix_double_superscript' as const, ...place }
+                : {}),
+        });
+    }
+
+    if (compiler !== 'xelatex' && has(messages, /Invalid UTF-8 byte/)) {
+        const found = listingUnicode(
+            sources,
+            sources.map((source) => segments[source.index].text)
+        );
+        if (found) {
+            hints.push({
+                kind: 'listing_unicode',
+                fix: 'fix_listings',
+                ...found,
+            });
+        }
+    }
+
+    const missingFile = messages
+        .map((message) => FILE_NOT_FOUND.exec(message)?.[1])
+        .find(Boolean);
+    if (missingFile) {
+        const name = missingFile.replace(/\.(cls|sty|tex)$/, '');
+        hints.push({
+            kind: 'file_not_found',
+            fix: 'open_files',
+            file: missingFile,
+            ...(firstMatch(sources, new RegExp(escapeRegExp(name))) ?? {}),
+        });
+    }
+
+    const undefinedEnvironment = messages
+        .map((message) => /Environment (\S+) undefined/.exec(message)?.[1])
+        .find((name) => name && name !== 'tikzpicture');
+    if (undefinedEnvironment) {
+        const suggestion = nearestEnvironment(undefinedEnvironment);
+        hints.push({
+            kind: 'unknown_environment',
+            environment: undefinedEnvironment,
+            ...(suggestion
+                ? { fix: 'rename_environment' as const, suggestion }
+                : {}),
+            ...(firstMatch(
+                sources,
+                new RegExp(
+                    String.raw`\\begin\s*\{\s*${escapeRegExp(undefinedEnvironment)}\s*\}`
+                )
+            ) ?? {}),
+        });
+    }
+
+    if (
+        compiler === 'xelatex' &&
+        sources.some((source) => FONTSPEC_USED.test(source.text))
+    ) {
+        const fonts = fontsWithoutCyrillic(messages);
+        if (fonts.length > 0) {
+            hints.push({
+                kind: 'font_without_cyrillic',
+                fonts,
+                ...(hasOwnPreamble(segments)
+                    ? { fix: 'set_cyrillic_fonts' as const }
+                    : {}),
+            });
+        }
     }
 
     if (has(messages, ALREADY_DEFINED)) {
@@ -880,6 +1013,437 @@ export function wrapMacrosInEnsuremath(
     return insertAt(text, inserts);
 }
 
+/** GH-328: «Unicode character α (U+03B1)»: символа нет в кодировке pdfLaTeX */
+const UNICODE_CHARACTER = /Unicode character (.+?) \(U\+[0-9A-Fa-f]+\)/;
+const CYRILLIC = /[А-Яа-яЁё]/;
+
+/** Символы из ошибок «Unicode character …» по порядку, без повторов */
+function unicodeCharacters(messages: string[]): string[] {
+    const chars = messages.flatMap((message) => {
+        const char = UNICODE_CHARACTER.exec(message)?.[1];
+        return char ? [char] : [];
+    });
+    return [...new Set(chars)];
+}
+
+/** Сегменты, где ищутся символы: Markdown сервер тоже собирает LaTeX-ом */
+function textSources(segments: Segment[]): LatexSource[] {
+    return segments
+        .map((segment, index) => ({ segment, index }))
+        .filter(
+            ({ segment }) => segment.type === 'latex' || segment.type === 'md'
+        )
+        .map(({ segment, index }) => sourceOf(index, segment.text));
+}
+
+const escapeRegExp = (text: string) =>
+    text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Строки кириллицы для pdfLaTeX: те же, что в карточке «LaTeX заголовок» */
+const CYRILLIC_ENCODING_LINES: { line: string; present: RegExp }[] = [
+    {
+        line: '\\usepackage[T2A]{fontenc}',
+        present: /\\usepackage\s*\[[^\]]*\bT2A\b[^\]]*\]\s*\{fontenc\}/,
+    },
+    {
+        line: '\\usepackage[utf8]{inputenc}',
+        present: /\\usepackage\s*(\[[^\]]*\])?\s*\{inputenc\}/,
+    },
+    {
+        line: '\\usepackage[english,russian]{babel}',
+        present: /\\usepackage\s*(\[[^\]]*\])?\s*\{babel\}/,
+    },
+];
+
+/** GH-328: строки кириллицы, которых нет в своей преамбуле */
+export function missingCyrillicEncodingLines(segments: Segment[]): string {
+    const sources = latexSources(segments);
+    return CYRILLIC_ENCODING_LINES.filter(
+        ({ present }) => !sources.some((source) => present.test(source.text))
+    )
+        .map(({ line }) => line)
+        .join('\n');
+}
+
+/** Греческие буквы и частые знаки: их кнопка меняет на команды формул */
+const MATH_SYMBOLS: Record<string, string> = {
+    α: '\\alpha',
+    β: '\\beta',
+    γ: '\\gamma',
+    δ: '\\delta',
+    ε: '\\varepsilon',
+    ζ: '\\zeta',
+    η: '\\eta',
+    θ: '\\theta',
+    ι: '\\iota',
+    κ: '\\kappa',
+    λ: '\\lambda',
+    μ: '\\mu',
+    ν: '\\nu',
+    ξ: '\\xi',
+    π: '\\pi',
+    ρ: '\\rho',
+    σ: '\\sigma',
+    ς: '\\varsigma',
+    τ: '\\tau',
+    υ: '\\upsilon',
+    φ: '\\varphi',
+    ϕ: '\\phi',
+    χ: '\\chi',
+    ψ: '\\psi',
+    ω: '\\omega',
+    Γ: '\\Gamma',
+    Δ: '\\Delta',
+    Θ: '\\Theta',
+    Λ: '\\Lambda',
+    Ξ: '\\Xi',
+    Π: '\\Pi',
+    Σ: '\\Sigma',
+    Υ: '\\Upsilon',
+    Φ: '\\Phi',
+    Ψ: '\\Psi',
+    Ω: '\\Omega',
+    '×': '\\times',
+    '±': '\\pm',
+    '≤': '\\leq',
+    '≥': '\\geq',
+    '≠': '\\neq',
+    '≈': '\\approx',
+    '∞': '\\infty',
+    '→': '\\to',
+    '⋅': '\\cdot',
+    '∑': '\\sum',
+    '∫': '\\int',
+    '√': '\\surd',
+    '∂': '\\partial',
+    '∇': '\\nabla',
+    '∈': '\\in',
+    '∉': '\\notin',
+    '⇒': '\\Rightarrow',
+    '⇔': '\\Leftrightarrow',
+    '←': '\\leftarrow',
+};
+
+/**
+ * GH-328: символы, которых pdfLaTeX не печатает. Греческие буквы и знаки
+ * становятся командами формул ($\alpha$ в тексте, \alpha в формуле),
+ * остальные (иероглифы, галочки, стрелки из ответов нейросетей) удаляются
+ */
+export function replaceUnicodeCharacters(
+    text: string,
+    chars: string[],
+    /** В Markdown % не комментарий: символ за ним тоже меняется */
+    markdown = false
+): string {
+    const code = markdown ? text : latexCode(text);
+    const ranges = mathRanges(code);
+    const inMath = (at: number) =>
+        ranges.some(([from, to]) => at > from && at < to);
+    const inserts: { at: number; end: number; text: string }[] = [];
+    for (const char of chars) {
+        for (const found of code.matchAll(
+            new RegExp(escapeRegExp(char), 'gu')
+        )) {
+            const command = MATH_SYMBOLS[char];
+            const end = found.index + char.length;
+            // за командой буква продолжила бы её имя: \alphax
+            const glue = /[A-Za-z]/.test(code[end] ?? '') ? ' ' : '';
+            inserts.push({
+                at: found.index,
+                end,
+                text: command
+                    ? inMath(found.index)
+                        ? `${command}${glue}`
+                        : `$${command}$`
+                    : '',
+            });
+        }
+    }
+    return [...inserts]
+        .sort((a, b) => b.at - a.at)
+        .reduce(
+            (result, insert) =>
+                `${result.slice(0, insert.at)}${insert.text}${result.slice(insert.end)}`,
+            text
+        );
+}
+
+/** Штрихи сразу за верхним индексом в формуле: 10^{-5}'' */
+const PRIMES_AFTER_SUPERSCRIPT =
+    /(\^\s*(?:\{[^{}]*\}|\\[A-Za-z]+|[^\s{}\\]))(\s*)(?=')/g;
+
+function primesAfterSuperscript(code: string): number[] {
+    const ranges = mathRanges(code);
+    return Array.from(code.matchAll(PRIMES_AFTER_SUPERSCRIPT))
+        .filter((match) =>
+            ranges.some(([from, to]) => match.index >= from && match.index < to)
+        )
+        .map((match) => match.index + match[1].length);
+}
+
+/** Исправление: между степенью и штрихом встаёт {}: 10^{-5}{}'' */
+export const separatePrimesFromSuperscript = (text: string): string =>
+    insertAt(
+        text,
+        primesAfterSuperscript(latexCode(text)).map((at) => ({
+            at,
+            text: '{}',
+        }))
+    );
+
+/** Тела lstlisting: там listings читает текст побайтово */
+const LISTING_BODY =
+    /\\begin\s*\{lstlisting\}(?:\[[^\]]*\])?([\s\S]*?)\\end\s*\{lstlisting\}/g;
+
+/** Дефисы, кавычки и пробелы из скопированного текста и их замены из ASCII */
+const LISTING_REPLACEMENTS: Record<string, string> = {
+    '\u2010': '-',
+    '\u2011': '-',
+    '\u2012': '-',
+    '\u2013': '-',
+    '\u2014': '-',
+    '\u2212': '-',
+    '\u00A0': ' ',
+    '\u2018': "'",
+    '\u2019': "'",
+    '\u201A': "'",
+    '\u201C': '"',
+    '\u201D': '"',
+    '\u201E': '"',
+    '\u2026': '...',
+};
+
+/**
+ * Где в тексте сегмента тела листингов. Ищутся по коду без комментариев, а
+ * само тело берётся из текста: в листинге % это текст программы, а не
+ * комментарий LaTeX
+ */
+function listingBodies(text: string): { start: number; end: number }[] {
+    return Array.from(latexCode(text).matchAll(LISTING_BODY), (listing) => {
+        // тело начинается сразу за \begin{lstlisting} и его [параметрами]
+        const head = LISTING_HEAD.exec(listing[0])?.[0].length ?? 0;
+        const start = listing.index + head;
+        return { start, end: start + listing[1].length };
+    });
+}
+
+const LISTING_HEAD = /^\\begin\s*\{lstlisting\}(?:\[[^\]]*\])?/;
+
+/** Кириллица в списке символов: одна запись на все буквы */
+const CYRILLIC_SAMPLE = 'А–я';
+
+/** Символы не из ASCII в листингах: смещение первого и сами символы */
+function listingUnicode(
+    sources: LatexSource[],
+    texts: string[]
+): { chars: string[]; segment: number; line: number } | null {
+    const chars = new Set<string>();
+    let place: { segment: number; line: number } | null = null;
+    for (const [position, source] of sources.entries()) {
+        const text = texts[position];
+        for (const { start, end } of listingBodies(text)) {
+            const body = text.slice(start, end);
+            for (const found of body.matchAll(/[^\t\n\r\x20-\x7E]/gu)) {
+                chars.add(CYRILLIC.test(found[0]) ? CYRILLIC_SAMPLE : found[0]);
+                place ??= placeOf(source, start + found.index);
+            }
+        }
+    }
+    return place ? { chars: [...chars], ...place } : null;
+}
+
+/**
+ * Кириллица для listings под pdfLaTeX: каждая буква командой T2A. Проверено
+ * гостевой сборкой на проде 09.12.2026: {а}{{а}}1 зацикливается
+ */
+const CYRILLIC_LITERATE = (
+    'а:a б:b в:v г:g д:d е:e ё:yo ж:zh з:z и:i й:ishrt к:k л:l м:m н:n о:o ' +
+    'п:p р:r с:s т:t у:u ф:f х:h ц:c ч:ch ш:sh щ:shch ъ:hrdsn ы:ery ь:sftsn ' +
+    'э:erev ю:yu я:ya'
+)
+    .split(' ')
+    .map((pair) => {
+        const [letter, name] = pair.split(':');
+        return `{${letter}}{{\\cyr${name}}}1 {${letter.toUpperCase()}}{{\\CYR${name.toUpperCase()}}}1`;
+    })
+    .join(' ');
+
+export const LISTINGS_CYRILLIC_LINE = `\\lstset{extendedchars=true,literate=${CYRILLIC_LITERATE}}`;
+
+/** Исправление: в листингах особые дефисы и кавычки становятся обычными */
+export function replaceListingCharacters(text: string): string {
+    let result = text;
+    for (const { start, end } of listingBodies(text).reverse()) {
+        const body = result
+            .slice(start, end)
+            .replace(
+                /[\u2010-\u2014\u2212\u00A0\u2018\u2019\u201A\u201C\u201D\u201E\u2026]/g,
+                (char) => LISTING_REPLACEMENTS[char] ?? char
+            );
+        result = `${result.slice(0, start)}${body}${result.slice(end)}`;
+    }
+    return result;
+}
+
+/** Есть ли в листингах кириллица, а описания её для listings ещё нет */
+export const needsListingsCyrillic = (segments: Segment[]): boolean => {
+    const texts = segments
+        .filter((segment) => segment.type === 'latex')
+        .map((segment) => segment.text);
+    return (
+        !latexSources(segments).some((source) =>
+            /\\cyra\b/.test(source.text)
+        ) &&
+        texts.some((text) =>
+            listingBodies(text).some(({ start, end }) =>
+                CYRILLIC.test(text.slice(start, end))
+            )
+        )
+    );
+};
+
+/** «File `x.cls' not found» и «File `x.png' not found: using draft setting» */
+const FILE_NOT_FOUND = /File [`']([^`']+)' not found/;
+
+/** Окружения, на которые чаще всего опечатываются */
+const KNOWN_ENVIRONMENTS = (
+    'itemize enumerate description figure table tabular tabularx longtable ' +
+    'center flushleft flushright equation align gather multline split cases ' +
+    'matrix pmatrix bmatrix vmatrix array verbatim quote quotation abstract ' +
+    'minipage lstlisting tikzpicture axis thebibliography theorem lemma proof ' +
+    'definition remark example frame columns column block subfigure wrapfigure'
+).split(' ');
+
+function editDistance(a: string, b: string): number {
+    let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= a.length; i++) {
+        const current = [i];
+        for (let j = 1; j <= b.length; j++) {
+            current[j] = Math.min(
+                previous[j] + 1,
+                current[j - 1] + 1,
+                previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+            );
+        }
+        previous = current;
+    }
+    return previous[b.length];
+}
+
+/** Известное окружение, на которое похоже неизвестное, или undefined */
+export function nearestEnvironment(name: string): string | undefined {
+    const bare = name.replace(/\*$/, '');
+    // имя верное, а пакет с окружением не подключён (align без amsmath): менять нечего
+    if (KNOWN_ENVIRONMENTS.includes(bare)) {
+        return undefined;
+    }
+    // numerize от enumerate отличается на три правки: порог чуть меньше половины имени
+    const limit = Math.max(1, Math.floor(bare.length * 0.4));
+    let best: { name: string; distance: number } | undefined;
+    for (const known of KNOWN_ENVIRONMENTS) {
+        const distance = editDistance(bare, known);
+        if (distance <= limit && (!best || distance < best.distance)) {
+            best = { name: known, distance };
+        }
+    }
+    return best ? `${best.name}${name.endsWith('*') ? '*' : ''}` : undefined;
+}
+
+/** Исправление: неизвестное окружение переименовывается в известное */
+export function renameEnvironment(text: string, from: string, to: string) {
+    const pattern = new RegExp(
+        String.raw`(\\(?:begin|end)\s*\{)\s*${escapeRegExp(from)}\s*\}`,
+        'g'
+    );
+    const code = latexCode(text);
+    const inserts = Array.from(code.matchAll(pattern), (match) => ({
+        at: match.index,
+        end: match.index + match[0].length,
+        text: `${match[1]}${to}}`,
+    }));
+    return [...inserts]
+        .sort((a, b) => b.at - a.at)
+        .reduce(
+            (result, insert) =>
+                `${result.slice(0, insert.at)}${insert.text}${result.slice(insert.end)}`,
+            text
+        );
+}
+
+/** fontspec подключён сам или через polyglossia, или шрифт задан явно */
+const FONTSPEC_USED =
+    /\\usepackage\s*(\[[^\]]*\])?\s*\{[^}]*\b(fontspec|polyglossia|unicode-math|fontsetup)\b[^}]*\}|\\set(main|sans|mono)font\b/;
+
+/** XeLaTeX: «Missing character: There is no я ("44F) in font …» и ошибка polyglossia */
+const MISSING_CYRILLIC_GLYPH =
+    /Missing character: There is no [А-Яа-яЁё].*? in font \[?([^\]\s:.]+)/;
+const POLYGLOSSIA_FONT = /The current main (roman|sans[\w -]*|monospace)/;
+
+/** Семейства шрифтов без кириллицы по ошибкам XeLaTeX */
+function fontsWithoutCyrillic(messages: string[]): FontFamily[] {
+    const families = new Set<FontFamily>();
+    for (const message of messages) {
+        const font =
+            POLYGLOSSIA_FONT.exec(message)?.[1] ??
+            MISSING_CYRILLIC_GLYPH.exec(message)?.[1];
+        if (!font) {
+            continue;
+        }
+        families.add(
+            /mono|tt/.test(font)
+                ? 'mono'
+                : /sans|ss/.test(font)
+                  ? 'sans'
+                  : 'main'
+        );
+    }
+    return (['main', 'sans', 'mono'] as const).filter((family) =>
+        families.has(family)
+    );
+}
+
+/** Шрифты с кириллицей те же, что в шапке XeLaTeX карточки «LaTeX заголовок» */
+const CYRILLIC_FONTS: Record<FontFamily, { command: string; font: string }> = {
+    main: { command: 'setmainfont', font: 'CMU Serif' },
+    sans: { command: 'setsansfont', font: 'CMU Sans Serif' },
+    mono: { command: 'setmonofont', font: 'CMU Typewriter Text' },
+};
+
+/** Исправление: заданный шрифт семейства меняется на шрифт с кириллицей */
+export function replaceFontCommands(text: string, fonts: FontFamily[]): string {
+    let result = text;
+    for (const family of fonts) {
+        const { command, font } = CYRILLIC_FONTS[family];
+        result = result.replace(
+            new RegExp(
+                String.raw`\\${command}\s*(\[[^\]]*\])?\s*\{[^}]*\}`,
+                'g'
+            ),
+            `\\${command}{${font}}`
+        );
+    }
+    return result;
+}
+
+/** Строки для шрифтов, которые ещё нигде не заданы */
+export function fontLines(segments: Segment[], fonts: FontFamily[]): string {
+    const sources = latexSources(segments);
+    return fonts
+        .filter(
+            (family) =>
+                !sources.some((source) =>
+                    new RegExp(
+                        String.raw`\\${CYRILLIC_FONTS[family].command}\b`
+                    ).test(source.text)
+                )
+        )
+        .map(
+            (family) =>
+                `\\${CYRILLIC_FONTS[family].command}{${CYRILLIC_FONTS[family].font}}`
+        )
+        .join('\n');
+}
+
 /** Строка, которую добавляют в преамбулу кнопки подсказок */
 export const TIKZ_PACKAGE_LINE = '\\usepackage{tikz}';
 
@@ -946,6 +1510,9 @@ export function describeLatexHint(
         .join(hint.environment ?? '')
         .replace('{count}', String(hint.count ?? ''))
         .replace('{command}', hint.command ?? '')
+        .replace('{chars}', (hint.chars ?? []).join(' '))
+        .replace('{file}', hint.file ?? '')
+        .replace('{suggestion}', hint.suggestion ?? '')
         .replace(
             '{commands}',
             (hint.commands ?? []).map((command) => `\\${command}`).join(', ')

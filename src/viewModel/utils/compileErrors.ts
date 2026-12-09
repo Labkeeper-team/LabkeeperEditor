@@ -171,6 +171,36 @@ export const groupCompileErrors = (
         .sort(compareGroups);
 };
 
+/**
+ * GH-328: одна причина даёт сотни одинаковых ошибок LaTeX, и за ними не видно
+ * остальных. Одинаковые ошибки одного места идут одной строкой с числом
+ * повторов, на месте первой
+ */
+export const collapseRepeatedErrors = (
+    errors: CompileErrorResult[]
+): { error: CompileErrorResult; count: number }[] => {
+    const rows: { error: CompileErrorResult; count: number }[] = [];
+    const byMessage = new Map<string, { count: number }>();
+    for (const error of errors) {
+        const message =
+            error.code === CompileError.LATEX_ERROR
+                ? (error.payload as unknown as Partial<LatexErrorPayload>)
+                      .latexErrorMessage
+                : undefined;
+        const seen = message !== undefined ? byMessage.get(message) : undefined;
+        if (seen) {
+            seen.count += 1;
+            continue;
+        }
+        const row = { error, count: 1 };
+        rows.push(row);
+        if (message !== undefined) {
+            byMessage.set(message, row);
+        }
+    }
+    return rows;
+};
+
 /** Текст для поля запроса агента: по строке на ошибку, с местом */
 export const compileErrorsPrompt = (
     errors: CompileErrorResult[],

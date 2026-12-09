@@ -25,6 +25,13 @@ const FIX_LABEL = {
     renewcommand: 'fix_renewcommand',
     remove_amssymb: 'fix_remove_amssymb',
     ensuremath: 'fix_ensuremath',
+    add_cyrillic_encoding: 'fix_add_cyrillic_encoding',
+    replace_unicode: 'fix_replace_unicode',
+    fix_double_superscript: 'fix_double_superscript',
+    fix_listings: 'fix_listings',
+    open_files: 'fix_open_files',
+    rename_environment: 'fix_rename_environment',
+    set_cyrillic_fonts: 'fix_set_cyrillic_fonts',
 } as const;
 
 /**
@@ -99,17 +106,26 @@ export const LatexHints = () => {
                             className="problem-viewer-hint__fix"
                             disabled={isCompiling}
                             onClick={() =>
-                                dispatch(
-                                    controller.onLatexHintFixRequest({
-                                        hint,
-                                        header: latexHeaderFor(
-                                            program?.parameters.latexCompiler
-                                        ),
-                                    })
-                                )
+                                // GH-328: файла нет в проекте, чинить код нечем: открываем файлы
+                                hint.fix === 'open_files'
+                                    ? dispatch(
+                                          controller.onFolderButtonClickedRequest()
+                                      )
+                                    : dispatch(
+                                          controller.onLatexHintFixRequest({
+                                              hint,
+                                              header: latexHeaderFor(
+                                                  program?.parameters
+                                                      .latexCompiler
+                                              ),
+                                          })
+                                      )
                             }
                         >
-                            {texts[FIX_LABEL[hint.fix]]}
+                            {texts[FIX_LABEL[hint.fix]].replace(
+                                '{suggestion}',
+                                hint.suggestion ?? ''
+                            )}
                         </button>
                     ) : null}
                 </div>

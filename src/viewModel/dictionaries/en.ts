@@ -220,6 +220,27 @@ export const en: Translations = {
         fix_renewcommand: 'Replace with \\renewcommand',
         fix_remove_amssymb: 'Remove amssymb',
         fix_ensuremath: 'Wrap in \\ensuremath',
+        cyrillic_without_t2a:
+            'Cyrillic letters without Cyrillic support in the preamble ({place}): pdfLaTeX needs \\usepackage[T2A]{fontenc}, \\usepackage[utf8]{inputenc} and \\usepackage[english,russian]{babel}. This also causes the hundreds of errors below.',
+        unicode_character:
+            'pdfLaTeX cannot print the characters {chars} ({place}). The button replaces Greek letters and signs with formula commands ($\\alpha$) and removes the other characters. If you need them, build the document with XeLaTeX.',
+        double_superscript:
+            "Two superscripts in a row ({place}): LaTeX takes the prime '' after a power for a superscript too. Put {} between them: 10^{-5}{}''.",
+        listing_unicode:
+            'Under pdfLaTeX, listings cannot read non-ASCII characters in a listing ({place}): {chars}. The button replaces special hyphens and quotes with plain ones and adds a Cyrillic description for listings.',
+        file_not_found:
+            'The file {file} is not in the project ({place}). Upload it in the file manager under the same name: a university class or package, an image, a bibliography.',
+        unknown_environment:
+            'There is no {environment} environment ({place}): check the name or load the package that defines it.',
+        font_without_cyrillic:
+            'The document font has no Cyrillic letters, and XeLaTeX drops them. Set a font with Cyrillic: \\setmainfont{CMU Serif}, and \\setmonofont{CMU Typewriter Text} for code.',
+        fix_add_cyrillic_encoding: 'Add to the preamble',
+        fix_replace_unicode: 'Replace the characters',
+        fix_double_superscript: 'Put {} before the prime',
+        fix_listings: 'Fix the listings',
+        fix_open_files: 'Open files',
+        fix_rename_environment: 'Replace with {suggestion}',
+        fix_set_cyrillic_fonts: 'Set the fonts',
     },
     latex_compiler: {
         label: 'LaTeX compiler',
@@ -344,6 +365,9 @@ export const en: Translations = {
         errors: {
             image_moved_out_of_preamble:
                 'An image cannot go into the preamble, before \\begin{document}: the build would fail. It was placed right after \\begin{document}',
+            non_authorized_paste_file: 'Sign in to upload files to the project',
+            file_uploaded_to_project:
+                'The file {file} is uploaded to the project: LaTeX will find it by name',
             non_authorized_paste_image: 'You need authorize to paste images',
             paste_file_not_supported:
                 'Files cannot be pasted into a ${replace1} segment. Images and files go into Markdown, Latex and Computation segments',
@@ -353,6 +377,7 @@ export const en: Translations = {
                 image: 'images',
                 csv: '.csv tables',
                 tex: '.tex files',
+                project_file: 'LaTeX classes and packages (.cls, .sty, .bib)',
                 and: ' and ',
             },
             paste_tex_markdown_project:

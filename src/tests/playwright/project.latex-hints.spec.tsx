@@ -216,3 +216,58 @@ test('макрос уже определён пакетом: кнопка ста
         '\\renewcommand{\\Prob}{\\mathbb{P}}'
     );
 });
+
+// GH-328: класса вуза нет в проекте, кнопка открывает менеджер файлов
+test('файла нет в проекте: кнопка открывает файлы, сборки нет', async ({
+    page,
+}) => {
+    const { builds } = await openProject(
+        page,
+        latexProgram(
+            '\\documentclass{mospolytech-report}\n\\begin{document}\nТекст\n\\end{document}'
+        ),
+        [error("LaTeX Error: File `mospolytech-report.cls' not found.", 0)]
+    );
+
+    await expect(hint(page, 'file_not_found')).toContainText(
+        'The file mospolytech-report.cls is not in the project (segment 1, line 1).'
+    );
+    await hint(page, 'file_not_found')
+        .getByRole('button', { name: 'Open files' })
+        .click();
+
+    await expect(page.getByText('Your files')).toBeVisible();
+    expect(builds).toHaveLength(1);
+});
+
+// GH-328: сотни одинаковых ошибок идут одной строкой с числом повторов
+test('одинаковые ошибки одного места идут одной строкой с числом', async ({
+    page,
+}) => {
+    await openProject(
+        page,
+        latexProgram(
+            '\\documentclass{article}\n\\begin{document}\nПривет\n\\end{document}'
+        ),
+        [
+            error('LaTeX Error: Unicode character П (U+041F)', 2),
+            error('Undefined control sequence.', 2),
+            error('Undefined control sequence.', 2),
+            error('Undefined control sequence.', 2),
+        ]
+    );
+
+    // подсказка про кириллицу первой
+    await expect(page.locator('.problem-viewer-hint').first()).toHaveAttribute(
+        'data-hint',
+        'cyrillic_without_t2a'
+    );
+    const repeated = page.locator('.error-item', {
+        hasText: 'Undefined control sequence.',
+    });
+    await expect(repeated).toHaveCount(1);
+    if (!(await repeated.isVisible())) {
+        await page.locator('.header-problem-title').click();
+    }
+    await expect(repeated.locator('.error-item__count')).toHaveText('×3');
+});

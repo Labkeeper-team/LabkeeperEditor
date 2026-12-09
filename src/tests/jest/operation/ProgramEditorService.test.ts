@@ -21,6 +21,7 @@ import { InMemoryProgramRepository } from '../../../model/repository/ProgramRepo
 import { ProgramService } from '../../../model/service/ProgramService.ts';
 import { getIdeSegmentEditorView } from '../../../view/pages/project/editor/ide/segments/ideSegmentEditorView.ts';
 import { Events } from '../../../model/service/ObserverService.ts';
+import { LISTINGS_CYRILLIC_LINE } from '../../../viewModel/utils/latexHints.ts';
 
 jest.mock(
     '../../../view/pages/project/editor/ide/segments/ideSegmentEditorView.ts',
@@ -1236,6 +1237,67 @@ describe('latex hint fixes', () => {
         );
     });
 
+    // GH-328
+    test('Cyrillic encoding lines go into the own preamble', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{article}\n\\usepackage[utf8]{inputenc}\n\\begin{document}\nПривет'
+        );
+
+        expect(
+            await ctx.programEditorService.applyLatexHintFix(
+                { fix: 'add_cyrillic_encoding' },
+                ''
+            )
+        ).toBe(true);
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage[T2A]{fontenc}\n\\usepackage[english,russian]{babel}\n\\begin{document}\nПривет'
+        );
+    });
+
+    test('listings: hyphens are fixed and the Cyrillic description goes first without an own preamble', async () => {
+        const ctx = await latexProject(
+            "\\begin{lstlisting}\nplt.title('open\u2011loop') # Расчёт\n\\end{lstlisting}"
+        );
+
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'fix_listings' },
+            ''
+        );
+
+        const [text] = texts(ctx);
+        expect(text.startsWith(`${LISTINGS_CYRILLIC_LINE}\n`)).toBe(true);
+        expect(text).toContain("plt.title('open-loop') # Расчёт");
+    });
+
+    test('unicode characters are replaced in Markdown segments too', async () => {
+        const ctx = await latexProject('Звезда α');
+        ctx.programEditorService.onAddSegmentClicked('md');
+        await ctx.programEditorService.onSegmentTextEdited(1, 'Готово ✓');
+
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'replace_unicode', chars: ['α', '✓'] },
+            ''
+        );
+
+        expect(texts(ctx)).toEqual(['Звезда $\\alpha$', 'Готово ']);
+    });
+
+    test('fonts without Cyrillic: a set font is replaced, a missing one is added', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{article}\n\\usepackage{polyglossia}\n\\setmainfont{Arial}\n\\begin{document}'
+        );
+
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'set_cyrillic_fonts', fonts: ['main', 'mono'] },
+            ''
+        );
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass{article}\n\\usepackage{polyglossia}\n\\setmainfont{CMU Serif}\n\\setmonofont{CMU Typewriter Text}\n\\begin{document}'
+        );
+    });
+
     test('nothing to fix gives false and keeps the program', async () => {
         const ctx = await latexProject('plain text');
 
@@ -1353,6 +1415,47 @@ describe('файл в LaTeX-документе со своей преамбул�
                 segment_type: 'latex',
                 placement: 'after_begin_document',
             })
+        );
+    });
+
+    // GH-328: класс вуза, брошенный в сегмент, ложится в проект под своим именем
+    test('класс вуза из сегмента грузится под своим именем, а текст не меняется', async () => {
+        const ctx = setup();
+        const { programEditorService, programService, toast, onEvent, rpi } =
+            ctx;
+
+        await programEditorService.onAddedFilesToSegmentEditor(
+            [
+                {
+                    kind: 'file',
+                    type: '',
+                    getAsFile: () =>
+                        new File(
+                            ['\\ProvidesClass{x}'],
+                            'mospolytech-report.cls'
+                        ),
+                },
+            ] as unknown as DataTransferItemList,
+            0,
+            0
+        );
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        expect(rpi.uploadFileRequest).toHaveBeenCalledWith(
+            expect.any(FormData),
+            PROJECT_ID,
+            'mospolytech-report.cls'
+        );
+        expect(programService.getCurrentProgram().segments[0].text).toBe(
+            DOCUMENT
+        );
+        expect(toast).toHaveBeenCalledWith(
+            'The file mospolytech-report.cls is uploaded to the project: LaTeX will find it by name',
+            'info'
+        );
+        expect(onEvent).toHaveBeenCalledWith(
+            Events.EVENT_SEGMENT_FILE_INSERTED,
+            expect.objectContaining({ placement: 'project_file' })
         );
     });
 

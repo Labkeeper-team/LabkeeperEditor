@@ -13,7 +13,7 @@ import { controller } from '../../../../../../main.tsx';
 
 import './style.scss';
 
-export const ErrorItem = ({ code, payload }: ErrorItemProps) => {
+export const ErrorItem = ({ code, payload, count = 1 }: ErrorItemProps) => {
     const dispatch = useDispatch<AppDispatch>();
     const dictionary = useSelector(useDictionary);
     const canNavigate =
@@ -59,6 +59,9 @@ export const ErrorItem = ({ code, payload }: ErrorItemProps) => {
             <span style={{ color: colors.errorLine, fontSize: 12 }}>
                 {describeErrorLine(payload, dictionary)}
             </span>
+            {count > 1 ? (
+                <span className="error-item__count">×{count}</span>
+            ) : null}
         </div>
     );
 };

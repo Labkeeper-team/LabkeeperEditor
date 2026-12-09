@@ -16,7 +16,18 @@ import { latexCode } from './latexHints.ts';
  * Остальное в сегмент не вставляется: файл не загружается, а человек узнаёт,
  * что сюда можно вставить
  */
-export type SegmentFileKind = 'image' | 'csv' | 'tex';
+export type SegmentFileKind =
+    | 'image'
+    | 'csv'
+    | 'tex'
+    /**
+     * GH-328: класс, пакет, стиль библиографии, библиография, скрипт. В текст
+     * они не вставляются, а ложатся в проект под своим именем: так документ
+     * на классе вуза находит его
+     */
+    | 'project_file';
+
+const PROJECT_FILE_EXTENSIONS = ['cls', 'sty', 'bst', 'bib', 'py'];
 
 const extensionOf = (fileName: string): string => {
     const dot = fileName.lastIndexOf('.');
@@ -37,6 +48,9 @@ export function segmentFileKind(
     if (extension === 'tex') {
         return 'tex';
     }
+    if (PROJECT_FILE_EXTENSIONS.includes(extension)) {
+        return 'project_file';
+    }
     return null;
 }
 
@@ -49,7 +63,9 @@ export function segmentAcceptedFileKinds(
         case 'md':
             return ['image'];
         case 'latex':
-            return projectType === 'latex' ? ['image', 'tex'] : ['image'];
+            return projectType === 'latex'
+                ? ['image', 'tex', 'project_file']
+                : ['image'];
         case 'computational':
             return ['image', 'csv'];
         default:
@@ -72,6 +88,9 @@ export function segmentFileSnippet(
     }
     if (kind === 'tex') {
         return `\\input{${fileName}}`;
+    }
+    if (kind === 'project_file') {
+        return '';
     }
     switch (segmentType) {
         case 'md':

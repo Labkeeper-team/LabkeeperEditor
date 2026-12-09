@@ -7,9 +7,19 @@ import {
     asbukCounterLines,
     detectLatexHints,
     escapeBracketsAfterBreak,
+    fontLines,
     insertBeforeBeginDocument,
     LatexHint,
+    LISTINGS_CYRILLIC_LINE,
+    missingCyrillicEncodingLines,
+    nearestEnvironment,
+    needsListingsCyrillic,
+    renameEnvironment,
+    replaceFontCommands,
+    replaceListingCharacters,
     replaceNonBreakingSpaces,
+    replaceUnicodeCharacters,
+    separatePrimesFromSuperscript,
     wrapCyrillicIndexes,
 } from '../../../viewModel/utils/latexHints.ts';
 
@@ -603,5 +613,284 @@ describe('GH-336 already defined and formula commands in text', () => {
 
     test('without the error there is no hint', () => {
         expect(kinds(hints(latex(NS), []))).not.toContain('math_in_macro');
+    });
+});
+
+// GH-328: тексты ошибок сняты гостевой сборкой на проде 09.12.2026
+describe('GH-328 five more frequent LaTeX errors', () => {
+    const PREAMBLE =
+        '\\documentclass{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage[T2A]{fontenc}\n\\usepackage[russian]{babel}\n\\usepackage{listings}\n\\begin{document}';
+
+    test('Cyrillic without T2A comes first and adds the encoding lines', () => {
+        const found = hints(
+            latex(
+                '\\documentclass{article}\n\\begin{document}\nПривет, «мир»\n\\end{document}'
+            ),
+            [
+                'LaTeX Error: Unicode character П (U+041F)',
+                'LaTeX Error: Command \\guillemotleft unavailable in encoding OT1.',
+                'LaTeX Error: Unicode character р (U+0440)',
+            ]
+        );
+        expect(found[0]).toEqual({
+            kind: 'cyrillic_without_t2a',
+            fix: 'add_cyrillic_encoding',
+            segment: 1,
+            line: 3,
+        });
+        expect(kinds(found)).not.toContain('unicode_character');
+        expect(
+            missingCyrillicEncodingLines(
+                latex(
+                    '\\documentclass{article}\n\\usepackage[utf8]{inputenc}\n\\begin{document}'
+                )
+            )
+        ).toBe(
+            '\\usepackage[T2A]{fontenc}\n\\usepackage[english,russian]{babel}'
+        );
+    });
+
+    test('Greek letters and symbols: one hint with the characters', () => {
+        const found = hints(
+            latex(`${PREAMBLE}\nЗвёзды α и β. Текст相近. Проверено ✓.`),
+            [
+                'LaTeX Error: Unicode character α (U+03B1)',
+                'LaTeX Error: Unicode character β (U+03B2)',
+                'LaTeX Error: Unicode character 相 (U+76F8)',
+                'LaTeX Error: Unicode character ✓ (U+2713)',
+            ]
+        );
+        expect(found).toContainEqual({
+            kind: 'unicode_character',
+            fix: 'replace_unicode',
+            chars: ['α', 'β', '相', '✓'],
+            segment: 1,
+            line: 7,
+        });
+    });
+
+    test('a character from a Markdown segment is found there too', () => {
+        const segments: Segment[] = [
+            ...latex(PREAMBLE),
+            {
+                id: 2,
+                type: 'md',
+                text: 'Список ►',
+                parameters: { visible: true },
+            },
+        ];
+        expect(
+            hints(segments, ['LaTeX Error: Unicode character ► (U+25BA)'])
+        ).toContainEqual(expect.objectContaining({ segment: 2, line: 1 }));
+    });
+
+    test('Greek becomes formula commands, other characters go away', () => {
+        expect(
+            replaceUnicodeCharacters('Звёзды α и β; $x = α^2$. Текст相近 ✓', [
+                'α',
+                'β',
+                '相',
+                '✓',
+            ])
+        ).toBe('Звёзды $\\alpha$ и $\\beta$; $x = \\alpha^2$. Текст近 ');
+    });
+
+    test('Double superscript after a power gets {} before the primes', () => {
+        const text = `${PREAMBLE}\nточность $2 \\cdot 10^{-5}''$.`;
+        expect(hints(latex(text), ['Double superscript.'])).toContainEqual({
+            kind: 'double_superscript',
+            fix: 'fix_double_superscript',
+            segment: 1,
+            line: 7,
+        });
+        expect(separatePrimesFromSuperscript("$10^{-5}''$ и $x^2'$")).toBe(
+            "$10^{-5}{}''$ и $x^2{}'$"
+        );
+        // штрих вне формулы трогать нельзя
+        expect(separatePrimesFromSuperscript("rock'n'roll ^'")).toBe(
+            "rock'n'roll ^'"
+        );
+    });
+
+    const LISTING = `${PREAMBLE}\n\\begin{lstlisting}[language=Python]\nplt.title('open\u2011loop')\n# Расчёт\n\\end{lstlisting}`;
+
+    test('non-ASCII in a listing: the characters and the first place', () => {
+        expect(
+            hints(latex(LISTING), [
+                'LaTeX Error: Invalid UTF-8 byte "80.',
+                'LaTeX Error: Invalid UTF-8 byte sequence (\\lst@EC).',
+            ])
+        ).toContainEqual({
+            kind: 'listing_unicode',
+            fix: 'fix_listings',
+            chars: ['\u2011', 'А–я'],
+            segment: 1,
+            line: 8,
+        });
+    });
+
+    test('listings: hyphens become plain, Cyrillic needs the description', () => {
+        expect(replaceListingCharacters(LISTING)).toContain(
+            "plt.title('open-loop')"
+        );
+        expect(replaceListingCharacters(LISTING)).toContain('# Расчёт');
+        expect(needsListingsCyrillic(latex(LISTING))).toBe(true);
+        expect(
+            needsListingsCyrillic(
+                latex(`${LISTINGS_CYRILLIC_LINE}\n${LISTING}`)
+            )
+        ).toBe(false);
+        expect(LISTINGS_CYRILLIC_LINE).toContain(
+            '{я}{{\\cyrya}}1 {Я}{{\\CYRYA}}1'
+        );
+    });
+
+    test('a file that is not in the project: class or picture', () => {
+        expect(
+            hints(
+                latex('\\documentclass{mospolytech-report}\n\\begin{document}'),
+                ["LaTeX Error: File `mospolytech-report.cls' not found."]
+            )
+        ).toContainEqual({
+            kind: 'file_not_found',
+            fix: 'open_files',
+            file: 'mospolytech-report.cls',
+            segment: 1,
+            line: 1,
+        });
+        expect(
+            hints(latex(`${PREAMBLE}\n\\includegraphics{missing.png}`), [
+                "Package pdftex.def Error: File `missing.png' not found: using draft setting.",
+            ])
+        ).toContainEqual(
+            expect.objectContaining({ file: 'missing.png', line: 7 })
+        );
+    });
+
+    test('a misspelt environment gets the nearest known one', () => {
+        const text = `${PREAMBLE}\n\\begin{numerize}\n\\item a\n\\end{numerize}`;
+        expect(
+            hints(latex(text), ['LaTeX Error: Environment numerize undefined.'])
+        ).toContainEqual({
+            kind: 'unknown_environment',
+            fix: 'rename_environment',
+            environment: 'numerize',
+            suggestion: 'enumerate',
+            segment: 1,
+            line: 7,
+        });
+        expect(renameEnvironment(text, 'numerize', 'enumerate')).toBe(
+            `${PREAMBLE}\n\\begin{enumerate}\n\\item a\n\\end{enumerate}`
+        );
+        expect(nearestEnvironment('mycustomenv')).toBeUndefined();
+        expect(nearestEnvironment('figur*')).toBe('figure*');
+    });
+
+    test('XeLaTeX with polyglossia: the monospace font gets Cyrillic', () => {
+        const segments = latex(
+            '\\documentclass{article}\n\\usepackage{polyglossia}\n\\setdefaultlanguage{russian}\n\\setmainfont{CMU Serif}\n\\begin{document}\nПривет \\texttt{код}\n\\end{document}'
+        );
+        const found = hints(
+            segments,
+            [
+                'Missing character: There is no о (U+043E) in font [lmmono10-regular]:.',
+                'Package polyglossia Error: The current main monospace font,',
+            ],
+            'xelatex'
+        );
+        expect(found).toContainEqual({
+            kind: 'font_without_cyrillic',
+            fix: 'set_cyrillic_fonts',
+            fonts: ['mono'],
+        });
+        expect(fontLines(segments, ['main', 'mono'])).toBe(
+            '\\setmonofont{CMU Typewriter Text}'
+        );
+        expect(
+            replaceFontCommands('\\setmainfont[Ligatures=TeX]{Arial}', ['main'])
+        ).toBe('\\setmainfont{CMU Serif}');
+    });
+});
+
+// GH-328: случаи на границах, где подсказку легко дать неверно
+describe('GH-328 edge cases', () => {
+    test('in Markdown % is text: a character after it is replaced too', () => {
+        expect(replaceUnicodeCharacters('Рост 50% ✓', ['✓'], true)).toBe(
+            'Рост 50% '
+        );
+        // в LaTeX за % комментарий, его не трогаем
+        expect(replaceUnicodeCharacters('Рост 50% ✓', ['✓'])).toBe(
+            'Рост 50% ✓'
+        );
+    });
+
+    test('a command in a formula gets a space only before a letter', () => {
+        expect(replaceUnicodeCharacters('$αx + α^2 + {α}$', ['α'])).toBe(
+            '$\\alpha x + \\alpha^2 + {\\alpha}$'
+        );
+    });
+
+    test('the fix does not touch spaces after other commands', () => {
+        const listing =
+            '\\begin{lstlisting}\nprint("\\n )")\n\\end{lstlisting}\nα';
+        expect(replaceUnicodeCharacters(listing, ['α'])).toBe(
+            '\\begin{lstlisting}\nprint("\\n )")\n\\end{lstlisting}\n$\\alpha$'
+        );
+    });
+
+    test('a known environment from a missing package gets no rename', () => {
+        expect(nearestEnvironment('align')).toBeUndefined();
+        expect(nearestEnvironment('align*')).toBeUndefined();
+        const found = hints(latex('\\begin{align}\nx\n\\end{align}'), [
+            'LaTeX Error: Environment align undefined.',
+        ]);
+        expect(found).toContainEqual({
+            kind: 'unknown_environment',
+            environment: 'align',
+            segment: 1,
+            line: 1,
+        });
+    });
+
+    test('listing characters right at the start and the end of the body are found and fixed', () => {
+        const text =
+            '\\begin{lstlisting}[language=Python]\n\u2014 a\nb \u2011\n\\end{lstlisting}\n\u2014 outside';
+        expect(replaceListingCharacters(text)).toBe(
+            '\\begin{lstlisting}[language=Python]\n- a\nb -\n\\end{lstlisting}\n\u2014 outside'
+        );
+        expect(
+            hints(latex(text), ['LaTeX Error: Invalid UTF-8 byte "80.'])
+        ).toContainEqual(
+            expect.objectContaining({
+                kind: 'listing_unicode',
+                chars: ['\u2014', '\u2011'],
+                line: 2,
+            })
+        );
+    });
+
+    test('a project of Markdown segments only gets the character hint', () => {
+        const segments: Segment[] = [
+            {
+                id: 1,
+                type: 'md',
+                text: 'Готово ✓',
+                parameters: { visible: true },
+            },
+        ];
+        expect(
+            kinds(
+                hints(segments, ['LaTeX Error: Unicode character ✓ (U+2713)'])
+            )
+        ).toEqual(['unicode_character']);
+    });
+
+    test('Cyrillic in a MATLAB listing after % still needs the description', () => {
+        const matlab =
+            '\\begin{lstlisting}\nx = 1; % Расчёт\n\\end{lstlisting}';
+        expect(needsListingsCyrillic(latex(matlab))).toBe(true);
+        expect(
+            hints(latex(matlab), ['LaTeX Error: Invalid UTF-8 byte "A0.'])
+        ).toContainEqual(expect.objectContaining({ chars: ['А–я'] }));
     });
 });
