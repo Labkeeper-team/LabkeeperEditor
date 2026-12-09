@@ -22,6 +22,7 @@ import { IdeService } from './IdeService.ts';
 import { HunkService } from '../operation/HunkService.ts';
 import { logBreadcrumb } from '../utils/logBreadcrumb.ts';
 import { trackEvent } from '../utils/observerContext.ts';
+import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
 import { requiresXelatex } from '../utils/compileErrors.ts';
 import { unlessLeavingPage } from '../utils/unlessLeavingPage.ts';
 
@@ -78,6 +79,34 @@ export class CompilationService {
     private track(event: string, properties?: Record<string, unknown>) {
         trackEvent(this.observerService, this.repository, event, properties);
     }
+
+    /**
+     * Сборке нужен вход: документу нужны файлы (308) или кончились сборки
+     * гостя на сегодня (425). GH-224: окно входа само говорит, зачем открылось.
+     * GH-320: после входа документ соберётся сам, и искать «Выполнить» не надо
+     */
+    private askLoginToCompile = (reason: 'files' | 'compile_limit') => {
+        if (this.repository.userViewModelRepository.isAuthenticated()) {
+            this.track(Events.EVENT_AUTH_MODAL_OPENED, { source: 'compile' });
+            this.repository.authViewModelRepository.setCurrentView('login');
+            return;
+        }
+        this.repository.persistenceViewModelRepository.setCompileAfterLoginRequest(
+            {
+                at: Date.now(),
+                // гость смотрит чужой публичный проект или свою программу без проекта
+                projectId:
+                    this.repository.projectViewModelRepository.project()
+                        ?.projectId ?? null,
+            }
+        );
+        openLoginWithReason(
+            this.observerService,
+            this.repository,
+            'compile',
+            reason
+        );
+    };
 
     private trackStart = (start: CompileStart, program?: Program) => {
         const properties = {
@@ -252,29 +281,7 @@ export class CompilationService {
                         error.code === CompileError.FILE_USAGE_NOT_ALLOWED
                 )
             ) {
-                this.track(Events.EVENT_AUTH_MODAL_OPENED, {
-                    source: 'compile',
-                    reason: 'files',
-                });
-                // GH-224: окно входа само говорит, зачем открылось. GH-320: после
-                // входа документ соберётся сам, и человеку не надо искать «Выполнить»
-                if (
-                    !this.repository.userViewModelRepository.isAuthenticated()
-                ) {
-                    this.repository.authViewModelRepository.setLoginReason(
-                        'files'
-                    );
-                    this.repository.persistenceViewModelRepository.setCompileAfterLoginRequest(
-                        {
-                            at: Date.now(),
-                            // гость смотрит чужой публичный проект или свою программу без проекта
-                            projectId:
-                                this.repository.projectViewModelRepository.project()
-                                    ?.projectId ?? null,
-                        }
-                    );
-                }
-                this.repository.authViewModelRepository.setCurrentView('login');
+                this.askLoginToCompile('files');
             }
             if (compileResult.unfinishedPdfUri) {
                 this.showCompileResult();
@@ -319,8 +326,7 @@ export class CompilationService {
                 http_code: 425,
                 error_count: 1,
             });
-            this.track(Events.EVENT_AUTH_MODAL_OPENED, { source: 'compile' });
-            this.repository.authViewModelRepository.setCurrentView('login');
+            this.askLoginToCompile('compile_limit');
         } else if (result.isNetworkError) {
             // GH-326: ответа нет, связь оборвалась. Об этом уже сказало общее
             // сообщение, а «Внутренняя ошибка» и 500 в аналитике были бы неправдой.

@@ -173,3 +173,114 @@ test('окно, закрытое на «Готово» после регистр
         repository.persistenceViewModelRepository.compileAfterLoginRequest()
     ).not.toBeNull();
 });
+
+/** GH-224: окно входа, которое открылось само, и в других местах говорит зачем */
+const LIMIT_REACHED = {
+    code: 425,
+    body: {},
+    isOk: false,
+    isUnauth: false,
+    isForbidden: false,
+};
+
+const guestRunsPastTheDailyLimit = async () => {
+    const ctx = mockContext();
+    const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+    ctx.repository.projectViewModelRepository.setProjectType('markdown');
+    ctx.rpi.compilationRequest = jest.fn().mockResolvedValue(LIMIT_REACHED);
+    await ctx.projectPageService.onRunButtonClicked();
+    return { ...ctx, onEvent };
+};
+
+test('425 у гостя открывает вход с причиной и просит собрать после входа', async () => {
+    const { repository, onEvent } = await guestRunsPastTheDailyLimit();
+
+    expect(repository.authViewModelRepository.currentView()).toBe('login');
+    expect(repository.authViewModelRepository.loginReason()).toBe(
+        'compile_limit'
+    );
+    expect(
+        repository.persistenceViewModelRepository.compileAfterLoginRequest()
+    ).not.toBeNull();
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AUTH_MODAL_OPENED,
+        expect.objectContaining({ source: 'compile', reason: 'compile_limit' })
+    );
+    expect(
+        repository.projectViewModelRepository.compileErrorResult()?.errors[0]
+            ?.code
+    ).toBe(CompileError.LOGIN_REQUIRED);
+});
+
+test('после входа из-за 425 документ собирается сам', async () => {
+    const { rpi, startupService } = await guestRunsPastTheDailyLimit();
+    startupAfterLogin(rpi);
+
+    await startupService.onAppStartup();
+
+    expect(rpi.compileProjectRequest).toHaveBeenCalledTimes(1);
+});
+
+const guestOnPublicProject = () => {
+    const ctx = mockContext();
+    const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+    ctx.repository.projectViewModelRepository.setProject({
+        projectId: 'public-project-seen-by-the-guest',
+        userId: 1,
+        title: 'Шаблон',
+        lastModified: '2026-12-09T12:00:00Z',
+        isPublic: true,
+        projectType: 'latex',
+        program: { segments: [], parameters: { roundStrategy: 'noRound' } },
+    });
+    ctx.rpi.cloneProjectRequest = jest.fn();
+    return { ...ctx, onEvent };
+};
+
+test('«Клонировать» у гостя открывает вход с причиной, копии не делает', async () => {
+    const { repository, rpi, projectPageService, onEvent } =
+        guestOnPublicProject();
+
+    await projectPageService.onCloneProject();
+
+    expect(repository.authViewModelRepository.currentView()).toBe('login');
+    expect(repository.authViewModelRepository.loginReason()).toBe('clone');
+    expect(rpi.cloneProjectRequest).not.toHaveBeenCalled();
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AUTH_MODAL_OPENED,
+        expect.objectContaining({ source: 'clone', reason: 'clone' })
+    );
+});
+
+test('менеджер файлов у гостя открывает вход с причиной', async () => {
+    const { repository, fileManagerService, onEvent } = guestOnPublicProject();
+
+    await fileManagerService.onFolderButtonClicked();
+
+    expect(repository.authViewModelRepository.currentView()).toBe('login');
+    expect(repository.authViewModelRepository.loginReason()).toBe(
+        'file_manager'
+    );
+    expect(
+        repository.settingsViewModelRepository.showFileManager()
+    ).toBeFalsy();
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AUTH_MODAL_OPENED,
+        expect.objectContaining({
+            source: 'file_manager',
+            reason: 'file_manager',
+        })
+    );
+});
+
+// reason в событии значит, что в окне показан текст: окно, открытое кнопкой, без него
+test('окно, открытое кнопкой «Войти», шлёт событие без reason', async () => {
+    const { authService, onEvent } = guestOnPublicProject();
+
+    await authService.onAuthButtonClicked('header');
+
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AUTH_MODAL_OPENED,
+        expect.not.objectContaining({ reason: expect.anything() })
+    );
+});

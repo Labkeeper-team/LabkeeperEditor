@@ -855,7 +855,8 @@ export const en: Translations = {
         [CompileError.FUNCTION_HAS_NO_RETURN_VALUE]:
             'No return value in function',
         [CompileError.MULTIPLE_ERROR]: 'Multiple error',
-        [CompileError.LOGIN_REQUIRED]: 'Login is required to proceed',
+        [CompileError.LOGIN_REQUIRED]:
+            'Builds without signing in are used up for today. Sign in to build the document',
         [CompileError.NAME_RESERVED]:
             'E and PI can not be used as variable name',
         [CompileError.INCORRECT_INFL_DEFINITION_ARRAY_SIZE]:
@@ -878,8 +879,14 @@ export const en: Translations = {
         variable: 'Variable',
     },
     authorization: {
-        reason_files:
-            'This document uses files: images, plots, a bibliography or a document class. Such documents are built only after signing in. Sign in, it is free, and the build will start by itself',
+        login_reasons: {
+            files: 'This document uses files: images, plots, a bibliography or a document class. Such documents are built only after signing in. Sign in, it is free, and the build will start by itself',
+            compile_limit:
+                'Without signing in, a document can be built only a few times a day, and the builds for today are used up. Sign in, it is free, and the build will start by itself',
+            clone: 'A copy of the project is saved to your account, and you can edit it. To make a copy, sign in, it is free',
+            file_manager:
+                'Files (images, bibliographies, document classes) are stored in your account, so you can work with them after signing in. Sign in, it is free',
+        },
         title: 'Authorization',
         loginVia: 'Login via',
         loginAndPasswoord: 'Login and password',

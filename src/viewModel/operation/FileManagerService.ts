@@ -16,6 +16,7 @@ import {
     ObserverService,
 } from '../../model/service/ObserverService.ts';
 import { fileExtension, trackEvent } from '../utils/observerContext.ts';
+import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
 import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
 
 /** Как файл попал в проект: выбор в окне, бросок или вставка из буфера (GH-244) */
@@ -77,10 +78,12 @@ export class FileManagerService {
             });
             await this.loaderService.loadFiles(project.projectId);
         } else {
-            this.track(Events.EVENT_AUTH_MODAL_OPENED, {
-                source: 'file_manager',
-            });
-            this.repository.authViewModelRepository.setCurrentView('login');
+            openLoginWithReason(
+                this.observerService,
+                this.repository,
+                'file_manager',
+                'file_manager'
+            );
         }
     };
 

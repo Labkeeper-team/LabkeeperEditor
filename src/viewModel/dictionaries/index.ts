@@ -768,8 +768,17 @@ export interface Translations {
         variable: string;
     };
     authorization: {
-        /** GH-224: почему окно входа открылось само: документу нужны файлы */
-        reason_files: string;
+        /** GH-224: почему окно входа открылось само, текст стоит в окне */
+        login_reasons: {
+            /** сборке нужны файлы, сервер ответил 308 */
+            files: string;
+            /** дневной лимит сборок без входа для адреса, сервер ответил 425 */
+            compile_limit: string;
+            /** гость нажал «Клонировать» */
+            clone: string;
+            /** гость открыл менеджер файлов */
+            file_manager: string;
+        };
         title: string;
         loginVia: string;
         loginAndPasswoord: string;

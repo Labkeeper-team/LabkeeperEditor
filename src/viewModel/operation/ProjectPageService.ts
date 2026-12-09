@@ -26,6 +26,7 @@ import { SearchService } from '../domain/SearchService.ts';
 import { HunkService } from './HunkService.ts';
 import { EditingLockService } from '../domain/EditingLockService.ts';
 import { segmentCreateEvent, trackEvent } from '../utils/observerContext.ts';
+import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
 import { ProjectListWrites } from '../domain/ProjectListWrites.ts';
 import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
 
@@ -478,8 +479,12 @@ export class ProjectPageService {
         }
 
         if (!this.repository.userViewModelRepository.isAuthenticated()) {
-            this.track(Events.EVENT_AUTH_MODAL_OPENED, { source: 'clone' });
-            this.repository.authViewModelRepository.setCurrentView('login');
+            openLoginWithReason(
+                this.observerService,
+                this.repository,
+                'clone',
+                'clone'
+            );
             return;
         }
 

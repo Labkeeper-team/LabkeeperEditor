@@ -136,9 +136,9 @@ const LoginView = () => {
                 />
             </div>
             {/* GH-224: окно открылось само, без объяснения его закрывали и уходили */}
-            {loginReason === 'files' ? (
+            {loginReason ? (
                 <p className="auth-modal__reason" role="note">
-                    {dictionary.authorization.reason_files}
+                    {dictionary.authorization.login_reasons[loginReason]}
                 </p>
             ) : null}
             <div
