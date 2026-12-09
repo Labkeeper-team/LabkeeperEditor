@@ -520,6 +520,38 @@ test('agent-stop-reason-ProviderUnavailable-is-not-reported-as-a-bug', async () 
     expect(segmentText(ctx)).not.toBe('не применять');
 });
 
+// GH-320: сервер прислал причину, которой фронт не знает. Это сбой контракта:
+// значение видно и в аналитике, и в Sentry, а не только UnknownError
+test('agent-unknown-stop-reason-reaches-analytics-and-sentry-with-its-value', async () => {
+    const ctx = setup();
+    const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+    ctx.repository.chatViewModelRepository.setInput('привет');
+
+    await ctx.agentChatService.onPromptSubmit();
+    await emit(ctx, {
+        kind: 'finished',
+        message: null,
+        stopReason: 'UnknownError',
+        unknownStopReason: 'iterationLimit',
+    });
+
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AGENT_FAILED,
+        expect.objectContaining({
+            reason: 'UnknownError',
+            unknown_stop_reason: 'iterationLimit',
+        })
+    );
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+        expect.objectContaining({
+            message: 'Unknown agent stop reason iterationLimit',
+        }),
+        expect.objectContaining({
+            fingerprint: ['unexpected-error', 'agent.stop.unknown'],
+        })
+    );
+});
+
 // токены кончились посреди прогона: итог агента идёт ответом, под ним ошибка с покупкой
 test('agent-stop-reason-PaymentRequired-with-summary-shows-it-before-the-error', async () => {
     const ctx = setup();

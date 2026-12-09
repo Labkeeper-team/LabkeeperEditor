@@ -104,6 +104,12 @@ export type AgentEvent =
           kind: 'finished';
           message: string | null;
           stopReason: AgentStopReason;
+          /**
+           * GH-320: причина, которой фронт не знает, как её прислал сервер (или
+           * её нет вовсе). stopReason тогда UnknownError, а это значение уходит
+           * в аналитику и Sentry, чтобы сбой контракта было видно сразу
+           */
+          unknownStopReason?: string;
           /** Только у неавторизованного: программа приезжает в финальном событии */
           program?: Program;
           /** Только у неавторизованного: hunks приезжают одним куском */

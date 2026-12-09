@@ -1252,7 +1252,7 @@ export class AgentChatService {
                 chat.setInput(this.lastPrompt);
             }
             chat.setRequestState('error');
-            this.reportStopReason(event.stopReason);
+            this.reportStopReason(event.stopReason, event.unknownStopReason);
             if (summary) {
                 await this.syncHistory();
             }
@@ -1469,9 +1469,17 @@ export class AgentChatService {
         return synced;
     };
 
-    private reportStopReason = (reason: AgentStopReason): void => {
+    private reportStopReason = (
+        reason: AgentStopReason,
+        unknownReason?: string
+    ): void => {
         logBreadcrumb('agent', `stop ${reason}`, { reason });
-        this.track(Events.EVENT_AGENT_FAILED, { reason });
+        this.track(Events.EVENT_AGENT_FAILED, {
+            reason,
+            ...(unknownReason !== undefined
+                ? { unknown_stop_reason: unknownReason }
+                : {}),
+        });
         if (reason === 'PaymentRequired') {
             this.track(Events.EVENT_PAYMENT_REQUIRED, { source: 'agent' });
             return;
@@ -1496,7 +1504,15 @@ export class AgentChatService {
                 expected: true,
             });
         }
-        if (reason === 'UnknownError' || reason === 'Locked') {
+        // GH-320: причина, которой фронт не знает, это сбой контракта с сервером,
+        // а не ошибка прогона: отдельная запись со значением, присланным сервером
+        if (unknownReason !== undefined) {
+            reportUnexpectedError(
+                this.observerService,
+                'agent.stop.unknown',
+                new Error(`Unknown agent stop reason ${unknownReason}`)
+            );
+        } else if (reason === 'UnknownError' || reason === 'Locked') {
             reportUnexpectedError(
                 this.observerService,
                 `agent.stop.${reason}`,
