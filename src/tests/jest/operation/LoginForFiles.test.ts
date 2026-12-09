@@ -1,6 +1,12 @@
 import { CompileError } from '../../../model/domain.ts';
 import { Rpi } from '../../../model/rpi';
 import { Events } from '../../../model/service/ObserverService.ts';
+import { ViewModelRepository } from '../../../viewModel/repository';
+import {
+    describeErrorGroup,
+    describeErrorLine,
+    groupCompileErrors,
+} from '../../../viewModel/utils/compileErrors.ts';
 import {
     mockAuthenticatedStartup,
     mockContext,
@@ -27,6 +33,18 @@ const FILES_NOT_ALLOWED = {
     isForbidden: false,
 };
 
+/** Что покажет панель ошибок: заголовок каждой группы и место каждой ошибки */
+const problemPanel = (repository: ViewModelRepository) =>
+    groupCompileErrors(
+        repository.projectViewModelRepository.compileErrorResult()?.errors
+    ).map((group) => ({
+        place: describeErrorGroup(group, repository.dictionary),
+        errors: group.errors.map((error) => [
+            error.code,
+            describeErrorLine(error.payload, repository.dictionary),
+        ]),
+    }));
+
 const guestRunsADocumentWithFiles = async () => {
     const ctx = mockContext();
     const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
@@ -49,6 +67,52 @@ test('308 у гостя открывает вход с причиной и пр�
         Events.EVENT_AUTH_MODAL_OPENED,
         expect.objectContaining({ source: 'compile', reason: 'files' })
     );
+});
+
+// сервер ставит 308 segmentId 0 и строку, а 308 может прийти не один раз
+test('308 в панели ошибок одной строкой в общих ошибках, без сегмента и строки', async () => {
+    const { repository, rpi, projectPageService } = mockContext();
+    repository.projectViewModelRepository.setProjectType('markdown');
+    rpi.compilationRequest = jest.fn().mockResolvedValue({
+        ...FILES_NOT_ALLOWED,
+        body: {
+            errors: [
+                {
+                    code: CompileError.FILE_USAGE_NOT_ALLOWED,
+                    payload: { line: 0, position: 0, segmentId: 0 },
+                },
+                {
+                    code: CompileError.NO_SUCH_VARIABLE,
+                    payload: {
+                        line: 3,
+                        position: 1,
+                        segmentId: 2,
+                        variable: 'b',
+                    },
+                },
+                {
+                    code: CompileError.FILE_USAGE_NOT_ALLOWED,
+                    payload: { line: 2, position: 0, segmentId: 1 },
+                },
+            ],
+        },
+    });
+
+    await projectPageService.onRunButtonClicked();
+
+    const { error_common } = repository.dictionary;
+    expect(problemPanel(repository)).toEqual([
+        {
+            place: `${error_common.segment} №2`,
+            errors: [
+                [CompileError.NO_SUCH_VARIABLE, `${error_common.line} 4.1`],
+            ],
+        },
+        {
+            place: error_common.common_errors,
+            errors: [[CompileError.FILE_USAGE_NOT_ALLOWED, '']],
+        },
+    ]);
 });
 
 test('закрытое без входа окно забывает и причину, и просьбу собрать', async () => {
@@ -210,6 +274,17 @@ test('425 у гостя открывает вход с причиной и пр�
         repository.projectViewModelRepository.compileErrorResult()?.errors[0]
             ?.code
     ).toBe(CompileError.LOGIN_REQUIRED);
+});
+
+test('425 в панели ошибок в общих ошибках, без сегмента и строки', async () => {
+    const { repository } = await guestRunsPastTheDailyLimit();
+
+    expect(problemPanel(repository)).toEqual([
+        {
+            place: repository.dictionary.error_common.common_errors,
+            errors: [[CompileError.LOGIN_REQUIRED, '']],
+        },
+    ]);
 });
 
 test('после входа из-за 425 документ собирается сам', async () => {

@@ -47,6 +47,47 @@ export const requiresXelatex = (
             )
     );
 
+/**
+ * Ошибки не о месте в документе, а о входе: 308 (файлы без входа) и 425
+ * (кончились сборки без входа). Сервер ставит 308 `segmentId: 0` и строку, и
+ * панель писала «Сегмент №0, строка 1.0». 308 может прийти и не один раз
+ */
+const LOGIN_ERRORS = [
+    CompileError.FILE_USAGE_NOT_ALLOWED,
+    CompileError.LOGIN_REQUIRED,
+];
+
+/**
+ * Ошибки входа без места (в «Общих ошибках», без строки, щелчок никуда не
+ * ведёт, сегмент не подсвечен) и по одной на код. Остальные как пришли
+ */
+export const withoutPlaceForLoginErrors = (
+    errors: CompileErrorResult[]
+): CompileErrorResult[] => {
+    const seen = new Set<CompileError>();
+    return errors.flatMap((error) => {
+        if (!LOGIN_ERRORS.includes(error.code)) {
+            return [error];
+        }
+        if (seen.has(error.code)) {
+            return [];
+        }
+        seen.add(error.code);
+        return [
+            {
+                ...error,
+                payload: {
+                    ...error.payload,
+                    segmentId: null,
+                    latexFile: null,
+                    line: NaN,
+                    position: NaN,
+                },
+            },
+        ];
+    });
+};
+
 /** Текст ошибки без места, тот же, что в панели ошибок */
 export const describeCompileError = (
     { code, payload }: CompileErrorResult,
@@ -86,7 +127,8 @@ export const describeErrorLine = (
     payload: CompileErrorResult['payload'],
     dictionary: Translations
 ): string => {
-    if (Number.isNaN(+payload.line)) {
+    // null тоже без строки: +null это 0, и вышла бы «строка 1»
+    if (payload.line == null || Number.isNaN(+payload.line)) {
         return '';
     }
     // в сегментах строки считаются с нуля, в файлах уже с единицы
