@@ -142,6 +142,13 @@ const pageTopOf = (pages: HTMLDivElement[], pageIndex: number) => {
 /** Сдвиг указателя между нажатием и отпусканием, после которого это уже протяжка, а не щелчок, px */
 const CLICK_SLOP_PX = 4;
 
+/**
+ * GH-333: к какому PDF относится выбранное щелчком место. Щелчок по отметке в
+ * агентском режиме уводит в обычный, и просмотрщик монтируется заново: место
+ * стирается только вместе со сменой самого PDF, а не при каждой загрузке
+ */
+let clickPositionPdfUri: string | undefined;
+
 /** GH-190: отметка правки агента под указателем. Она лежит под текстовым слоем, поэтому ищется по координатам */
 const agentMarkAt = (
     target: EventTarget,
@@ -172,6 +179,11 @@ const agentMarkAt = (
 export const PdfResultViewer = () => {
     const dispatch = useDispatch<AppDispatch>();
     const pdfUri = useSelector((state: StorageState) => state.project.pdfUri);
+    // щелчок запоминает, к какому PDF относится его место
+    const pdfUriRef = useRef(pdfUri);
+    useEffect(() => {
+        pdfUriRef.current = pdfUri;
+    }, [pdfUri]);
     const dictionary = useSelector(useDictionary);
     const isAgentMode = useIsAgentMode();
     const { leaveAgentMode } = useAgentModeNavigation();
@@ -534,23 +546,15 @@ export const PdfResultViewer = () => {
                 down !== null &&
                 Math.hypot(event.clientX - down.x, event.clientY - down.y) >
                     CLICK_SLOP_PX;
-            const mark = agentMarkAt(target, event.clientX, event.clientY);
-            if (mark?.dataset.hunkId && !dragged) {
-                hoverAgentMark(null);
-                openAgentChange(mark.dataset.hunkId);
-                return;
-            }
-
             const pageIndex = Number(pageWrapper.dataset.pdfPage);
-            if (!Number.isFinite(pageIndex) || pageIndex < 0) {
-                return;
-            }
-
             const rect = pageWrapper.getBoundingClientRect();
             const clickX = event.clientX - rect.left;
             const clickY = event.clientY - rect.top;
-
-            void (async () => {
+            // место щелчка для «из PDF в редактор»
+            const rememberPosition = async () => {
+                if (!Number.isFinite(pageIndex) || pageIndex < 0) {
+                    return;
+                }
                 const currentPage = await pdf.getPage(pageIndex + 1);
                 const viewport = currentPage.getViewport({
                     scale: pdfDisplayScaleRef.current,
@@ -560,6 +564,7 @@ export const PdfResultViewer = () => {
                 const x = Math.round(clickX * (pdfPageWidth / rect.width));
                 const y = Math.round(clickY * (pdfPageHeight / rect.height));
 
+                clickPositionPdfUri = pdfUriRef.current;
                 dispatch(
                     setPdfClickPosition({
                         page: pageIndex + 1,
@@ -567,7 +572,17 @@ export const PdfResultViewer = () => {
                         y,
                     })
                 );
-            })();
+            };
+
+            const mark = agentMarkAt(target, event.clientX, event.clientY);
+            if (mark?.dataset.hunkId && !dragged) {
+                hoverAgentMark(null);
+                // GH-333: щелчок по отметке тоже щелчок по PDF, стрелка «в редактор» после него работает
+                void rememberPosition();
+                openAgentChange(mark.dataset.hunkId);
+                return;
+            }
+            void rememberPosition();
         },
         [dispatch, hoverAgentMark, openAgentChange]
     );
@@ -605,7 +620,9 @@ export const PdfResultViewer = () => {
             }
             setIsPdfRendering(true);
             setIsPdfLoadingError(false);
-            dispatch(setPdfClickPosition(null));
+            if (clickPositionPdfUri !== pdfUri) {
+                dispatch(setPdfClickPosition(null));
+            }
             try {
                 const dpr = window.devicePixelRatio || 1;
                 const pdf = await pdfjs.getDocument({
