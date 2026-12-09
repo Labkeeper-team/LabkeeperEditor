@@ -25,6 +25,7 @@ import {
     AutoCompileReason,
     CompilationService,
 } from '../domain/CompilationService.ts';
+import { unlessLeavingPage } from '../utils/unlessLeavingPage.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 import { tagKey } from '../domain/projectsFilter.ts';
 import {
@@ -789,6 +790,7 @@ export class ProjectsPageService {
             : template
               ? 'template'
               : 'empty';
+        const startedAt = Date.now();
         const result = archive
             ? await this.withTitle(
                   await this.rpi.importProjectRequest(archive),
@@ -835,14 +837,39 @@ export class ProjectsPageService {
             return;
         }
 
-        this.track(Events.EVENT_PROJECT_CREATE_FAILED, {
-            reason:
-                result.code === 417 ? 'too_many_projects' : String(result.code),
-            source,
-            ...templateSlug,
-        });
+        // GH-326: без ответа сервера это обрыв, а не 500. У архива размер и время
+        // отправки отличают большой архив на медленной сети от обрыва в самом начале
+        // время отправки до ответа, а не до отложенного отчёта
+        const uploadSeconds = Math.round((Date.now() - startedAt) / 100) / 10;
+        const reportFailure = () =>
+            this.track(Events.EVENT_PROJECT_CREATE_FAILED, {
+                reason: result.isNetworkError
+                    ? 'network_error'
+                    : result.code === 417
+                      ? 'too_many_projects'
+                      : String(result.code),
+                source,
+                ...templateSlug,
+                ...(result.isNetworkError ? { network_error: true } : {}),
+                ...(archive
+                    ? {
+                          archive_size: archive.size,
+                          upload_seconds: uploadSeconds,
+                      }
+                    : {}),
+            });
+        // обрыв, вызванный уходом со страницы, не считаем
+        if (result.isNetworkError) {
+            unlessLeavingPage(reportFailure);
+        } else {
+            reportFailure();
+        }
         const archiveError =
-            source === 'archive' ? ARCHIVE_ERRORS[result.code] : undefined;
+            source === 'archive'
+                ? result.isNetworkError
+                    ? 'archive_network'
+                    : ARCHIVE_ERRORS[result.code]
+                : undefined;
         if (result.isUnauth) {
             // Вход проверяет сервер, а не страница: ответ user-info мог ещё не
             // прийти, и вошедший человек выглядел бы гостем

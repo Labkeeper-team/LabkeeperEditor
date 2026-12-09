@@ -31,6 +31,8 @@ export const Events = {
     EVENT_VOICE_INPUT_FAILED: 'voice_input_failed',
     FRONTEND_ERROR: 'frontend_error',
     EVENT_RPI_UNKNOWN: 'rpi_unknown',
+    // GH-326: запрос ушёл, а ответа сервера нет: связь оборвалась
+    EVENT_RPI_NETWORK_ERROR: 'rpi_network_error',
     // GH-270: стартовый запрос ответил 403. Наш сервер на них 403 не отдаёт: это
     // браузер краулера, которому robots.txt закрыл /api/. Название запроса в request
     EVENT_MAYBE_CRAWLER: 'maybe_crawler',
@@ -191,6 +193,7 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_VOICE_INPUT_FAILED]: 'Voice input failed',
     [Events.FRONTEND_ERROR]: 'Frontend error',
     [Events.EVENT_RPI_UNKNOWN]: 'RPI unknown',
+    [Events.EVENT_RPI_NETWORK_ERROR]: 'RPI network error',
     [Events.EVENT_MAYBE_CRAWLER]: 'Maybe crawler',
     [Events.EVENT_PAGE_VIEWED]: 'Page viewed',
     [Events.EVENT_AUTH_MODAL_OPENED]: 'Auth modal opened',

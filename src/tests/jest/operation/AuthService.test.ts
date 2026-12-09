@@ -30,7 +30,8 @@ test('form-login-closes-auth-modal-before-startup-completes', async () => {
 
     expect(repository.authViewModelRepository.loginRequest()).toBe('loading');
 
-    await Promise.resolve();
+    // ответ на вход разобран, а старт ещё висит
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(startupService.onAppStartup).toHaveBeenCalled();
     expect(repository.authViewModelRepository.currentView()).toBe('closed');

@@ -21,7 +21,15 @@ export interface RequestResult<T = object> {
     isOk: boolean;
     isUnauth: boolean;
     isForbidden: boolean;
+    /**
+     * GH-326: ответа сервера нет вовсе (обрыв связи, офлайн, таймаут), и code
+     * тогда NETWORK_ERROR_CODE. Это не ошибка сервера, 500 здесь не было
+     */
+    isNetworkError?: boolean;
 }
+
+/** GH-326: код результата без ответа сервера, как status у XMLHttpRequest */
+export const NETWORK_ERROR_CODE = 0;
 
 export type CompilationResponse = CompileSuccessResult | CompileErrorResultList;
 export type PdfCompilationResponse =

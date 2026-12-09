@@ -172,6 +172,7 @@ import {
     SearchCurrentMatch,
     SetLocationOptions,
     TemplatesRequestState,
+    ToastPlacement,
     ViewModelRepository,
 } from '../../viewModel/repository';
 
@@ -597,8 +598,13 @@ export const createViewModelStateFromStore = (
         get dictionary() {
             return dictionary[store.getState().persistence.language];
         },
-        toast: (message: string, type: TypeOptions) => {
-            toast(message, { type });
+        toast: (
+            message: string,
+            type: TypeOptions,
+            options?: ToastPlacement
+        ) => {
+            // одинаковый id не даёт второй копии, пока первая на экране
+            toast(message, { type, toastId: options?.id });
         },
         downloadFile,
         scrollEditorToBottom: () =>

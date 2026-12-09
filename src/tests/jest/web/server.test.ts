@@ -1,7 +1,7 @@
 import axios from 'axios';
 import * as Sentry from '@sentry/react';
 import { Program } from '../../../model/domain.ts';
-import { RequestResult, Rpi } from '../../../model/rpi';
+import { NETWORK_ERROR_CODE, RequestResult, Rpi } from '../../../model/rpi';
 import { Events } from '../../../model/service/ObserverService.ts';
 import { WebRpi } from '../../../web/server';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../../../web/session.ts';
 import { setRequestLanguage } from '../../../web/requestLanguage.ts';
 import { VoiceRecording } from '../../../model/voice.ts';
+import { pastLeaveGrace } from '../common.ts';
 
 const createRpi = () => {
     const observerService = {
@@ -492,6 +493,13 @@ const RPI_CASES: RpiCase[] = [
 const HTTP_METHODS = ['post', 'get', 'delete', 'put'] as const;
 
 // сервер отвечает этим кодом на любой запрос; axios отклоняет всё, что не 2xx
+/** Так axios сообщает об обрыве: ошибка есть, ответа нет */
+const networkError = () =>
+    Object.assign(new Error('Network Error'), {
+        isAxiosError: true,
+        code: 'ERR_NETWORK',
+    });
+
 const respondWith = (status: number) => {
     HTTP_METHODS.forEach((name) => {
         const mock = axios[name] as jest.Mock;
@@ -928,22 +936,63 @@ describe('WebRpi', () => {
         ).toBe('Unexpected RPI status 201 from getBillingPricingRequest');
     });
 
-    test('does not report a network error without an HTTP status to Sentry or Metrika', async () => {
+    // GH-326: обрыв связи это не 500: код NETWORK_ERROR_CODE и своё событие вместо Sentry
+    test('a network error without an HTTP status is a network error, not a 500', async () => {
         const getMock = axios.get as jest.Mock;
-        getMock.mockRejectedValue(new Error('Network Error'));
+        getMock.mockRejectedValue(networkError());
         const { rpi, observerService } = createRpi();
 
-        const result = await rpi.getBillingPricingRequest();
+        const result = await pastLeaveGrace(() =>
+            rpi.getBillingPricingRequest()
+        );
 
-        expect(result.code).toBe(500);
+        expect(result.code).toBe(NETWORK_ERROR_CODE);
+        expect(result.isNetworkError).toBe(true);
         expect(result.isOk).toBe(false);
         expect(Sentry.captureException).not.toHaveBeenCalled();
-        expect(observerService.onEvent).not.toHaveBeenCalled();
+        expect(observerService.onEvent.mock.calls).toEqual([
+            [
+                Events.EVENT_RPI_NETWORK_ERROR,
+                {
+                    source: 'billing',
+                    operation: 'getBillingPricingRequest',
+                    network_error: true,
+                },
+            ],
+        ]);
         expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
             expect.objectContaining({
                 category: 'rpi',
                 message: 'getBillingPricingRequest network-error',
                 level: 'warning',
+            })
+        );
+    });
+
+    // исключение не из axios это ошибка в коде самого запроса, а не обрыв связи
+    test('an exception outside axios stays a 500 without the network flag', async () => {
+        const getMock = axios.get as jest.Mock;
+        getMock.mockRejectedValue(new TypeError('x is undefined'));
+        const { rpi, observerService } = createRpi();
+
+        const result = await rpi.getBillingPricingRequest();
+
+        expect(result.code).toBe(500);
+        expect(result.isNetworkError).toBeUndefined();
+        expect(observerService.onEvent).not.toHaveBeenCalled();
+    });
+
+    test('a network error of a project request names the project', async () => {
+        (axios.post as jest.Mock).mockRejectedValue(networkError());
+        const { rpi, observerService } = createRpi();
+
+        await pastLeaveGrace(() => rpi.compileProjectPdfRequest(PROJECT_ID));
+
+        expect(observerService.onEvent).toHaveBeenCalledWith(
+            Events.EVENT_RPI_NETWORK_ERROR,
+            expect.objectContaining({
+                operation: 'compileProjectPdfRequest',
+                project_id: PROJECT_ID,
             })
         );
     });
@@ -1174,9 +1223,7 @@ describe('WebRpi', () => {
 
     test('a network error without an HTTP status does not send the locked event', async () => {
         HTTP_METHODS.forEach((name) =>
-            (axios[name] as jest.Mock).mockRejectedValue(
-                new Error('Network Error')
-            )
+            (axios[name] as jest.Mock).mockRejectedValue(networkError())
         );
         const { rpi, observerService } = createRpi();
 

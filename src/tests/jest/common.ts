@@ -1,3 +1,4 @@
+import { LEAVE_GRACE_MS } from '../../viewModel/utils/unlessLeavingPage.ts';
 import {
     MockViewModelRepository,
     mockViewModelState,
@@ -316,6 +317,21 @@ export async function withoutLockPauses<T>(run: () => Promise<T>): Promise<T> {
         await jest.advanceTimersByTimeAsync(
             LOCK_RETRY_DELAYS_MS.reduce((sum, delay) => sum + delay, 0) + 1
         );
+        return await running;
+    } finally {
+        jest.useRealTimers();
+    }
+}
+
+/**
+ * GH-326: сообщение и событие об обрыве связи ждут, не уходит ли страница.
+ * Действие идёт с подменёнными часами, а потом ожидание проматывается
+ */
+export async function pastLeaveGrace<T>(run: () => Promise<T>): Promise<T> {
+    jest.useFakeTimers();
+    try {
+        const running = run();
+        await jest.advanceTimersByTimeAsync(LEAVE_GRACE_MS + 1);
         return await running;
     } finally {
         jest.useRealTimers();
