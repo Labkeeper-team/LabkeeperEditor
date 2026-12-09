@@ -104,12 +104,17 @@ export class ProgramService {
         this.applyChange(new ReplaceProgramAction(newProgram));
     };
 
-    replaceAllInProgram = (from: string, to: string) => {
+    /** true, если в тексте программы было что заменить */
+    replaceAllInProgram = (from: string, to: string): boolean => {
         this.programRepository.history = [];
         this.programRepository.redoHistory = [];
-        this.programRepository.program.segments.forEach(
-            (s) => (s.text = s.text.replaceAll(from, to))
-        );
+        let changed = false;
+        this.programRepository.program.segments.forEach((s) => {
+            const text = s.text.replaceAll(from, to);
+            changed ||= text !== s.text;
+            s.text = text;
+        });
+        return changed;
     };
 
     deleteSegmentByIndex = (segmentIndex: number) => {
