@@ -510,6 +510,15 @@ export class Controller {
         }
     );
 
+    onMoveTexDocumentToSegmentsRequest = createAsyncThunk(
+        'onMoveTexDocumentToSegmentsRequest',
+        async ({ file }: { file: string }) => {
+            await this.wrapper('onMoveTexDocumentToSegmentsRequest', () =>
+                this.programEditorService.moveTexDocumentToSegments(file)
+            );
+        }
+    );
+
     onSyncEditorToPdfRequest = createAsyncThunk(
         'onSyncEditorToPdfRequest',
         async () => {

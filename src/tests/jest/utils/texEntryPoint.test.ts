@@ -1,8 +1,10 @@
 import type { Segment } from '../../../model/domain.ts';
 import {
     isTexDocumentPart,
+    splitTexDocument,
     texEntryNoteKind,
     texIncludeLine,
+    texIncludeLinesOf,
 } from '../../../viewModel/utils/texEntryPoint.ts';
 
 /**
@@ -118,4 +120,64 @@ test('files-that-are-not-document-parts-get-no-note', () => {
 
 test('include-line-keeps-the-project-path', () => {
     expect(texIncludeLine('/parts/intro.tex')).toBe('\\input{parts/intro.tex}');
+});
+
+// GH-319: целый документ через \input давал 16 × «Can be used only in preamble»
+describe('a .tex file that is a whole document', () => {
+    const ARTICLE = [
+        '\\documentclass{article}',
+        '\\usepackage{amsmath}',
+        '\\begin{document}',
+        'Text',
+        '',
+        'More',
+        '\\end{document}',
+        'ignored after the end',
+    ].join('\n');
+
+    test('is not offered to be included with \\input', () => {
+        expect(
+            texEntryNoteKind([latex('Text')], [], 'article.tex', ARTICLE)
+        ).toBe('fullDocument');
+    });
+
+    test('is named even when the segments already include files', () => {
+        expect(
+            texEntryNoteKind(
+                [latex('\\input{article.tex}')],
+                ['article.tex'],
+                'article.tex',
+                ARTICLE
+            )
+        ).toBe('fullDocument');
+    });
+
+    test('a part without \\begin{document} is still offered to be included', () => {
+        expect(
+            texEntryNoteKind(
+                [latex('Text')],
+                [],
+                'part.tex',
+                '\\section{A}\n% \\begin{document}'
+            )
+        ).toBe('suggestInclude');
+    });
+
+    test('splits into the preamble and the text before \\end{document}', () => {
+        expect(splitTexDocument(ARTICLE)).toEqual({
+            preamble:
+                '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}',
+            body: 'Text\n\nMore',
+        });
+        expect(splitTexDocument('\\section{A}')).toBeNull();
+    });
+
+    test('include lines cover the path with and without the extension', () => {
+        expect(texIncludeLinesOf('parts/article.tex')).toEqual([
+            '\\input{parts/article.tex}',
+            '\\input{parts/article}',
+            '\\include{parts/article.tex}',
+            '\\include{parts/article}',
+        ]);
+    });
 });

@@ -1,4 +1,5 @@
-import type { ProjectType, SegmentType } from '../../model/domain.ts';
+import type { ProjectType, Segment, SegmentType } from '../../model/domain.ts';
+import { latexCode } from './latexHints.ts';
 
 /**
  * GH-230: что значит файл, вставленный или перетащенный в сегмент. Раньше
@@ -226,28 +227,84 @@ export function insertSegmentFile(
     cursor: number,
     url: string,
     fileName: string
-): { text: string; cursor: number } {
+): { text: string; cursor: number; placement: SegmentFilePlacement } {
     const at = Math.min(Math.max(cursor, 0), text.length);
     const snippet = segmentFileSnippet(kind, segmentType, url, fileName);
+    const placed = (
+        inserted: { text: string; cursor: number },
+        placement: SegmentFilePlacement
+    ) => ({ ...inserted, placement });
     if (kind !== 'image') {
-        return insertOnOwnLine(text, at, snippet);
+        return placed(insertOnOwnLine(text, at, snippet), 'cursor');
     }
     const argument = imageArgumentAround(segmentType, text, at);
     if (argument && argument.value.trim() === '') {
-        return {
-            text: `${text.slice(0, at)}${url}${text.slice(at)}`,
-            cursor: at + url.length,
-        };
+        return placed(
+            {
+                text: `${text.slice(0, at)}${url}${text.slice(at)}`,
+                cursor: at + url.length,
+            },
+            'argument'
+        );
     }
     const construct = imageConstructAround(segmentType, text, at);
     if (construct) {
-        return insertOnOwnLine(text, construct.end, snippet);
+        return placed(
+            insertOnOwnLine(text, construct.end, snippet),
+            'after_image'
+        );
     }
     // адрес без закрывающей скобки: разметка кончается с аргументом
     if (argument) {
-        return insertOnOwnLine(text, argument.end, snippet);
+        return placed(
+            insertOnOwnLine(text, argument.end, snippet),
+            'after_image'
+        );
     }
-    return insertOnOwnLine(text, at, snippet);
+    return placed(insertOnOwnLine(text, at, snippet), 'cursor');
+}
+
+/** Куда легла разметка файла: в пустой аргумент, за соседней картинкой или у курсора */
+export type SegmentFilePlacement = 'argument' | 'after_image' | 'cursor';
+
+const BEGIN_DOCUMENT = /\\begin\s*\{document\}/;
+
+/**
+ * GH-319: картинка в преамбуле, до \begin{document}, роняла сборку с «Missing
+ * \begin{document}». Если курсор стоит до первого \begin{document} программы
+ * (в том же сегменте или в сегменте раньше), место для картинки сразу после
+ * этой строки. null, если курсор уже в теле документа или своей преамбулы нет
+ */
+export function bodyStartIfInPreamble(
+    segments: ReadonlyArray<Segment>,
+    segmentIndex: number,
+    cursor: number
+): { segmentIndex: number; cursor: number } | null {
+    for (const [index, segment] of segments.entries()) {
+        if (segment.type !== 'latex') {
+            continue;
+        }
+        // у кода без комментариев те же смещения, что у текста
+        const found = BEGIN_DOCUMENT.exec(latexCode(segment.text));
+        if (!found) {
+            continue;
+        }
+        if (
+            segmentIndex > index ||
+            (segmentIndex === index && cursor > found.index)
+        ) {
+            return null;
+        }
+        const lineEnd = segment.text.indexOf(
+            '\n',
+            found.index + found[0].length
+        );
+        return {
+            segmentIndex: index,
+            cursor: lineEnd < 0 ? segment.text.length : lineEnd + 1,
+        };
+    }
+    return null;
 }
 
 /**

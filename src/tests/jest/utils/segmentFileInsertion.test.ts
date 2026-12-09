@@ -1,4 +1,6 @@
+import type { Segment } from '../../../model/domain.ts';
 import {
+    bodyStartIfInPreamble,
     insertOnOwnLine,
     insertSegmentFile,
     isInsideImageArgument,
@@ -132,6 +134,7 @@ test('image-inside-includegraphics-gets-only-its-url', () => {
     ).toEqual({
         text: `\\includegraphics[width=\\textwidth]{${url}}`,
         cursor: text.length - 1 + url.length,
+        placement: 'argument',
     });
 });
 
@@ -296,4 +299,90 @@ describe('a new image next to an existing one: nesting and lines', () => {
             insertSegmentFile('image', 'md', text, cursor, url, 'new.png').text
         ).toBe(`![a](pic.png\n!['image.png'](${url})\nТекст дальше) и ещё`);
     });
+});
+
+// GH-319: картинка в преамбуле роняла сборку с «Missing \begin{document}»
+describe('image dropped into the preamble', () => {
+    const latex = (text: string): Segment => ({
+        type: 'latex',
+        text,
+        parameters: { visible: true },
+    });
+    const document = [
+        '\\documentclass{article}',
+        '\\usepackage{graphicx}',
+        '\\begin{document}',
+        'Text',
+        '\\end{document}',
+    ].join('\n');
+
+    test('cursor before \\begin{document} moves the image right after it', () => {
+        const cursor = document.indexOf('\\usepackage');
+        const target = bodyStartIfInPreamble([latex(document)], 0, cursor);
+
+        expect(target).toEqual({
+            segmentIndex: 0,
+            cursor: document.indexOf('Text'),
+        });
+        const result = insertSegmentFile(
+            'image',
+            'latex',
+            document,
+            target!.cursor,
+            'img.png',
+            'img.png'
+        );
+        expect(result.text).toBe(
+            [
+                '\\documentclass{article}',
+                '\\usepackage{graphicx}',
+                '\\begin{document}',
+                '\\begin{center}',
+                '\\includegraphics{img.png}',
+                '\\end{center}',
+                'Text',
+                '\\end{document}',
+            ].join('\n')
+        );
+    });
+
+    test('cursor in a preamble-only segment points to the segment with \\begin{document}', () => {
+        const segments = [
+            latex('\\documentclass{article}\n\\usepackage{graphicx}'),
+            latex('\\begin{document}'),
+            latex('Text'),
+        ];
+
+        expect(bodyStartIfInPreamble(segments, 0, 5)).toEqual({
+            segmentIndex: 1,
+            cursor: '\\begin{document}'.length,
+        });
+    });
+
+    test.each([
+        [
+            'cursor after \\begin{document}',
+            [latex(document)],
+            0,
+            document.indexOf('Text'),
+        ],
+        [
+            'segment after the one with \\begin{document}',
+            [latex(document), latex('More')],
+            1,
+            0,
+        ],
+        ['no own preamble: the server adds its own', [latex('Text')], 0, 0],
+        [
+            'commented \\begin{document} does not count',
+            [latex('% \\begin{document}\nText')],
+            0,
+            0,
+        ],
+    ] as const)(
+        '%s: the image stays at the cursor',
+        (_, segments, index, cursor) => {
+            expect(bodyStartIfInPreamble(segments, index, cursor)).toBeNull();
+        }
+    );
 });

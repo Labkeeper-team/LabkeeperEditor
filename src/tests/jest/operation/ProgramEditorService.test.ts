@@ -1192,3 +1192,181 @@ describe('latex hint fixes', () => {
         expect(texts(ctx)).toEqual(['plain text']);
     });
 });
+
+// GH-319: два пути добавить файл в LaTeX-документ ломали сборку
+describe('файл в LaTeX-документе со своей преамбулой', () => {
+    const DOCUMENT =
+        '\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nText\n\\end{document}';
+
+    function setup(text = DOCUMENT) {
+        const ctx = mockContext();
+        const { programService, repository, rpi } = ctx;
+        repository.projectViewModelRepository.setProject({
+            projectId: PROJECT_ID,
+            userId: USER_ID,
+            title: PROJECT_TITLE,
+            lastModified: '2026-12-09T12:00:00Z',
+            isPublic: false,
+            projectType: 'latex',
+            program: { segments: [], parameters: { roundStrategy: 'noRound' } },
+        });
+        const program = {
+            segments: [
+                {
+                    type: 'latex' as const,
+                    text,
+                    parameters: { visible: true },
+                },
+            ],
+            parameters: { roundStrategy: 'noRound' as const },
+        };
+        programService.setNewProgram(program);
+        repository.projectViewModelRepository.setCurrentProgram(
+            structuredClone(program)
+        );
+        repository.projectViewModelRepository.setProjectType('latex');
+        repository.projectViewModelRepository.setReadOnly(false);
+        ctx.fileService.createFileToken = () => 'tok123';
+        rpi.uploadFileRequest = jest.fn().mockResolvedValue({
+            code: 201,
+            body: 'https://files.test/img.png',
+            isOk: true,
+            isUnauth: false,
+            isForbidden: false,
+        });
+        mockListFilesRequestWithDefaultFile(rpi);
+        mockSaveProgramRequest(rpi);
+        return {
+            ...ctx,
+            toast: jest.spyOn(repository, 'toast'),
+            onEvent: jest.spyOn(ctx.observerService, 'onEvent'),
+        };
+    }
+
+    const imageClipboard = () =>
+        [
+            {
+                kind: 'file',
+                type: 'image/png',
+                getAsFile: () =>
+                    new File(['png'], 'img.png', { type: 'image/png' }),
+            },
+        ] as unknown as DataTransferItemList;
+
+    /** Файл читается FileReader, затем грузится: ждём, пока текст сегмента не сменится */
+    const afterUpload = async (ctx: ReturnType<typeof setup>) => {
+        for (let waited = 0; waited < 3000; waited += 20) {
+            if (
+                ctx.programService.getCurrentProgram().segments[0].text !==
+                DOCUMENT
+            ) {
+                return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+    };
+
+    test('картинка из преамбулы встаёт после \\begin{document}, человеку говорят об этом', async () => {
+        const ctx = setup();
+        const {
+            programEditorService,
+            programService,
+            toast,
+            onEvent,
+            repository,
+        } = ctx;
+
+        await programEditorService.onAddedFilesToSegmentEditor(
+            imageClipboard(),
+            0,
+            DOCUMENT.indexOf('\\usepackage')
+        );
+        await afterUpload(ctx);
+
+        expect(programService.getCurrentProgram().segments[0].text).toBe(
+            '\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\begin{center}\n\\includegraphics{https://files.test/img.png}\n\\end{center}\nText\n\\end{document}'
+        );
+        expect(toast).toHaveBeenCalledWith(
+            repository.dictionary.segment.errors.image_moved_out_of_preamble,
+            'info'
+        );
+        expect(onEvent).toHaveBeenCalledWith(
+            Events.EVENT_SEGMENT_FILE_INSERTED,
+            expect.objectContaining({
+                kind: 'image',
+                segment_type: 'latex',
+                placement: 'after_begin_document',
+            })
+        );
+    });
+
+    test('картинка в теле документа встаёт у курсора без предупреждения', async () => {
+        const ctx = setup();
+        const { programEditorService, programService, toast, onEvent } = ctx;
+
+        await programEditorService.onAddedFilesToSegmentEditor(
+            imageClipboard(),
+            0,
+            DOCUMENT.indexOf('Text') + 'Text'.length
+        );
+        await afterUpload(ctx);
+
+        expect(programService.getCurrentProgram().segments[0].text).toContain(
+            'Text\n\\begin{center}'
+        );
+        expect(toast).not.toHaveBeenCalled();
+        expect(onEvent).toHaveBeenCalledWith(
+            Events.EVENT_SEGMENT_FILE_INSERTED,
+            expect.objectContaining({ placement: 'cursor' })
+        );
+    });
+
+    const ARTICLE =
+        '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nСтатья\n\\end{document}\n';
+
+    const openArticle = (ctx: ReturnType<typeof setup>) => {
+        ctx.repository.ideViewModelRepository.setActiveTextFile('article.tex');
+        ctx.repository.ideViewModelRepository.setTextFileContent(ARTICLE);
+    };
+
+    test('целый документ из файла переносится в сегменты, а его \\input убирается', async () => {
+        const ctx = setup('Введение\n\\input{article.tex}');
+        openArticle(ctx);
+
+        await ctx.programEditorService.moveTexDocumentToSegments('article.tex');
+
+        expect(
+            ctx.programService
+                .getCurrentProgram()
+                .segments.map((segment) => segment.text)
+        ).toEqual([
+            '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}',
+            'Статья',
+            'Введение',
+            '\\end{document}',
+        ]);
+        expect(ctx.onEvent).toHaveBeenCalledWith(
+            Events.EVENT_TEX_DOCUMENT_MOVED_TO_SEGMENTS,
+            expect.objectContaining({
+                removed_includes: 1,
+                added_end: true,
+            })
+        );
+        // документ теперь в сегментах, файл закрыт
+        expect(ctx.repository.ideViewModelRepository.activeTextFile()).toBe(
+            null
+        );
+    });
+
+    test('у сегментов своя преамбула: документ не переносится', async () => {
+        const ctx = setup();
+        openArticle(ctx);
+
+        await ctx.programEditorService.moveTexDocumentToSegments('article.tex');
+
+        expect(ctx.programService.getCurrentProgram().segments).toHaveLength(1);
+        expect(ctx.repository.ideViewModelRepository.activeTextFile()).toBe(
+            'article.tex'
+        );
+    });
+});

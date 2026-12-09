@@ -89,6 +89,10 @@ export const Events = {
     EVENT_FILE_MANAGER_OPENED: 'file_manager_opened',
     EVENT_FILE_MANAGER_CLOSED: 'file_manager_closed',
     EVENT_FILE_UPLOADED: 'file_uploaded',
+    // GH-319: файл, вставленный в сегмент, и куда легла его разметка
+    EVENT_SEGMENT_FILE_INSERTED: 'segment_file_inserted',
+    // GH-319: целый документ из файла .tex перенесён в сегменты кнопкой над файлом
+    EVENT_TEX_DOCUMENT_MOVED_TO_SEGMENTS: 'tex_document_moved_to_segments',
     // файл отклонён до отправки на сервер: не тот формат или больше лимита
     EVENT_FILE_UPLOAD_REJECTED: 'file_upload_rejected',
     EVENT_FILE_CREATED: 'file_created',
@@ -242,6 +246,9 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_FILE_MANAGER_OPENED]: 'File manager opened',
     [Events.EVENT_FILE_MANAGER_CLOSED]: 'File manager closed',
     [Events.EVENT_FILE_UPLOADED]: 'File uploaded',
+    [Events.EVENT_SEGMENT_FILE_INSERTED]: 'Segment file inserted',
+    [Events.EVENT_TEX_DOCUMENT_MOVED_TO_SEGMENTS]:
+        'Tex document moved to segments',
     [Events.EVENT_FILE_UPLOAD_REJECTED]: 'File upload rejected',
     [Events.EVENT_FILE_CREATED]: 'File created',
     [Events.EVENT_FOLDER_CREATED]: 'Folder created',

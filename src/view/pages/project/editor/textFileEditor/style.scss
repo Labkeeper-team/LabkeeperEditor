@@ -168,7 +168,8 @@
         }
     }
 
-    &--mainIgnoresSegments {
+    &--mainIgnoresSegments,
+    &--fullDocument {
         background: #fff8e5;
         color: $gray-10;
     }

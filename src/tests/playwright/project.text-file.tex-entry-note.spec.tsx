@@ -25,7 +25,9 @@ const program = (text: string): Program => ({
 async function openProject(
     page: Page,
     segmentText: string,
-    files: (typeof CHAPTER)[]
+    files: (typeof CHAPTER)[],
+    /** Текст файла, если он не «Текст <имя>» */
+    contents: Record<string, string> = {}
 ) {
     // только моки: страница не ходит наружу
     await page.route(
@@ -50,7 +52,7 @@ async function openProject(
         await routeSetup.setupEditableTextFile(
             file.fileName,
             file.url,
-            `Текст ${file.fileName}`
+            contents[file.fileName] ?? `Текст ${file.fileName}`
         );
     }
     await routeSetup.setupHunkRequestsWithState([]);
@@ -123,4 +125,68 @@ test('tex-entry-note-warns-that-main-tex-turns-segments-off', async ({
     // при main.tex подключать другие файлы к сегментам незачем
     await openFile(page, CHAPTER.fileName);
     await expect(note(page)).toHaveCount(0);
+});
+
+// GH-319: целый документ через \input ломал сборку. Его переносят в сегменты
+const ARTICLE = { fileName: 'article.tex', url: '/files/article.tex' };
+const ARTICLE_TEXT =
+    '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nТекст статьи\n\\end{document}';
+
+test('tex-entry-note-moves-a-whole-document-into-the-segments', async ({
+    page,
+}) => {
+    const saved = await openProject(
+        page,
+        'Введение\n\\input{article.tex}',
+        [ARTICLE],
+        { [ARTICLE.fileName]: ARTICLE_TEXT }
+    );
+    await page
+        .locator('.tree-row-label')
+        .getByText(ARTICLE.fileName, { exact: true })
+        .click();
+
+    await expect(note(page)).toContainText(
+        'This file is a whole document: it has \\begin{document}.'
+    );
+    await expect(
+        note(page).getByRole('button', { name: 'Include' })
+    ).toHaveCount(0);
+
+    await note(page)
+        .getByRole('button', { name: 'Move into segments' })
+        .click();
+
+    // документ теперь в сегментах: файл закрыт, сегменты на экране
+    await expect(page.locator('.text-file-editor-panel')).toHaveCount(0);
+    await expect
+        .poll(() =>
+            saved[saved.length - 1]?.segments.map((segment) => segment.text)
+        )
+        .toEqual([
+            '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}',
+            'Текст статьи',
+            'Введение',
+            '\\end{document}',
+        ]);
+});
+
+test('tex-entry-note-explains-why-a-whole-document-cannot-join-own-preamble', async ({
+    page,
+}) => {
+    await openProject(
+        page,
+        '\\documentclass{report}\n\\begin{document}\nОтчёт\n\\end{document}',
+        [ARTICLE],
+        { [ARTICLE.fileName]: ARTICLE_TEXT }
+    );
+    await page
+        .locator('.tree-row-label')
+        .getByText(ARTICLE.fileName, { exact: true })
+        .click();
+
+    await expect(note(page)).toContainText(
+        'the segments already have their own \\begin{document}'
+    );
+    await expect(note(page).getByRole('button')).toHaveCount(0);
 });
