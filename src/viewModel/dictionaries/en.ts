@@ -209,6 +209,17 @@ export const en: Translations = {
         fix_add_asbuk_counter: 'Add to the preamble',
         fix_wrap_cyrillic_index: 'Wrap indexes in \\text{}',
         fix_replace_nbsp: 'Replace with ordinary spaces',
+        command_already_defined:
+            'The command {commands} is already defined by a package, and \\newcommand defines it again ({place}). Replace \\newcommand with \\renewcommand or rename your macro.',
+        amssymb_conflict:
+            'newtxmath already has the amssymb symbols, and amssymb declares them a second time ({place}). Remove \\usepackage{amssymb}.',
+        math_in_macro:
+            'The macro {commands} holds a formula command but is used in plain text ({place}), hence «Missing $ inserted». Wrap the macro body in \\ensuremath{…}: then it works both in text and in formulas.',
+        math_command_in_text:
+            'The formula command {command} stands in plain text ({place}), hence «Missing $ inserted». Put it inside $…$.',
+        fix_renewcommand: 'Replace with \\renewcommand',
+        fix_remove_amssymb: 'Remove amssymb',
+        fix_ensuremath: 'Wrap in \\ensuremath',
     },
     latex_compiler: {
         label: 'LaTeX compiler',

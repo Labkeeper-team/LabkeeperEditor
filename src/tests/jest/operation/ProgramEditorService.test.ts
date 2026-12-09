@@ -1160,7 +1160,7 @@ describe('latex hint fixes', () => {
 
         expect(
             await ctx.programEditorService.applyLatexHintFix(
-                'add_asbuk_counter',
+                { fix: 'add_asbuk_counter' },
                 'unused header'
             )
         ).toBe(true);
@@ -1175,19 +1175,75 @@ describe('latex hint fixes', () => {
         const ctx = await latexProject('$x_в$', 'a\u00a0b $v^ср$');
 
         await ctx.programEditorService.applyLatexHintFix(
-            'wrap_cyrillic_index',
+            { fix: 'wrap_cyrillic_index' },
             ''
         );
-        await ctx.programEditorService.applyLatexHintFix('replace_nbsp', '');
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'replace_nbsp' },
+            ''
+        );
 
         expect(texts(ctx)).toEqual(['$x_{\\text{в}}$', 'a b $v^{\\text{ср}}$']);
+    });
+
+    // GH-336: \Prob уже определён babel с опцией russian
+    test('own macros already defined by a package become \\renewcommand', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{article}\n\\usepackage[russian]{babel}\n\\newcommand{\\Prob}{\\mathbb{P}}\n\\newcommand\\E{\\mathbb{E}}\n\\begin{document}',
+            '$\\Prob(A)$\n\\end{document}'
+        );
+
+        expect(
+            await ctx.programEditorService.applyLatexHintFix(
+                { fix: 'renewcommand', commands: ['Prob', 'E'] },
+                ''
+            )
+        ).toBe(true);
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass{article}\n\\usepackage[russian]{babel}\n\\renewcommand{\\Prob}{\\mathbb{P}}\n\\renewcommand\\E{\\mathbb{E}}\n\\begin{document}'
+        );
+    });
+
+    test('a macro with a formula command gets \\ensuremath', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{article}\n\\newcommand{\\Ns}{\\text{N}\\cdot\\text{s/m}}\n\\begin{document}',
+            '\\item b [\\Ns] damping\n\\end{document}'
+        );
+
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'ensuremath', commands: ['Ns'] },
+            ''
+        );
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass{article}\n\\newcommand{\\Ns}{\\ensuremath{\\text{N}\\cdot\\text{s/m}}}\n\\begin{document}'
+        );
+    });
+
+    test('amssymb goes away next to newtxmath', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{article}\n\\usepackage{newtxmath}\n\\usepackage{amssymb}\n\\usepackage{amsmath,amssymb}\n\\begin{document}'
+        );
+
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'remove_amssymb' },
+            ''
+        );
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass{article}\n\\usepackage{newtxmath}\n\\usepackage{amsmath}\n\\begin{document}'
+        );
     });
 
     test('nothing to fix gives false and keeps the program', async () => {
         const ctx = await latexProject('plain text');
 
         expect(
-            await ctx.programEditorService.applyLatexHintFix('replace_nbsp', '')
+            await ctx.programEditorService.applyLatexHintFix(
+                { fix: 'replace_nbsp' },
+                ''
+            )
         ).toBe(false);
         expect(texts(ctx)).toEqual(['plain text']);
     });

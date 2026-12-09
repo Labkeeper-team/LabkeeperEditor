@@ -198,6 +198,13 @@ export interface Translations {
         fix_add_asbuk_counter: string;
         fix_wrap_cyrillic_index: string;
         fix_replace_nbsp: string;
+        command_already_defined: string;
+        amssymb_conflict: string;
+        math_in_macro: string;
+        math_command_in_text: string;
+        fix_renewcommand: string;
+        fix_remove_amssymb: string;
+        fix_ensuremath: string;
     };
     latex_compiler: {
         label: string;
