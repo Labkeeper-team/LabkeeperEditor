@@ -1,5 +1,6 @@
 import type { Segment } from '../../model/domain.ts';
 import { normalizeProjectFilePath } from './projectFilePath.ts';
+import { latexCode } from './latexHints.ts';
 
 /**
  * GH-246: откуда сервер собирает PDF. Если в корне проекта есть main.tex, то
@@ -17,7 +18,15 @@ import { normalizeProjectFilePath } from './projectFilePath.ts';
  *   из своего main.tex, понимает, что делает, а лишняя полоса только отнимает
  *   место
  */
-export type TexEntryNoteKind = 'mainIgnoresSegments' | 'suggestInclude';
+export type TexEntryNoteKind =
+    | 'mainIgnoresSegments'
+    | 'suggestInclude'
+    /**
+     * GH-319: файл целый документ со своим \begin{document}. Через \input его
+     * не подключить: сервер оборачивает сегменты своей преамбулой, и выходят
+     * десятки «Can be used only in preamble». Его переносят в сегменты
+     */
+    | 'fullDocument';
 
 /** Части документа: их подключают \input и \include. Пакеты и классы (.sty, .cls) подключаются иначе */
 const DOCUMENT_PART_EXTENSIONS = ['.tex', '.ltx', '.latex', '.tikz'];
@@ -46,6 +55,65 @@ const isProjectMain = (path: string): boolean =>
 const withoutComment = (line: string): string =>
     line.replace(/(^|[^\\])%.*$/, '$1');
 
+const BEGIN_DOCUMENT = /\\begin\s*\{document\}/;
+const END_DOCUMENT = /\\end\s*\{document\}/;
+
+/** GH-319: целый документ, а не часть: в нём есть \begin{document} */
+export const isFullTexDocument = (text: string): boolean =>
+    BEGIN_DOCUMENT.test(latexCode(text));
+
+/** Есть ли у сегментов своя преамбула с \begin{document} */
+export const segmentsHaveOwnDocument = (
+    segments: ReadonlyArray<Segment>
+): boolean =>
+    segments.some(
+        (segment) =>
+            segment.type === 'latex' &&
+            BEGIN_DOCUMENT.test(latexCode(segment.text))
+    );
+
+/** Есть ли в сегментах \end{document} */
+export const segmentsEndDocument = (
+    segments: ReadonlyArray<Segment>
+): boolean =>
+    segments.some(
+        (segment) =>
+            segment.type === 'latex' &&
+            END_DOCUMENT.test(latexCode(segment.text))
+    );
+
+/**
+ * GH-319: документ по частям для сегментов: преамбула до конца строки с
+ * \begin{document} и текст до \end{document}. То, что после \end{document},
+ * LaTeX не читает
+ */
+export function splitTexDocument(
+    text: string
+): { preamble: string; body: string } | null {
+    const code = latexCode(text);
+    const begin = BEGIN_DOCUMENT.exec(code);
+    if (!begin) {
+        return null;
+    }
+    const lineEnd = text.indexOf('\n', begin.index + begin[0].length);
+    const bodyStart = lineEnd < 0 ? text.length : lineEnd + 1;
+    const end = END_DOCUMENT.exec(code.slice(bodyStart));
+    const bodyEnd = end ? bodyStart + end.index : text.length;
+    return {
+        preamble: text.slice(0, lineEnd < 0 ? text.length : lineEnd),
+        body: text.slice(bodyStart, bodyEnd).replace(/^\n+|\s+$/g, ''),
+    };
+}
+
+/** Строки, которыми сегмент мог подключить этот файл: с расширением и без него */
+export const texIncludeLinesOf = (filePath: string): string[] => {
+    const path = normalizeProjectFilePath(filePath);
+    const bare = path.replace(/\.tex$/i, '');
+    return ['input', 'include'].flatMap((command) =>
+        [path, bare].map((name) => `\\${command}{${name}}`)
+    );
+};
+
 /** Подключает ли хоть один LaTeX-сегмент какой-нибудь файл, не считая комментариев */
 const segmentsIncludeFiles = (segments: ReadonlyArray<Segment>): boolean =>
     segments.some(
@@ -59,16 +127,21 @@ const segmentsIncludeFiles = (segments: ReadonlyArray<Segment>): boolean =>
 export function texEntryNoteKind(
     segments: ReadonlyArray<Segment>,
     projectFiles: ReadonlyArray<string>,
-    filePath: string
+    filePath: string,
+    fileText = ''
 ): TexEntryNoteKind | null {
     if (isProjectMain(filePath)) {
         return 'mainIgnoresSegments';
     }
-    if (
-        !isTexDocumentPart(filePath) ||
-        projectFiles.some(isProjectMain) ||
-        segmentsIncludeFiles(segments)
-    ) {
+    if (!isTexDocumentPart(filePath) || projectFiles.some(isProjectMain)) {
+        return null;
+    }
+    // целый документ не подключить и тогда, когда сегменты уже подключают файлы:
+    // возможно, как раз его, и сборка падает
+    if (isFullTexDocument(fileText)) {
+        return 'fullDocument';
+    }
+    if (segmentsIncludeFiles(segments)) {
         return null;
     }
     return 'suggestInclude';

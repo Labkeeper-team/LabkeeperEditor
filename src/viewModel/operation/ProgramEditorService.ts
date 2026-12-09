@@ -33,8 +33,15 @@ import { resolveSegmentId } from '../utils/segmentId.ts';
 import { retryWhileLocked } from '../utils/retryWhileLocked.ts';
 import { segmentCreateEvent, trackEvent } from '../utils/observerContext.ts';
 import { createRateLimiter } from '../utils/rateLimit.ts';
-import { texIncludeLine } from '../utils/texEntryPoint.ts';
 import {
+    segmentsEndDocument,
+    segmentsHaveOwnDocument,
+    splitTexDocument,
+    texIncludeLine,
+    texIncludeLinesOf,
+} from '../utils/texEntryPoint.ts';
+import {
+    bodyStartIfInPreamble,
     insertOnOwnLine,
     insertSegmentFile,
     segmentAcceptedFileKinds,
@@ -249,23 +256,52 @@ export class ProgramEditorService {
                         await thisCopy.loaderService.loadFiles(
                             project.projectId
                         );
-                        const segmentText =
+                        const segments =
                             thisCopy.programService.getCurrentProgram()
-                                ?.segments[segmentIndex]?.text ?? '';
+                                ?.segments ?? [];
+                        // GH-319: картинка в преамбуле роняет сборку, её место после \begin{document}
+                        const bodyStart =
+                            kind === 'image' && pastedInto === 'latex'
+                                ? bodyStartIfInPreamble(
+                                      segments,
+                                      segmentIndex,
+                                      cursorPosition
+                                  )
+                                : null;
+                        const targetIndex =
+                            bodyStart?.segmentIndex ?? segmentIndex;
                         const inserted = insertSegmentFile(
                             kind,
                             pastedInto,
-                            segmentText,
-                            cursorPosition,
+                            segments[targetIndex]?.text ?? '',
+                            bodyStart?.cursor ?? cursorPosition,
                             // по спеке тело ответа это адрес строкой, а не UploadFileResponse
                             String(res.body),
                             filename
                         );
                         await thisCopy.onSegmentTextEdited(
-                            segmentIndex,
+                            targetIndex,
                             inserted.text,
                             inserted.cursor
                         );
+                        thisCopy.track(Events.EVENT_SEGMENT_FILE_INSERTED, {
+                            kind,
+                            segment_type: pastedInto,
+                            placement: bodyStart
+                                ? 'after_begin_document'
+                                : inserted.placement,
+                            ...(bodyStart &&
+                            bodyStart.segmentIndex !== segmentIndex
+                                ? { other_segment: true }
+                                : {}),
+                        });
+                        if (bodyStart) {
+                            thisCopy.repository.toast(
+                                thisCopy.repository.dictionary.segment.errors
+                                    .image_moved_out_of_preamble,
+                                'info'
+                            );
+                        }
                     } else if (res.code === 413) {
                         thisCopy.repository.ideViewModelRepository.setGetFilesRequestState(
                             'ok'
@@ -778,6 +814,61 @@ export class ProgramEditorService {
             line
         );
         await this.onSegmentTextEdited(target, inserted.text, inserted.cursor);
+    };
+
+    /**
+     * GH-319: открытый файл .tex целый документ, и \input его не подключит.
+     * Кнопка над ним переносит документ в сегменты: преамбула с
+     * \begin{document} встаёт первым сегментом, текст вторым, а \end{document}
+     * в конец, если его там нет. Строки, которые подключали этот файл,
+     * убираются. Своя преамбула в сегментах уже есть: переносить некуда
+     */
+    moveTexDocumentToSegments = async (filePath: string) => {
+        const ide = this.repository.ideViewModelRepository;
+        if (
+            this.repository.projectViewModelRepository.projectIsReadonly() ||
+            ide.activeTextFile() !== filePath ||
+            this.editingLock.rejectEdit()
+        ) {
+            return;
+        }
+        const parts = splitTexDocument(ide.textFileContent());
+        const segments = this.programService.getCurrentProgram().segments;
+        if (!parts || segmentsHaveOwnDocument(segments)) {
+            return;
+        }
+        const includes = new Set(texIncludeLinesOf(filePath));
+        let removedIncludes = 0;
+        for (const [index, segment] of segments.entries()) {
+            if (segment.type !== 'latex') {
+                continue;
+            }
+            const lines = segment.text.split('\n');
+            const kept = lines.filter((line) => !includes.has(line.trim()));
+            if (kept.length !== lines.length) {
+                removedIncludes += lines.length - kept.length;
+                await this.onSegmentTextEdited(index, kept.join('\n'));
+            }
+        }
+        const hasEnd = segmentsEndDocument(
+            this.programService.getCurrentProgram().segments
+        );
+        await this.addLatexBoundarySegment(parts.preamble, 'start');
+        if (parts.body) {
+            await this.onSegmentAddedViaDivider('latex', 0, 'tex_document');
+            await this.onSegmentTextEdited(1, parts.body);
+        }
+        if (!hasEnd) {
+            await this.addLatexBoundarySegment(LATEX_DOCUMENT_END, 'end');
+        }
+        this.track(Events.EVENT_TEX_DOCUMENT_MOVED_TO_SEGMENTS, {
+            preamble_lines: parts.preamble.split('\n').length,
+            body_lines: parts.body ? parts.body.split('\n').length : 0,
+            removed_includes: removedIncludes,
+            added_end: !hasEnd,
+        });
+        // документ теперь в сегментах, их и показываем
+        await this.textFileEditorService.onTextFileEditorClosed();
     };
 
     onFocusSegment = async (segmentIndex: number) => {

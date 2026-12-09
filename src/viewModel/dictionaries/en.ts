@@ -70,6 +70,13 @@ export const en: Translations = {
     },
 
     tex_entry_note: {
+        full_document:
+            'This file is a whole document: it has {begin}. It cannot be included with {input}: the server wraps the segments in its own preamble, and the build fails. Move the document into the segments: the preamble becomes the first segment and the text goes after it.',
+        full_document_conflict:
+            'This file is a whole document: it has {begin}. It cannot be included with {input}, and the segments already have their own {begin}, so a second document cannot go into the same PDF. Move only what you need into the segments: packages and commands into the preamble, text after {begin}.',
+        move: 'Move into segments',
+        move_hint:
+            'The preamble becomes the first segment, the text the second, and the {input} lines are removed',
         main_ignores_segments:
             'We do not recommend using main.tex: while it is in the project, the PDF is built from it and the segments are ignored.',
         not_included:
@@ -324,6 +331,8 @@ export const en: Translations = {
         hide_infl_assignment_with_values:
             'Hide the error formula with substituted numbers',
         errors: {
+            image_moved_out_of_preamble:
+                'An image cannot go into the preamble, before \\begin{document}: the build would fail. It was placed right after \\begin{document}',
             non_authorized_paste_image: 'You need authorize to paste images',
             paste_file_not_supported:
                 'Files cannot be pasted into a ${replace1} segment. Images and files go into Markdown, Latex and Computation segments',

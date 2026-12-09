@@ -91,6 +91,11 @@ export interface Translations {
 
     /** GH-246: подсказка над файлом .tex о том, откуда собирается PDF */
     tex_entry_note: {
+        /** GH-319: файл целый документ, \input его не подключит */
+        full_document: string;
+        full_document_conflict: string;
+        move: string;
+        move_hint: string;
         main_ignores_segments: string;
         /** {input}: строка \input с путём файла */
         not_included: string;
@@ -313,6 +318,8 @@ export interface Translations {
         hide_infl_assignment_with_values: string;
         errors: {
             non_authorized_paste_image: string;
+            /** GH-319: картинка из преамбулы переехала за \begin{document} */
+            image_moved_out_of_preamble: string;
             paste_file_not_supported: string;
             paste_file_unsupported: string;
             paste_file_kinds: {

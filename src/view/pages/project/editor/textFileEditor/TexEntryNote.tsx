@@ -11,20 +11,24 @@ import {
 } from '../../../../store/selectors/program.ts';
 import { InfoIcon, WarningIcon } from '../../../../icons';
 import {
+    segmentsHaveOwnDocument,
     texEntryNoteKind,
     texIncludeLine,
 } from '../../../../../viewModel/utils/texEntryPoint.ts';
 
-/** Текст словаря с {input}, где строка \input показывается кодом */
-const withInputCode = (text: string, input: string) =>
-    text.split('{input}').map((part, index) => (
-        <Fragment key={index}>
-            {index > 0 ? (
-                <code className="tex-entry-note__code">{input}</code>
-            ) : null}
-            {part}
-        </Fragment>
-    ));
+const BEGIN_DOCUMENT = '\\begin{document}';
+
+/** Текст словаря, где {input} и {begin} показываются кодом */
+const withCode = (text: string, input: string) =>
+    text.split(/(\{input\}|\{begin\})/).map((part, index) =>
+        part === '{input}' || part === '{begin}' ? (
+            <code key={index} className="tex-entry-note__code">
+                {part === '{input}' ? input : BEGIN_DOCUMENT}
+            </code>
+        ) : (
+            <Fragment key={index}>{part}</Fragment>
+        )
+    );
 
 /**
  * GH-246: полоса над файлом .tex для новичка, который правит файл и не
@@ -45,15 +49,24 @@ export const TexEntryNote = ({ file }: { file: string }) => {
     );
     const isReadonly = useSelector(useIsProjectReadonly);
     const isAgentRunning = useSelector(useIsAgentRunning);
+    const fileText = useSelector(
+        (state: StorageState) => state.ide.textFileContent
+    );
 
     const kind = useMemo(
         () =>
             texEntryNoteKind(
                 program?.segments ?? [],
                 files.map((item) => item.fileName),
-                file
+                file,
+                fileText
             ),
-        [program, files, file]
+        [program, files, file, fileText]
+    );
+    // GH-319: перенести документ можно, только если у сегментов нет своей преамбулы
+    const canMove = useMemo(
+        () => !segmentsHaveOwnDocument(program?.segments ?? []),
+        [program]
     );
 
     // в проекте Markdown LaTeX не компилируется, сегментам там нечего подключать
@@ -71,17 +84,36 @@ export const TexEntryNote = ({ file }: { file: string }) => {
             role="note"
         >
             <span className="tex-entry-note__icon" aria-hidden>
-                {kind === 'mainIgnoresSegments' ? (
-                    <WarningIcon />
-                ) : (
-                    <InfoIcon />
-                )}
+                {kind !== 'suggestInclude' ? <WarningIcon /> : <InfoIcon />}
             </span>
             <span className="tex-entry-note__text">
                 {kind === 'mainIgnoresSegments'
                     ? texts.main_ignores_segments
-                    : withInputCode(texts.not_included, input)}
+                    : kind === 'fullDocument'
+                      ? withCode(
+                            canMove
+                                ? texts.full_document
+                                : texts.full_document_conflict,
+                            input
+                        )
+                      : withCode(texts.not_included, input)}
             </span>
+            {kind === 'fullDocument' && canMove && canEdit ? (
+                <button
+                    type="button"
+                    className="tex-entry-note__action"
+                    title={texts.move_hint.replace('{input}', input)}
+                    onClick={() =>
+                        dispatch(
+                            controller.onMoveTexDocumentToSegmentsRequest({
+                                file,
+                            })
+                        )
+                    }
+                >
+                    {texts.move}
+                </button>
+            ) : null}
             {kind === 'suggestInclude' && canEdit ? (
                 <button
                     type="button"
