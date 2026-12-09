@@ -2,7 +2,7 @@ import { LatexCompiler } from '../../../../../../../model/domain.ts';
 
 const PDFLATEX_HEADER_TEXT = String.raw`\documentclass[a4paper,12pt]{article}
 \usepackage{comment,cmap,amsmath,longtable,mathtools}
-\usepackage{booktabs,geometry,graphicx,listings,soul}
+\usepackage{booktabs,geometry,graphicx,listings,hyperref,soul}
 \usepackage[T2A]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage[english,russian]{babel}

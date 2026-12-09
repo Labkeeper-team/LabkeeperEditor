@@ -38,9 +38,26 @@ describe('latexHeaderFor', () => {
             ).toBe(true);
             expect(header).toContain('\\usepackage[english,russian]{babel}');
             expect(header).toContain(
-                '\\usepackage{booktabs,geometry,graphicx,listings,soul}'
+                '\\usepackage{booktabs,geometry,graphicx,listings,hyperref,soul}'
             );
             expect(header.endsWith('\\begin{document}\n')).toBe(true);
+        }
+    });
+
+    // GH-327: как в автопреамбуле сервера, иначе \hypersetup после карточки не собирается
+    test('both headers load hyperref like the server auto-preamble', () => {
+        for (const compiler of ['pdflatex', 'xelatex'] as const) {
+            const packages = latexHeaderFor(compiler).match(
+                /\\usepackage\{booktabs,([^}]*)\}/
+            )![1];
+
+            expect(packages.split(',')).toEqual([
+                'geometry',
+                'graphicx',
+                'listings',
+                'hyperref',
+                'soul',
+            ]);
         }
     });
 
