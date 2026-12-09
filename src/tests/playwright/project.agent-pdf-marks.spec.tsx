@@ -339,3 +339,25 @@ test('agent-marks-are-off-by-default-and-turned-on-in-the-agent-settings', async
 
     await expect(firstPageMark(page)).toHaveCount(0);
 });
+
+// GH-323: места правок пришли, пока PDF не на экране (вкладка агента, экран
+// редактора на телефоне). У скрытой страницы нет высоты, и отметки сжимались
+// в полосу у верхнего края
+test('agent-mark-placed-while-the-pdf-is-hidden-stays-in-place', async ({
+    page,
+}) => {
+    const { release } = await openProjectWithAgentChange(page);
+    await expect(page.locator('[data-pdf-page="0"] canvas')).toBeVisible(
+        PDF_RENDER
+    );
+    await page.getByRole('tab', { name: 'AI agent' }).click();
+    await expect(page.locator('[data-pdf-page="0"]')).toBeHidden();
+
+    release();
+    await expect(firstPageMark(page)).toHaveCount(1);
+    await page.getByRole('tab', { name: 'Final document' }).click();
+
+    const placement = await markPlacement(page);
+    expect(placement?.top).toBeCloseTo(MARK_TOP_PT / PAGE_HEIGHT_PT, 2);
+    expect(placement?.bottom).toBeCloseTo(MARK_BOTTOM_PT / PAGE_HEIGHT_PT, 2);
+});

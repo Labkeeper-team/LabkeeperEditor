@@ -475,12 +475,14 @@ export const PdfResultViewer = () => {
             if (!page?.isConnected || !pageGeometry) {
                 continue;
             }
-            const scale = page.offsetHeight / pageGeometry.height;
+            // GH-323: в долях страницы, а не в пикселях: у скрытой вкладки PDF и
+            // скрытого экрана телефона высоты нет, и отметки сжимались к верху
+            const percent = (pt: number) => (pt / pageGeometry.height) * 100;
             const mark = document.createElement('div');
             mark.className = 'pdf-agent-mark';
             mark.dataset.hunkId = rect.hunkId;
-            mark.style.top = `${rect.top * scale}px`;
-            mark.style.height = `${(rect.bottom - rect.top) * scale}px`;
+            mark.style.top = `${percent(rect.top)}%`;
+            mark.style.height = `${percent(rect.bottom - rect.top)}%`;
             page.insertBefore(mark, page.querySelector(':scope > .textLayer'));
         }
     }, [agentMarks, pageElements, isPdfRendering, hoverAgentMark]);

@@ -3,7 +3,7 @@ import {
     Events,
     ObserverService,
 } from '../../model/service/ObserverService.ts';
-import type { Hunk, HunkMarks } from '../../model/domain.ts';
+import type { HunkMarks } from '../../model/domain.ts';
 import type { Rpi } from '../../model/rpi';
 import { trackEvent } from '../utils/observerContext.ts';
 import { agentChangeRanges } from '../utils/agentChangeRanges.ts';
@@ -16,9 +16,18 @@ export type AgentChangeNavigator = Pick<
     'navigateToAgentChange'
 >;
 
-/** Правка с теми же строками в том же месте: id ханка сервер сохраняет и после пересчёта мест */
-const hunkKey = (hunk: Hunk): string =>
-    `${hunk.id}:${hunk.type}:${hunk.fileName ?? hunk.segmentId}:${hunk.startLine}-${hunk.endLine}`;
+/** Места правок, о которых уже спрашивали для этого PDF, остаются прежними, новые берутся из ответа */
+const keepKnownMarks = (
+    known: HunkMarks,
+    answer: HunkMarks,
+    knownIds: Set<string>
+): HunkMarks => ({
+    pdfUri: answer.pdfUri,
+    marks: [
+        ...known.marks,
+        ...answer.marks.filter((mark) => !knownIds.has(mark.hunkId)),
+    ],
+});
 
 /**
  * GH-190: правки агента отмечаются зелёным поверх PDF. Места всех правок
@@ -28,10 +37,15 @@ const hunkKey = (hunk: Hunk): string =>
  * в аналитику уходит событие
  */
 export class AgentPdfMarksService {
-    /** Последний ответ сервера, PDF на экране в момент запроса и правки, о которых тогда спросили */
+    /**
+     * Места правок в PDF на экране и id правок, о которых уже спросили.
+     * GH-323: место правки в собранном PDF не меняется, пока PDF тот же. Сервер
+     * считает места по текущей программе, и после отклонения соседней правки
+     * или сдвига строк он ставил отметку на чужой сегмент старого PDF
+     */
     private fetched: {
         pdfUri: string;
-        hunkKeys: Set<string>;
+        hunkIds: Set<string>;
         marks: HunkMarks;
     } | null = null;
     private running: Promise<void> = Promise.resolve();
@@ -148,12 +162,12 @@ export class AgentPdfMarksService {
             return;
         }
         const hunks = this.repository.ideViewModelRepository.hunks();
-        const keys = hunks.map(hunkKey);
-        const fetched = this.fetched;
+        const ids = hunks.map((hunk) => hunk.id);
+        const fetched =
+            this.fetched?.pdfUri === target.pdfUri ? this.fetched : null;
         // те же правки или часть их для того же PDF: места уже известны
         const known =
-            fetched?.pdfUri === target.pdfUri &&
-            keys.every((key) => fetched.hunkKeys.has(key));
+            fetched !== null && ids.every((id) => fetched.hunkIds.has(id));
         // удаления, параметры и новые файлы в PDF не видны: спрашивать не о чем
         const nothingToMark =
             agentChangeRanges(hunks, this.currentSegments()).length === 0;
@@ -199,8 +213,15 @@ export class AgentPdfMarksService {
         }
         this.fetched = {
             pdfUri: target.pdfUri,
-            hunkKeys: new Set(keys),
-            marks: result.body,
+            // сервер мог прислать места правок, которых клиент ещё не знает: они тоже известны
+            hunkIds: new Set([
+                ...ids,
+                ...(fetched?.hunkIds ?? []),
+                ...result.body.marks.map((mark) => mark.hunkId),
+            ]),
+            marks: fetched
+                ? keepKnownMarks(fetched.marks, result.body, fetched.hunkIds)
+                : result.body,
         };
         this.publish();
     };
