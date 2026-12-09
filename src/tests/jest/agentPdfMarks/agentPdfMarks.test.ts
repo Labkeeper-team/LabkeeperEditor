@@ -312,7 +312,9 @@ describe('сервис отметок', () => {
         expect(ctx.request).toHaveBeenCalledTimes(2);
     });
 
-    test('правка сдвинулась по строкам: места спрашиваются заново', async () => {
+    // GH-323: PDF тот же, и место правки в нём то же. Сервер посчитал бы его
+    // по сдвинутым строкам текущей программы и промахнулся бы по старому PDF
+    test('правка сдвинулась по строкам при том же PDF: место прежнее, запроса нет', async () => {
         const ctx = setup();
         await ctx.agentPdfMarksService.refresh();
 
@@ -327,7 +329,116 @@ describe('сервис отметок', () => {
         );
         await ctx.agentPdfMarksService.refresh();
 
+        expect(ctx.request).toHaveBeenCalledTimes(1);
+        expect(ctx.repository.ideViewModelRepository.agentPdfMarks()).toEqual(
+            MARKS
+        );
+    });
+
+    // GH-323: отклонили правку, которая добавила сегмент. Номера сегментов
+    // после неё сдвинулись, а PDF на экране ещё прежний
+    test('после отклонения соседней правки отметка остаётся на своём месте', async () => {
+        const ctx = setup();
+        await ctx.agentPdfMarksService.refresh();
+        // так ответил бы сервер: место по новому номеру сегмента в старом PDF
+        ctx.request.mockImplementation(async () =>
+            ok({
+                pdfUri: PDF,
+                marks: [
+                    {
+                        hunkId: 'b',
+                        top: { page: 1, y: 88 },
+                        bottom: { page: 1, y: 119 },
+                    },
+                ],
+            })
+        );
+
+        ctx.repository.ideViewModelRepository.setHunks([
+            hunk({
+                id: 'b',
+                type: 'replaceTextInSegment',
+                segmentId: 1,
+                startLine: 1,
+                endLine: 1,
+            }),
+        ]);
+        await ctx.agentPdfMarksService.refresh();
+
+        expect(ctx.request).toHaveBeenCalledTimes(1);
+        expect(
+            ctx.repository.ideViewModelRepository.agentPdfMarks()?.marks
+        ).toEqual([MARKS.marks[1]]);
+    });
+
+    // GH-323: список правок клиента отстал, а сервер уже прислал место новой
+    test('место правки, пришедшее раньше самой правки, не задваивается', async () => {
+        const c = {
+            hunkId: 'c',
+            top: { page: 1, y: 500 },
+            bottom: { page: 1, y: 520 },
+        };
+        const ctx = setup(() =>
+            ok({ pdfUri: PDF, marks: [...MARKS.marks, c] })
+        );
+        await ctx.agentPdfMarksService.refresh();
+
+        ctx.repository.ideViewModelRepository.setHunks([
+            ...ctx.repository.ideViewModelRepository.hunks(),
+            hunk({
+                id: 'c',
+                type: 'addLinesToSegment',
+                segmentId: 2,
+                startLine: 2,
+                endLine: 2,
+            }),
+        ]);
+        await ctx.agentPdfMarksService.refresh();
+
+        expect(ctx.request).toHaveBeenCalledTimes(1);
+        expect(
+            ctx.repository.ideViewModelRepository
+                .agentPdfMarks()
+                ?.marks.map((mark) => mark.hunkId)
+        ).toEqual(['a', 'b', 'c']);
+    });
+
+    test('новая правка при том же PDF спрашивается, а места прежних остаются', async () => {
+        const ctx = setup();
+        await ctx.agentPdfMarksService.refresh();
+        const c = {
+            hunkId: 'c',
+            top: { page: 1, y: 500 },
+            bottom: { page: 1, y: 520 },
+        };
+        // сервер считает заново и прежние: их места в ответе уже сдвинуты
+        ctx.request.mockImplementation(async () =>
+            ok({
+                pdfUri: PDF,
+                marks: [
+                    { ...MARKS.marks[0], top: { page: 1, y: 10 } },
+                    MARKS.marks[1],
+                    c,
+                ],
+            })
+        );
+
+        ctx.repository.ideViewModelRepository.setHunks([
+            ...ctx.repository.ideViewModelRepository.hunks(),
+            hunk({
+                id: 'c',
+                type: 'addLinesToSegment',
+                segmentId: 2,
+                startLine: 2,
+                endLine: 2,
+            }),
+        ]);
+        await ctx.agentPdfMarksService.refresh();
+
         expect(ctx.request).toHaveBeenCalledTimes(2);
+        expect(
+            ctx.repository.ideViewModelRepository.agentPdfMarks()?.marks
+        ).toEqual([...MARKS.marks, c]);
     });
 
     // на проде сразу после прогона агента сервер ещё держит сессию LaTeX:

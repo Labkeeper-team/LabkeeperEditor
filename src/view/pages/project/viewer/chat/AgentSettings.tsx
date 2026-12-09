@@ -113,6 +113,9 @@ export const AgentSettings = ({
     const pdfMarksShown = useSelector(
         (state: StorageState) => !state.persistence.agentPdfMarksHidden
     );
+    const isMarkdownProject = useSelector(
+        (state: StorageState) => state.project.mode === 'markdown'
+    );
     const askBeforeRevert = useSelector(
         (state: StorageState) => !state.persistence.skipCheckpointRevertConfirm
     );
@@ -290,7 +293,13 @@ export const AgentSettings = ({
                         {/* GH-190: отметки правок агента поверх PDF, без них места правок не запрашиваются */}
                         <SettingsSection
                             title={dictionary.agent_chat.pdf_marks}
-                            hint={dictionary.agent_chat.pdf_marks_hint}
+                            hint={
+                                // GH-323: Markdown собирается не в PDF, и отметок у него нет
+                                isMarkdownProject
+                                    ? dictionary.agent_chat
+                                          .pdf_marks_hint_markdown
+                                    : dictionary.agent_chat.pdf_marks_hint
+                            }
                         >
                             <label className="agent-settings__check">
                                 <input

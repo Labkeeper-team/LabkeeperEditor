@@ -510,6 +510,8 @@ export const en: Translations = {
             'The agent can build the document to check its changes. After a run with a build, the result opens',
         pdf_marks: 'Edits in the PDF',
         pdf_marks_shown: 'Mark agent edits in the PDF',
+        pdf_marks_hint_markdown:
+            'A green frame over the PDF shows where the agent changed the text. Edits are not marked in a Markdown project: marks are drawn only over the PDF of a LaTeX project',
         pdf_marks_hint:
             'A green frame over the PDF shows where the agent changed the text. Click it to open the edit in the editor',
         settings: 'Agent settings',

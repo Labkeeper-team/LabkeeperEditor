@@ -487,6 +487,8 @@ export interface Translations {
         pdf_marks: string;
         pdf_marks_shown: string;
         pdf_marks_hint: string;
+        /** GH-323: подсказка целиком для Markdown-проекта, у него отметок нет */
+        pdf_marks_hint_markdown: string;
         settings: string;
         settings_close: string;
         editing_locked: string;
