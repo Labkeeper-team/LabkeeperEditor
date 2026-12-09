@@ -52,12 +52,21 @@ import {
     asbukCounterLines,
     escapeBracketsAfterBreak,
     insertBeforeBeginDocument,
+    fontLines,
     latexCode,
     LatexHint,
+    LISTINGS_CYRILLIC_LINE,
+    missingCyrillicEncodingLines,
+    needsListingsCyrillic,
     providesTextCommand,
     removeAmssymb,
+    renameEnvironment,
     renewCommands,
+    replaceFontCommands,
+    replaceListingCharacters,
     replaceNonBreakingSpaces,
+    replaceUnicodeCharacters,
+    separatePrimesFromSuperscript,
     TIKZ_PACKAGE_LINE,
     wrapCyrillicIndexes,
     wrapMacrosInEnsuremath,
@@ -197,9 +206,12 @@ export class ProgramEditorService {
                     !project ||
                     this.repository.projectViewModelRepository.projectIsReadonly()
                 ) {
+                    // GH-328: класс вуза гость тоже бросает в сегмент, а текст был про картинки
+                    const errors = this.repository.dictionary.segment.errors;
                     this.repository.toast(
-                        this.repository.dictionary.segment.errors
-                            .non_authorized_paste_image,
+                        item.file?.type.startsWith('image/')
+                            ? errors.non_authorized_paste_image
+                            : errors.non_authorized_paste_file,
                         'error'
                     );
                     return;
@@ -225,10 +237,15 @@ export class ProgramEditorService {
                 const reader = new FileReader();
                 reader.onload = async function () {
                     const fileToUpload = file;
-                    const name = thisCopy.fileService.calculateNumberFile(
-                        segmentIndex + 1 + finalItemIndex,
-                        file.name
-                    );
+                    // GH-328: класс и пакет LaTeX ищет по имени, оно остаётся своим,
+                    // а новая версия того же класса заменяет прежнюю
+                    const name =
+                        kind === 'project_file'
+                            ? file.name
+                            : thisCopy.fileService.calculateNumberFile(
+                                  segmentIndex + 1 + finalItemIndex,
+                                  file.name
+                              );
                     const formData = new FormData();
                     const filename = name ?? 'Файлнейм';
                     formData.append('file', fileToUpload);
@@ -255,7 +272,23 @@ export class ProgramEditorService {
                         'ok'
                     );
 
-                    if (res.isOk) {
+                    if (res.isOk && kind === 'project_file') {
+                        await thisCopy.loaderService.loadFiles(
+                            project.projectId
+                        );
+                        thisCopy.track(Events.EVENT_SEGMENT_FILE_INSERTED, {
+                            kind,
+                            segment_type: pastedInto,
+                            placement: 'project_file',
+                        });
+                        thisCopy.repository.toast(
+                            thisCopy.repository.dictionary.segment.errors.file_uploaded_to_project.replace(
+                                '{file}',
+                                name
+                            ),
+                            'info'
+                        );
+                    } else if (res.isOk) {
                         await thisCopy.loaderService.loadFiles(
                             project.projectId
                         );
@@ -686,7 +719,15 @@ export class ProgramEditorService {
      * false, если править было нечего или нельзя
      */
     applyLatexHintFix = async (
-        hint: Pick<LatexHint, 'fix' | 'commands'>,
+        hint: Pick<
+            LatexHint,
+            | 'fix'
+            | 'commands'
+            | 'chars'
+            | 'environment'
+            | 'suggestion'
+            | 'fonts'
+        >,
         header: string
     ): Promise<boolean> => {
         const { fix } = hint;
@@ -698,6 +739,68 @@ export class ProgramEditorService {
             return false;
         }
         const segments = this.programService.getCurrentProgram().segments;
+        // GH-328: строки в свою преамбулу, без неё их некуда поставить
+        if (fix === 'add_cyrillic_encoding' || fix === 'set_cyrillic_fonts') {
+            const fonts = hint.fonts ?? [];
+            if (fix === 'set_cyrillic_fonts') {
+                await this.rewriteSegments(
+                    segments,
+                    (text) => replaceFontCommands(text, fonts),
+                    ['latex']
+                );
+            }
+            const current = this.programService.getCurrentProgram().segments;
+            const lines =
+                fix === 'add_cyrillic_encoding'
+                    ? missingCyrillicEncodingLines(current)
+                    : fontLines(current, fonts);
+            const inPreamble = lines
+                ? insertBeforeBeginDocument(current, lines)
+                : null;
+            if (inPreamble) {
+                await this.onSegmentTextEdited(
+                    inPreamble.index,
+                    inPreamble.text
+                );
+            }
+            return fix === 'set_cyrillic_fonts' || inPreamble !== null;
+        }
+        if (fix === 'fix_listings') {
+            let changed = await this.rewriteSegments(
+                segments,
+                replaceListingCharacters,
+                ['latex']
+            );
+            const current = this.programService.getCurrentProgram().segments;
+            if (needsListingsCyrillic(current)) {
+                // \lstset работает и в теле документа: без своей преамбулы встаёт в начало
+                const inPreamble = insertBeforeBeginDocument(
+                    current,
+                    LISTINGS_CYRILLIC_LINE
+                );
+                const first = current.findIndex(
+                    (segment) => segment.type === 'latex'
+                );
+                if (inPreamble) {
+                    await this.onSegmentTextEdited(
+                        inPreamble.index,
+                        inPreamble.text
+                    );
+                    changed = true;
+                } else if (first >= 0) {
+                    await this.onSegmentTextEdited(
+                        first,
+                        insertOnOwnLine(
+                            current[first].text,
+                            0,
+                            LISTINGS_CYRILLIC_LINE
+                        ).text
+                    );
+                    changed = true;
+                }
+            }
+            return changed;
+        }
         if (fix === 'add_tikz' || fix === 'add_asbuk_counter') {
             const lines =
                 fix === 'add_tikz'
@@ -736,7 +839,10 @@ export class ProgramEditorService {
             : '\\textrm';
         const commands = hint.commands ?? [];
         const rewrites: Partial<
-            Record<NonNullable<LatexHint['fix']>, (text: string) => string>
+            Record<
+                NonNullable<LatexHint['fix']>,
+                (text: string, type: SegmentType) => string
+            >
         > = {
             escape_bracket: escapeBracketsAfterBreak,
             wrap_cyrillic_index: (text) =>
@@ -746,17 +852,39 @@ export class ProgramEditorService {
             renewcommand: (text) => renewCommands(text, commands),
             remove_amssymb: removeAmssymb,
             ensuremath: (text) => wrapMacrosInEnsuremath(text, commands),
+            // GH-328
+            replace_unicode: (text, type) =>
+                replaceUnicodeCharacters(text, hint.chars ?? [], type === 'md'),
+            fix_double_superscript: separatePrimesFromSuperscript,
+            rename_environment: (text) =>
+                hint.environment && hint.suggestion
+                    ? renameEnvironment(text, hint.environment, hint.suggestion)
+                    : text,
         };
         const rewrite = rewrites[fix];
         if (!rewrite) {
             return false;
         }
+        // символы, которых нет в pdfLaTeX, бывают и в Markdown: его сервер тоже собирает LaTeX-ом
+        return this.rewriteSegments(
+            segments,
+            rewrite,
+            fix === 'replace_unicode' ? ['latex', 'md'] : ['latex']
+        );
+    };
+
+    /** Правка текста сегментов нужных типов: true, если что-то поменялось */
+    private rewriteSegments = async (
+        segments: Segment[],
+        rewrite: (text: string, type: SegmentType) => string,
+        types: SegmentType[]
+    ): Promise<boolean> => {
         let changed = false;
         for (const [index, segment] of segments.entries()) {
-            if (segment.type !== 'latex') {
+            if (!types.includes(segment.type)) {
                 continue;
             }
-            const text = rewrite(segment.text);
+            const text = rewrite(segment.text, segment.type);
             if (text !== segment.text) {
                 await this.onSegmentTextEdited(index, text);
                 changed = true;

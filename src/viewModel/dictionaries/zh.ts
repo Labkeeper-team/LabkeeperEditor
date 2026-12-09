@@ -234,6 +234,27 @@ export const zh: Translations = {
         fix_renewcommand: '\u6362\u6210 \\renewcommand',
         fix_remove_amssymb: '\u5220\u9664 amssymb',
         fix_ensuremath: '\u5305\u5728 \\ensuremath \u4E2D',
+        cyrillic_without_t2a:
+            '\u5BFC\u8A00\u533A\u6CA1\u6709\u897F\u91CC\u5C14\u5B57\u6BCD\u652F\u6301\uFF0C\u5374\u7528\u4E86\u4FC4\u6587\u5B57\u6BCD\uFF08{place}\uFF09\uFF1ApdfLaTeX \u9700\u8981 \\usepackage[T2A]{fontenc}\u3001\\usepackage[utf8]{inputenc} \u548C \\usepackage[english,russian]{babel}\u3002\u4E0B\u9762\u7684\u5927\u91CF\u9519\u8BEF\u4E5F\u7531\u6B64\u800C\u6765\u3002',
+        unicode_character:
+            'pdfLaTeX \u65E0\u6CD5\u8F93\u51FA\u5B57\u7B26 {chars}\uFF08{place}\uFF09\u3002\u6309\u94AE\u4F1A\u628A\u5E0C\u814A\u5B57\u6BCD\u548C\u7B26\u53F7\u6362\u6210\u516C\u5F0F\u547D\u4EE4\uFF08$\\alpha$\uFF09\uFF0C\u5E76\u5220\u9664\u5176\u4ED6\u5B57\u7B26\u3002\u5982\u679C\u9700\u8981\u8FD9\u4E9B\u5B57\u7B26\uFF0C\u8BF7\u7528 XeLaTeX \u7F16\u8BD1\u3002',
+        double_superscript:
+            "\u8FDE\u7EED\u4E24\u4E2A\u4E0A\u6807\uFF08{place}\uFF09\uFF1ALaTeX \u628A\u5E42\u540E\u9762\u7684\u6487\u53F7 '' \u4E5F\u5F53\u4F5C\u4E0A\u6807\u3002\u8BF7\u5728\u5B83\u4EEC\u4E4B\u95F4\u52A0 {}\uFF1A10^{-5}{}''\u3002",
+        listing_unicode:
+            '\u5728 pdfLaTeX \u4E0B\uFF0Clistings \u65E0\u6CD5\u8BFB\u53D6\u4EE3\u7801\u6E05\u5355\u4E2D\u7684\u975E ASCII \u5B57\u7B26\uFF08{place}\uFF09\uFF1A{chars}\u3002\u6309\u94AE\u4F1A\u628A\u7279\u6B8A\u8FDE\u5B57\u7B26\u548C\u5F15\u53F7\u6362\u6210\u666E\u901A\u7684\uFF0C\u5E76\u4E3A listings \u52A0\u4E0A\u897F\u91CC\u5C14\u5B57\u6BCD\u7684\u8BF4\u660E\u3002',
+        file_not_found:
+            '\u9879\u76EE\u4E2D\u6CA1\u6709\u6587\u4EF6 {file}\uFF08{place}\uFF09\u3002\u8BF7\u5728\u6587\u4EF6\u7BA1\u7406\u5668\u4E2D\u4EE5\u540C\u6837\u7684\u540D\u79F0\u4E0A\u4F20\uFF1A\u5B66\u6821\u7684\u6587\u6863\u7C7B\u6216\u5B8F\u5305\u3001\u56FE\u7247\u3001\u53C2\u8003\u6587\u732E\u3002',
+        unknown_environment:
+            '\u6CA1\u6709 {environment} \u73AF\u5883\uFF08{place}\uFF09\uFF1A\u8BF7\u68C0\u67E5\u540D\u79F0\uFF0C\u6216\u52A0\u8F7D\u5B9A\u4E49\u5B83\u7684\u5B8F\u5305\u3002',
+        font_without_cyrillic:
+            '\u6587\u6863\u5B57\u4F53\u4E2D\u6CA1\u6709\u4FC4\u6587\u5B57\u6BCD\uFF0CXeLaTeX \u4F1A\u8DF3\u8FC7\u5B83\u4EEC\u3002\u8BF7\u8BBE\u7F6E\u542B\u897F\u91CC\u5C14\u5B57\u6BCD\u7684\u5B57\u4F53\uFF1A\\setmainfont{CMU Serif}\uFF0C\u4EE3\u7801\u7528 \\setmonofont{CMU Typewriter Text}\u3002',
+        fix_add_cyrillic_encoding: '\u6DFB\u52A0\u5230\u5BFC\u8A00\u533A',
+        fix_replace_unicode: '\u66FF\u6362\u5B57\u7B26',
+        fix_double_superscript: '\u5728\u6487\u53F7\u524D\u52A0 {}',
+        fix_listings: '\u4FEE\u6B63\u4EE3\u7801\u6E05\u5355',
+        fix_open_files: '\u6253\u5F00\u6587\u4EF6',
+        fix_rename_environment: '\u6362\u6210 {suggestion}',
+        fix_set_cyrillic_fonts: '\u8BBE\u7F6E\u5B57\u4F53',
     },
     latex_compiler: {
         label: 'LaTeX 编译器',
@@ -363,6 +384,10 @@ export const zh: Translations = {
         errors: {
             image_moved_out_of_preamble:
                 '\u56FE\u7247\u4E0D\u80FD\u653E\u5728\u5BFC\u8A00\u533A\uFF08\\begin{document} \u4E4B\u524D\uFF09\uFF0C\u5426\u5219\u7F16\u8BD1\u4F1A\u5931\u8D25\u3002\u5DF2\u5C06\u5176\u653E\u5728 \\begin{document} \u4E4B\u540E',
+            non_authorized_paste_file:
+                '\u767B\u5F55\u540E\u624D\u80FD\u5411\u9879\u76EE\u4E0A\u4F20\u6587\u4EF6',
+            file_uploaded_to_project:
+                '\u6587\u4EF6 {file} \u5DF2\u4E0A\u4F20\u5230\u9879\u76EE\uFF1ALaTeX \u4F1A\u6309\u540D\u79F0\u627E\u5230\u5B83',
             non_authorized_paste_image:
                 '\u767B\u5F55\u540E\u624D\u80FD\u7C98\u8D34\u56FE\u7247',
             paste_file_not_supported:
@@ -373,6 +398,8 @@ export const zh: Translations = {
                 image: '\u56FE\u7247',
                 csv: '.csv \u8868\u683C',
                 tex: '.tex \u6587\u4EF6',
+                project_file:
+                    'LaTeX \u6587\u6863\u7C7B\u548C\u5B8F\u5305\uFF08.cls\u3001.sty\u3001.bib\uFF09',
                 and: '\u548C',
             },
             paste_tex_markdown_project:

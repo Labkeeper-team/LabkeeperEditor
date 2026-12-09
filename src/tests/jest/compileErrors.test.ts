@@ -1,6 +1,7 @@
 import { CompileError, CompileErrorResult } from '../../model/domain.ts';
 import { en } from '../../viewModel/dictionaries/en.ts';
 import {
+    collapseRepeatedErrors,
     compileErrorsPrompt,
     describeCompileError,
     requiresXelatex,
@@ -153,4 +154,35 @@ describe('requiresXelatex', () => {
             ])
         ).toBe(false);
     });
+});
+
+// GH-328: одна причина даёт сотни одинаковых ошибок, за ними не видно остальных
+test('repeated LaTeX errors of one place collapse into one row with a count', () => {
+    const latexError = (latexErrorMessage: string, line: number) =>
+        ({
+            code: CompileError.LATEX_ERROR,
+            payload: { segmentId: null, line, latexErrorMessage },
+        }) as unknown as CompileErrorResult;
+    const variable = {
+        code: CompileError.NO_SUCH_VARIABLE,
+        payload: { segmentId: 1, line: 1, variable: 'x' },
+    } as unknown as CompileErrorResult;
+
+    const rows = collapseRepeatedErrors([
+        latexError('Undefined control sequence.', 46),
+        latexError('LaTeX Error: Missing \\begin{document}.', 46),
+        latexError('Undefined control sequence.', 47),
+        variable,
+        variable,
+        latexError('Undefined control sequence.', 48),
+    ]);
+
+    expect(rows.map(({ error, count }) => [error.payload.line, count])).toEqual(
+        [
+            [46, 3],
+            [46, 1],
+            [1, 1],
+            [1, 1],
+        ]
+    );
 });

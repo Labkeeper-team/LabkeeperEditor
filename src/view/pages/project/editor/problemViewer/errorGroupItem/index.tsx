@@ -8,7 +8,10 @@ import { ExpandIcon } from '../../../../../icons';
 import './style.scss';
 import { useSelector } from 'react-redux';
 import { useDictionary } from '../../../../../store/selectors/translations';
-import { describeErrorGroup } from '../../../../../../viewModel/utils/compileErrors.ts';
+import {
+    collapseRepeatedErrors,
+    describeErrorGroup,
+} from '../../../../../../viewModel/utils/compileErrors.ts';
 
 export const ErrorGroupedItem = (props: {
     segmentId: number | null;
@@ -52,15 +55,17 @@ export const ErrorGroupedItem = (props: {
                         paddingLeft: 13,
                     }}
                 >
-                    {props.errors.map((err, index) => {
-                        return (
+                    {/* GH-328: одинаковые ошибки одной строкой с числом повторов */}
+                    {collapseRepeatedErrors(props.errors).map(
+                        ({ error, count }, index) => (
                             <ErrorItem
-                                key={`${err.code}-${index}`}
-                                code={err.code}
-                                payload={err.payload}
+                                key={`${error.code}-${index}`}
+                                code={error.code}
+                                payload={error.payload}
+                                count={count}
                             />
-                        );
-                    })}
+                        )
+                    )}
                 </div>
             ) : null}
         </div>

@@ -1,4 +1,6 @@
 import { CompileErrorResult } from '../../../../../../model/domain';
 
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface ErrorItemProps extends CompileErrorResult {}
+export interface ErrorItemProps extends CompileErrorResult {
+    /** GH-328: сколько раз подряд пришла та же ошибка */
+    count?: number;
+}

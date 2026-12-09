@@ -205,6 +205,20 @@ export interface Translations {
         fix_renewcommand: string;
         fix_remove_amssymb: string;
         fix_ensuremath: string;
+        cyrillic_without_t2a: string;
+        unicode_character: string;
+        double_superscript: string;
+        listing_unicode: string;
+        file_not_found: string;
+        unknown_environment: string;
+        font_without_cyrillic: string;
+        fix_add_cyrillic_encoding: string;
+        fix_replace_unicode: string;
+        fix_double_superscript: string;
+        fix_listings: string;
+        fix_open_files: string;
+        fix_rename_environment: string;
+        fix_set_cyrillic_fonts: string;
     };
     latex_compiler: {
         label: string;
@@ -325,6 +339,10 @@ export interface Translations {
         hide_infl_assignment_with_values: string;
         errors: {
             non_authorized_paste_image: string;
+            /** GH-328: гость бросил в сегмент не картинку */
+            non_authorized_paste_file: string;
+            /** GH-328: класс или пакет лёг в проект под своим именем */
+            file_uploaded_to_project: string;
             /** GH-319: картинка из преамбулы переехала за \begin{document} */
             image_moved_out_of_preamble: string;
             paste_file_not_supported: string;
@@ -333,6 +351,7 @@ export interface Translations {
                 image: string;
                 csv: string;
                 tex: string;
+                project_file: string;
                 and: string;
             };
             paste_tex_markdown_project: string;

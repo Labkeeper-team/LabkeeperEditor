@@ -36,9 +36,22 @@ test('latex-segment-takes-tex-only-in-a-latex-project', () => {
     expect(segmentAcceptedFileKinds('latex', 'latex')).toEqual([
         'image',
         'tex',
+        'project_file',
     ]);
     // в проекте Markdown LaTeX не компилируется, и \input там ничего не подключит
     expect(segmentAcceptedFileKinds('latex', 'markdown')).toEqual(['image']);
+});
+
+// GH-328: класс вуза, брошенный в сегмент, ложится в проект под своим именем
+test.each([
+    'mospolytech-report.cls',
+    'gost.sty',
+    'refs.bib',
+    'gost.bst',
+    'plot.py',
+])('%s-is-a-project-file', (name) => {
+    expect(segmentFileKind(name, '')).toBe('project_file');
+    expect(segmentFileSnippet('project_file', 'latex', 'u', name)).toBe('');
 });
 
 test('markdown-takes-images-and-other-segments-take-nothing', () => {
