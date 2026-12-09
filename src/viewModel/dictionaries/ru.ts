@@ -917,7 +917,7 @@ export const ru: Translations = {
             sessionExpired: 'Сессия истекла',
             internalError:
                 'Внутренняя ошибка.\nМы обязательно исправим ее в ближайшее время!',
-            tooBigFile: 'Файл слишком большой. Максимум ${replace1} Мб',
+            tooBigFile: 'Файл слишком большой',
             notSupported: 'Формат файла не поддерживается',
             notEnoughRights: 'Не хватает прав для просмотра проекта',
             notFound: 'Такого проекта не существует',
