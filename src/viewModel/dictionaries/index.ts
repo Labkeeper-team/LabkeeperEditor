@@ -550,6 +550,8 @@ export interface Translations {
             PromptTooLong: string;
             QuotaExceeded: string;
             UnknownError: string;
+            /** GH-335: модель недоступна у провайдера */
+            ProviderUnavailable: string;
             timeout: string;
             disconnected: string;
             connect_failed: string;

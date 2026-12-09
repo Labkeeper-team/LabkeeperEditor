@@ -588,6 +588,8 @@ export const en: Translations = {
             QuotaExceeded:
                 'The agent was stopped: it tried to create a file larger than allowed or to add more segments than allowed. What it managed to change before that is already in the document',
             UnknownError: 'Something went wrong. Please try again',
+            ProviderUnavailable:
+                'The AI provider is unavailable right now. It is not about your document or your balance: try again in a few minutes',
             timeout:
                 'The agent did not finish within ten minutes. Please try again',
             disconnected:

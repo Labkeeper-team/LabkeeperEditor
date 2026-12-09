@@ -479,6 +479,7 @@ test.each([
     ['Locked'],
     ['UnauthorizedLimitExceeded'],
     ['PromptTooLong'],
+    ['ProviderUnavailable'],
     ['UnknownError'],
 ] as const)('agent-stop-reason-%s-shows-error', async (stopReason) => {
     const ctx = setup();
@@ -493,6 +494,30 @@ test.each([
         reason: stopReason,
     });
     expect(ctx.repository.chatViewModelRepository.requestState()).toBe('error');
+});
+
+// GH-335: провайдер модели лежит. Это не сбой фронта и не повод входить: в Sentry не идёт
+test('agent-stop-reason-ProviderUnavailable-is-not-reported-as-a-bug', async () => {
+    const ctx = setup(false);
+    const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+    ctx.repository.chatViewModelRepository.setInput('привет');
+
+    await ctx.agentChatService.onPromptSubmit();
+    await emit(ctx, {
+        kind: 'finished',
+        message: null,
+        stopReason: 'ProviderUnavailable',
+        program: oneSegment('не применять'),
+    });
+
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AGENT_FAILED,
+        expect.objectContaining({ reason: 'ProviderUnavailable' })
+    );
+    // окно входа не открывается: вход провайдера не вернёт
+    expect(ctx.repository.authViewModelRepository.currentView()).toBe('closed');
+    expect(segmentText(ctx)).not.toBe('не применять');
 });
 
 // токены кончились посреди прогона: итог агента идёт ответом, под ним ошибка с покупкой

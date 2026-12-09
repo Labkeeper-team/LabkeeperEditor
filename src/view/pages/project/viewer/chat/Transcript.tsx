@@ -105,9 +105,12 @@ const ErrorBlock = ({
     const navigate = useNavigate();
     const stop = dictionary.agent_chat.stop as Record<string, string>;
     // вход меняет дело только там, где отказал сам агент: под обрывом связи и
-    // неудачей сохранения он ничего не снимает и выглядел бы разводом на регистрацию
+    // неудачей сохранения он ничего не снимает и выглядел бы разводом на регистрацию.
+    // GH-335: недоступный провайдер вход тоже не вернёт
     const offerLogin =
-        !isAuthenticated && (AGENT_STOP_REASONS as string[]).includes(reason);
+        !isAuthenticated &&
+        reason !== 'ProviderUnavailable' &&
+        (AGENT_STOP_REASONS as string[]).includes(reason);
     // вход снимает только лимит для незарегистрированных: под остальными отказами
     // тот же запрос упрётся в то же самое и после входа, обещать это нельзя
     const loginHint =

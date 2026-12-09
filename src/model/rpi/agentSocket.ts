@@ -42,6 +42,8 @@ export type AgentStopReason =
     | 'PromptTooLong'
     /** Агент попытался превысить лимит файла или сегментов, его остановили, сделанное сохранено */
     | 'QuotaExceeded'
+    /** GH-335: модель недоступна у провайдера (LabkeeperServer#776), документ ни при чём */
+    | 'ProviderUnavailable'
     | 'UnknownError';
 
 export const AGENT_STOP_REASONS: AgentStopReason[] = [
@@ -54,6 +56,7 @@ export const AGENT_STOP_REASONS: AgentStopReason[] = [
     'Locked',
     'PromptTooLong',
     'QuotaExceeded',
+    'ProviderUnavailable',
     'UnknownError',
 ];
 

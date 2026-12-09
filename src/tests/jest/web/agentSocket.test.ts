@@ -436,7 +436,7 @@ test('unknown-stop-reason-becomes-an-error-not-a-success', async () => {
     });
 });
 
-test.each([['PromptTooLong'], ['QuotaExceeded']])(
+test.each([['PromptTooLong'], ['QuotaExceeded'], ['ProviderUnavailable']])(
     'known-stop-reason-%s-passes-through-as-is',
     async (stopReason) => {
         const handlers = makeHandlers();
