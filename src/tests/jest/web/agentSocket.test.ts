@@ -433,7 +433,27 @@ test('unknown-stop-reason-becomes-an-error-not-a-success', async () => {
         kind: 'finished',
         message: null,
         stopReason: 'UnknownError',
+        unknownStopReason: 'SomethingNew',
     });
+});
+
+// GH-320: кадр без причины тоже сбой контракта, и его надо отличать от UnknownError сервера
+test('agent-finished-without-a-stop-reason-keeps-that-fact', async () => {
+    const handlers = makeHandlers();
+    new WebAgentSocket().startAgent('project-42', PARAMS, handlers);
+    const socket = lastSocket();
+    socket.fireOpen();
+
+    socket.fireMessage({ type: 'agentFinished', message: null });
+    await flush();
+
+    expect(handlers.onEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+            kind: 'finished',
+            stopReason: 'UnknownError',
+            unknownStopReason: 'undefined',
+        })
+    );
 });
 
 test.each([['PromptTooLong'], ['QuotaExceeded'], ['ProviderUnavailable']])(

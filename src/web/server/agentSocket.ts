@@ -41,21 +41,25 @@ type ServerFrame = {
 
 /**
  * Причина, которой фронт не знает, считается ошибкой. Иначе новая причина с
- * сервера молча прошла бы как успех, а гостю применилась бы программа
+ * сервера молча прошла бы как успех, а гостю применилась бы программа.
+ * Присланное значение сохраняется: без него в отчёте видна только UnknownError
  */
-function toStopReason(value: unknown): AgentStopReason {
+function toStopReason(value: unknown): {
+    stopReason: AgentStopReason;
+    unknownStopReason?: string;
+} {
     if (AGENT_STOP_REASONS.includes(value as AgentStopReason)) {
-        return value as AgentStopReason;
+        return { stopReason: value as AgentStopReason };
     }
-    if (value != null) {
-        logBreadcrumb(
-            'agent',
-            'unknown stop reason',
-            { stopReason: String(value) },
-            'warning'
-        );
-    }
-    return 'UnknownError';
+    const unknownStopReason =
+        typeof value === 'string' ? value : String(JSON.stringify(value));
+    logBreadcrumb(
+        'agent',
+        'unknown stop reason',
+        { stopReason: unknownStopReason },
+        'warning'
+    );
+    return { stopReason: 'UnknownError', unknownStopReason };
 }
 
 /** Поле значения, если это объект: у null, строки и числа полей нет */
@@ -125,7 +129,7 @@ function toEvent(frame: ServerFrame): AgentEvent | null {
             return {
                 kind: 'finished',
                 message: frame.message ?? null,
-                stopReason: toStopReason(frame.stopReason),
+                ...toStopReason(frame.stopReason),
                 program: frame.program,
                 hunks: frame.hunks,
                 contextTokens: asTokenCount(frame.contextTokens),
