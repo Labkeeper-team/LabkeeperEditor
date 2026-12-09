@@ -302,6 +302,8 @@ export const en: Translations = {
                 'The copy was created, but its tags could not be copied',
             download_failed: 'Could not download the archive',
             rename_failed: 'Could not rename the project',
+            rename_busy:
+                'The agent is working on the project. Try renaming it in a few seconds',
             delete_failed: 'Could not delete the project',
             copy_link_failed: 'Could not copy the link',
             project_busy:
@@ -592,6 +594,8 @@ export const en: Translations = {
                 'Could not connect to the agent. Check your network and try again',
             save_failed:
                 'Could not save the document before the run. The agent would work on an outdated version, so the run was cancelled',
+            save_locked:
+                'The agent is still finishing the previous request, so the document cannot be saved yet. Try again in a few seconds',
             sync_failed:
                 'Could not check the document against the server after the previous run. The run was cancelled so that the agent changes are not overwritten, reload the page and try again',
             aborted:

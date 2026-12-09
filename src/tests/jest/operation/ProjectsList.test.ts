@@ -17,7 +17,7 @@ import {
     sortProjects,
 } from '../../../viewModel/domain/projectsFilter.ts';
 import { tagColors } from '../../../view/pages/projects/tagColors.ts';
-import { mockContext, USER_ID } from '../common.ts';
+import { mockContext, USER_ID, withoutLockPauses } from '../common.ts';
 
 const collator = new Intl.Collator(['en', 'ru'], {
     sensitivity: 'base',
@@ -780,6 +780,56 @@ test('a-failed-rename-says-so', async () => {
     expect(lastToast(ctx)?.message).toBe(
         ctx.repository.dictionary.projects.errors.rename_failed
     );
+});
+
+// GH-318: проект держит прогон агента: повторяем коротко, а потом говорим, что он занят
+test('a-rename-refused-by-the-agent-lock-says-the-project-is-busy', async () => {
+    const ctx = setup();
+    ctx.rpi.setTitleRequest = jest.fn().mockResolvedValue(fail(423));
+    const failCallback = jest.fn();
+
+    await withoutLockPauses(() =>
+        ctx.projectPageService.onProjectTitleChanged(
+            'a',
+            'Другое',
+            () => undefined,
+            failCallback
+        )
+    );
+
+    expect(ctx.rpi.setTitleRequest).toHaveBeenCalledTimes(3);
+    expect(failCallback).toHaveBeenCalled();
+    expect(lastToast(ctx)?.message).toBe(
+        ctx.repository.dictionary.projects.errors.rename_busy
+    );
+});
+
+test('a-rename-goes-through-once-a-short-lock-is-released', async () => {
+    const ctx = setup();
+    ctx.rpi.setTitleRequest = jest
+        .fn()
+        .mockResolvedValueOnce(fail(423))
+        .mockResolvedValue(ok({}));
+    ctx.rpi.getAllProjectsRequest = jest.fn().mockResolvedValue(
+        ok({
+            projects: LIST.map((p) =>
+                p.projectId === 'a' ? { ...p, title: 'Другое' } : p
+            ).reverse(),
+        })
+    );
+    const okCallback = jest.fn();
+
+    await withoutLockPauses(() =>
+        ctx.projectPageService.onProjectTitleChanged(
+            'a',
+            'Другое',
+            okCallback,
+            () => undefined
+        )
+    );
+
+    expect(okCallback).toHaveBeenCalled();
+    expect(ctx.listed('a').title).toBe('Другое');
 });
 
 test('delete-is-sent-once-and-a-failure-is-reported', async () => {

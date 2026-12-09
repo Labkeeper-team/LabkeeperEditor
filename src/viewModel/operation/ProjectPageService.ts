@@ -27,6 +27,7 @@ import { HunkService } from './HunkService.ts';
 import { EditingLockService } from '../domain/EditingLockService.ts';
 import { segmentCreateEvent, trackEvent } from '../utils/observerContext.ts';
 import { ProjectListWrites } from '../domain/ProjectListWrites.ts';
+import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
 
 // в имени файла не бывает этих знаков ни на одной системе
 const UNSAFE_FILE_NAME = /[\\/:*?"<>|]+/g;
@@ -385,7 +386,9 @@ export class ProjectPageService {
         failCallback: () => void
     ): Promise<boolean> => {
         const result = await this.projectWrites.run(projectId, 'title', () =>
-            this.rpi.setTitleRequest(projectId, titleToSend)
+            retryWhileLocked(() =>
+                this.rpi.setTitleRequest(projectId, titleToSend)
+            )
         );
         if (result.isUnauth) {
             // об истёкшей сессии могли уже сказать из-за другого запроса
@@ -403,8 +406,12 @@ export class ProjectPageService {
             return false;
         }
         if (!result.isOk) {
+            const errors = this.repository.dictionary.projects.errors;
+            // GH-318: проект держит прогон агента, это пройдёт само
             this.repository.toast(
-                this.repository.dictionary.projects.errors.rename_failed,
+                result.code === HTTP_LOCKED
+                    ? errors.rename_busy
+                    : errors.rename_failed,
                 'error'
             );
             failCallback();

@@ -223,7 +223,7 @@ const RPI_CASES: RpiCase[] = [
         method: 'setTitleRequest',
         source: 'project',
         scoped: true,
-        expects423: false,
+        expects423: true,
         call: (rpi) => rpi.setTitleRequest(PROJECT_ID, 'title'),
     },
     {

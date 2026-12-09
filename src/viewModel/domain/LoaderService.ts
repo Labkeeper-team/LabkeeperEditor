@@ -4,6 +4,7 @@ import { Rpi } from '../../model/rpi';
 import { IdeService } from './IdeService.ts';
 import { ProgramService } from '../../model/service/ProgramService.ts';
 import { ProjectListWrites } from './ProjectListWrites.ts';
+import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
 
 export class LoaderService {
     rpi: Rpi;
@@ -14,6 +15,8 @@ export class LoaderService {
     /** Когда по часам правок ушёл запрос, чей список сейчас показан */
     private shownListRequestedAt = 0;
     private saveProgramRequested = false;
+    /** GH-318: последнее сохранение программы не прошло, потому что проект держит агент */
+    private programSaveLocked = false;
 
     constructor(
         rpi: Rpi,
@@ -84,6 +87,9 @@ export class LoaderService {
         }
     };
 
+    /** GH-318: сохранение отклонено кодом 423, пока проект держит прогон агента */
+    programSaveWasLocked = () => this.programSaveLocked;
+
     private saveCurrentProgram = async (): Promise<void> => {
         this.programService.gap();
         const savedProgram = structuredClone(
@@ -102,6 +108,7 @@ export class LoaderService {
             return;
         }
         if (project) {
+            this.programSaveLocked = false;
             // GH-295: сервер заменяет программу целиком и версию не сверяет. Копия без
             // своих правок могла устареть (второе окно, правки агента), и её отправка
             // затёрла бы то, что уже лежит на сервере
@@ -112,10 +119,11 @@ export class LoaderService {
                 return;
             }
             ide.setSaveProjectRequestState('loading');
-            const result = await this.rpi.saveProgramRequest(
-                project.projectId,
-                savedProgram
+            // короткий замок снимается за доли секунды, прогон агента держит дольше
+            const result = await retryWhileLocked(() =>
+                this.rpi.saveProgramRequest(project.projectId, savedProgram)
             );
+            this.programSaveLocked = result.code === HTTP_LOCKED;
             if (result.isUnauth) {
                 this.repository.toast(
                     this.repository.dictionary.filemanager.errors
