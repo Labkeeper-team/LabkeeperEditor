@@ -70,6 +70,82 @@
 
     <body>
         <div id="root"></div>
+        <script>
+            // GH-329: старый Safari не разбирает сборку редактора, и вместо
+            // интерфейса оставался пустой тёмный экран. Синтаксис ниже нужен
+            // сборке (поля и приватные методы классов, ?. и ??=): если браузер
+            // его не знает, говорим об этом, а приложение не запускается.
+            // Скрипт на ES5: он обязан выполниться именно там, где сборка не может
+            (function () {
+                var probes = [
+                    'a?.b',
+                    'a ?? b',
+                    'a ??= b',
+                    'class A { x = 1; static y = 2; #z = 3; #m() {} }',
+                ];
+                var unsupported = false;
+                for (var i = 0; i < probes.length && !unsupported; i++) {
+                    try {
+                        new Function(probes[i]);
+                    } catch (error) {
+                        unsupported = error instanceof SyntaxError;
+                    }
+                }
+                if (!unsupported) {
+                    return;
+                }
+                window.__LABKEEPER_UNSUPPORTED_BROWSER__ = true;
+                var texts = {
+                    ru: [
+                        'Браузер устарел',
+                        'Редактор Labkeeper работает в Safari 15 и новее. На iPhone и iPad нужна iOS 15 или новее: другие браузеры там используют тот же движок Safari, поэтому они не помогут. На компьютере подойдёт свежий Chrome, Firefox, Safari или Edge.',
+                        'Обновите систему или откройте Labkeeper на другом устройстве.',
+                    ],
+                    en: [
+                        'Your browser is too old',
+                        'The Labkeeper editor works in Safari 15 and newer. iPhone and iPad need iOS 15 or newer: other browsers there use the same Safari engine, so they will not help. On a computer, a recent Chrome, Firefox, Safari or Edge will do.',
+                        'Update the system or open Labkeeper on another device.',
+                    ],
+                    zh: [
+                        '浏览器版本过旧',
+                        'Labkeeper 编辑器需要 Safari 15 或更新版本。iPhone 和 iPad 需要 iOS 15 或更新版本：那里的其他浏览器使用同样的 Safari 引擎，因此无济于事。在电脑上可以使用较新的 Chrome、Firefox、Safari 或 Edge。',
+                        '请更新系统，或在其他设备上打开 Labkeeper。',
+                    ],
+                };
+                var language = '';
+                try {
+                    language = localStorage.getItem('labkeeper_lang') || '';
+                } catch (error) {
+                    language = '';
+                }
+                if (!texts[language]) {
+                    var browser = (navigator.language || '').toLowerCase();
+                    language =
+                        browser.indexOf('ru') >= 0
+                            ? 'ru'
+                            : browser.indexOf('zh') === 0
+                              ? 'zh'
+                              : 'en';
+                }
+                var text = texts[language];
+                var card = document.createElement('div');
+                card.className = 'unsupported-browser';
+                card.setAttribute('role', 'alert');
+                card.style.cssText =
+                    'box-sizing:border-box;width:calc(100% - 32px);max-width:480px;' +
+                    'margin:15vh auto 0;padding:24px;border-radius:12px;' +
+                    'background:#fff;color:#0e1621;font:16px/1.5 -apple-system,Helvetica,Arial,sans-serif';
+                for (var line = 0; line < text.length; line++) {
+                    var element = document.createElement(line ? 'p' : 'h1');
+                    element.style.cssText = line
+                        ? 'margin:12px 0 0'
+                        : 'margin:0;font-size:22px';
+                    element.appendChild(document.createTextNode(text[line]));
+                    card.appendChild(element);
+                }
+                document.getElementById('root').appendChild(card);
+            })();
+        </script>
         <!--
         Код для настройки яндекс метрики.
         Важно, что нужно обновлять номер счетчика не только здесь, но и в

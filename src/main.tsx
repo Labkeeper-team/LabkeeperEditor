@@ -37,8 +37,14 @@ export const { controller } = setupContext(
     new WebVoiceRecorder()
 );
 
-createRoot(document.getElementById('root')!, reactRootErrorOptions()).render(
-    <StrictMode>
-        <App />
-    </StrictMode>
-);
+// GH-329: браузер не знает синтаксиса сборки, вместо интерфейса уведомление из index.html
+if (!window.__LABKEEPER_UNSUPPORTED_BROWSER__) {
+    createRoot(
+        document.getElementById('root')!,
+        reactRootErrorOptions()
+    ).render(
+        <StrictMode>
+            <App />
+        </StrictMode>
+    );
+}
