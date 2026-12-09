@@ -246,6 +246,12 @@ export const ru: Translations = {
         fix_open_files: 'Открыть файлы',
         fix_rename_environment: 'Заменить на {suggestion}',
         fix_set_cyrillic_fonts: 'Задать шрифты',
+        back_to_pdflatex:
+            'Документ написан для pdfLaTeX: в преамбуле T2A или inputenc, а fontspec нет. Под XeLaTeX у шрифта нет русских букв, и они пропадают. Верните pdfLaTeX.',
+        polyglossia_with_pdflatex:
+            'polyglossia работает только в XeLaTeX ({place}), а остальная преамбула написана для pdfLaTeX (T2A, inputenc). Переключать на XeLaTeX не нужно: там пропадёт кириллица. Замените polyglossia на babel.',
+        fix_use_pdflatex: 'Вернуть pdfLaTeX',
+        fix_replace_polyglossia: 'Заменить на babel',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',

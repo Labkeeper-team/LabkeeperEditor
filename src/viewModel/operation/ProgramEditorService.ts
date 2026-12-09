@@ -50,6 +50,9 @@ import {
 } from '../utils/segmentFileInsertion.ts';
 import {
     asbukCounterLines,
+    BABEL_LINE,
+    needsBabel,
+    removePolyglossia,
     escapeBracketsAfterBreak,
     insertBeforeBeginDocument,
     fontLines,
@@ -739,6 +742,36 @@ export class ProgramEditorService {
             return false;
         }
         const segments = this.programService.getCurrentProgram().segments;
+        // GH-313: документ написан для pdfLaTeX, под XeLaTeX у шрифта нет кириллицы
+        if (fix === 'use_pdflatex') {
+            this.track(Events.EVENT_LATEX_COMPILER_CHANGED, {
+                compiler: 'pdflatex',
+                source: 'error_hint',
+            });
+            this.programService.changeLatexCompiler('pdflatex');
+            this.hunkService?.acceptProjectParameterHunks();
+            this.repository.ideViewModelRepository.markProgramChanged();
+            this.ideService.onProgramUpdated();
+            return true;
+        }
+        if (fix === 'replace_polyglossia') {
+            const changed = await this.rewriteSegments(
+                segments,
+                removePolyglossia,
+                ['latex']
+            );
+            const current = this.programService.getCurrentProgram().segments;
+            const inPreamble = needsBabel(current)
+                ? insertBeforeBeginDocument(current, BABEL_LINE)
+                : null;
+            if (inPreamble) {
+                await this.onSegmentTextEdited(
+                    inPreamble.index,
+                    inPreamble.text
+                );
+            }
+            return changed || inPreamble !== null;
+        }
         // GH-328: строки в свою преамбулу, без неё их некуда поставить
         if (fix === 'add_cyrillic_encoding' || fix === 'set_cyrillic_fonts') {
             const fonts = hint.fonts ?? [];

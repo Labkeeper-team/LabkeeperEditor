@@ -241,6 +241,12 @@ export const en: Translations = {
         fix_open_files: 'Open files',
         fix_rename_environment: 'Replace with {suggestion}',
         fix_set_cyrillic_fonts: 'Set the fonts',
+        back_to_pdflatex:
+            'The document is written for pdfLaTeX: the preamble has T2A or inputenc and no fontspec. Under XeLaTeX the font has no Cyrillic letters, and they disappear. Switch back to pdfLaTeX.',
+        polyglossia_with_pdflatex:
+            'polyglossia only works in XeLaTeX ({place}), while the rest of the preamble is written for pdfLaTeX (T2A, inputenc). Do not switch to XeLaTeX: Cyrillic would disappear there. Replace polyglossia with babel.',
+        fix_use_pdflatex: 'Switch back to pdfLaTeX',
+        fix_replace_polyglossia: 'Replace with babel',
     },
     latex_compiler: {
         label: 'LaTeX compiler',

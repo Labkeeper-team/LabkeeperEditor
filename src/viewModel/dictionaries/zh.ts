@@ -255,6 +255,12 @@ export const zh: Translations = {
         fix_open_files: '\u6253\u5F00\u6587\u4EF6',
         fix_rename_environment: '\u6362\u6210 {suggestion}',
         fix_set_cyrillic_fonts: '\u8BBE\u7F6E\u5B57\u4F53',
+        back_to_pdflatex:
+            '\u8BE5\u6587\u6863\u662F\u4E3A pdfLaTeX \u7F16\u5199\u7684\uFF1A\u5BFC\u8A00\u533A\u6709 T2A \u6216 inputenc\uFF0C\u6CA1\u6709 fontspec\u3002\u5728 XeLaTeX \u4E0B\u5B57\u4F53\u6CA1\u6709\u4FC4\u6587\u5B57\u6BCD\uFF0C\u5B83\u4EEC\u4F1A\u6D88\u5931\u3002\u8BF7\u5207\u56DE pdfLaTeX\u3002',
+        polyglossia_with_pdflatex:
+            'polyglossia \u53EA\u80FD\u5728 XeLaTeX \u4E2D\u4F7F\u7528\uFF08{place}\uFF09\uFF0C\u800C\u5BFC\u8A00\u533A\u5176\u4F59\u90E8\u5206\u662F\u4E3A pdfLaTeX \u7F16\u5199\u7684\uFF08T2A\u3001inputenc\uFF09\u3002\u4E0D\u8981\u5207\u6362\u5230 XeLaTeX\uFF1A\u90A3\u6837\u897F\u91CC\u5C14\u5B57\u6BCD\u4F1A\u6D88\u5931\u3002\u8BF7\u628A polyglossia \u6362\u6210 babel\u3002',
+        fix_use_pdflatex: '\u5207\u56DE pdfLaTeX',
+        fix_replace_polyglossia: '\u6362\u6210 babel',
     },
     latex_compiler: {
         label: 'LaTeX 编译器',

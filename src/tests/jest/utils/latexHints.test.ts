@@ -14,6 +14,8 @@ import {
     missingCyrillicEncodingLines,
     nearestEnvironment,
     needsListingsCyrillic,
+    pdflatexDocumentWithPolyglossia,
+    removePolyglossia,
     renameEnvironment,
     replaceFontCommands,
     replaceListingCharacters,
@@ -809,6 +811,112 @@ describe('GH-328 five more frequent LaTeX errors', () => {
         expect(
             replaceFontCommands('\\setmainfont[Ligatures=TeX]{Arial}', ['main'])
         ).toBe('\\setmainfont{CMU Serif}');
+    });
+});
+
+// GH-313: тексты ошибок сняты гостевой сборкой на проде 09.12.2026
+describe('GH-313 pdfLaTeX document under XeLaTeX and back', () => {
+    const FOR_PDFLATEX =
+        '\\documentclass{report}\n\\usepackage[T2A]{fontenc}\n\\usepackage[utf8]{inputenc}\n\\usepackage[russian]{babel}\n\\begin{document}\nПривет\n\\end{document}';
+
+    test('XeLaTeX drops Cyrillic of a pdfLaTeX preamble: switch back', () => {
+        const found = hints(
+            latex(FOR_PDFLATEX),
+            [
+                'Missing character: There is no П ("41F) in font larm1000.',
+                'Missing character: There is no и ("438) in font larm1000.',
+            ],
+            'xelatex'
+        );
+        expect(found).toContainEqual({
+            kind: 'back_to_pdflatex',
+            fix: 'use_pdflatex',
+        });
+        expect(kinds(found)).not.toContain('font_without_cyrillic');
+    });
+
+    test('T2A breaking in t2aenc.dfu under XeLaTeX: switch back too', () => {
+        expect(
+            kinds(
+                detectLatexHints({
+                    segments: latex(FOR_PDFLATEX),
+                    errors: [
+                        {
+                            code: 700,
+                            payload: {
+                                segmentId: null,
+                                line: 46,
+                                latexFile:
+                                    'usr/local/texlive/2025/texmf-dist/tex/latex/base/t2aenc.dfu',
+                                latexErrorMessage:
+                                    'Undefined control sequence.',
+                            },
+                        } as unknown as CompileErrorResult,
+                    ],
+                    compiler: 'xelatex',
+                })
+            )
+        ).toContain('back_to_pdflatex');
+    });
+
+    test('no Cyrillic setup at all under XeLaTeX: fontspec and CMU fonts', () => {
+        const segments = latex(
+            '\\documentclass{article}\n\\begin{document}\nПривет\n\\end{document}'
+        );
+        expect(
+            hints(
+                segments,
+                [
+                    'Missing character: There is no П (U+041F) in font [lmroman10-regular]:.',
+                ],
+                'xelatex'
+            )
+        ).toContainEqual({
+            kind: 'font_without_cyrillic',
+            fix: 'set_cyrillic_fonts',
+            fonts: ['main'],
+        });
+        expect(fontLines(segments, ['main'])).toBe(
+            '\\usepackage{fontspec}\n\\setmainfont{CMU Serif}'
+        );
+    });
+
+    const POLYGLOSSIA_FOR_PDFLATEX =
+        '\\documentclass{report}\n\\usepackage[T2A]{fontenc}\n\\usepackage[utf8]{inputenc}\n\\usepackage{polyglossia}\n\\setdefaultlanguage{russian}\n\\setotherlanguage{english}\n\\begin{document}\nПривет\n\\end{document}';
+    const FONTSPEC_ERROR =
+        'Package fontspec Error: The fontspec package requires either XeTeX or LuaTeX.';
+
+    test('polyglossia in a pdfLaTeX preamble: babel instead of XeLaTeX', () => {
+        expect(
+            hints(latex(POLYGLOSSIA_FOR_PDFLATEX), [FONTSPEC_ERROR])
+        ).toContainEqual({
+            kind: 'polyglossia_with_pdflatex',
+            fix: 'replace_polyglossia',
+            segment: 1,
+            line: 4,
+        });
+        expect(
+            pdflatexDocumentWithPolyglossia(latex(POLYGLOSSIA_FOR_PDFLATEX))
+        ).toBe(true);
+    });
+
+    test('polyglossia with its own fonts is a XeLaTeX document', () => {
+        const xelatexDocument = POLYGLOSSIA_FOR_PDFLATEX.replace(
+            '\\setdefaultlanguage{russian}',
+            '\\setdefaultlanguage{russian}\n\\setmainfont{CMU Serif}'
+        );
+        expect(
+            kinds(hints(latex(xelatexDocument), [FONTSPEC_ERROR]))
+        ).not.toContain('polyglossia_with_pdflatex');
+        expect(pdflatexDocumentWithPolyglossia(latex(xelatexDocument))).toBe(
+            false
+        );
+    });
+
+    test('polyglossia lines go away', () => {
+        expect(removePolyglossia(POLYGLOSSIA_FOR_PDFLATEX)).toBe(
+            '\\documentclass{report}\n\\usepackage[T2A]{fontenc}\n\\usepackage[utf8]{inputenc}\n\\begin{document}\nПривет\n\\end{document}'
+        );
     });
 });
 

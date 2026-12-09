@@ -6,6 +6,7 @@ import {
     Segment,
 } from '../../model/domain.ts';
 import type { Translations } from '../dictionaries';
+import { requiresXelatex } from './compileErrors.ts';
 
 /**
  * GH-316: подсказки к частым ошибкам LaTeX. Новички, часто с телефона и с
@@ -38,7 +39,10 @@ export type LatexHintKind =
     | 'listing_unicode'
     | 'file_not_found'
     | 'unknown_environment'
-    | 'font_without_cyrillic';
+    | 'font_without_cyrillic'
+    // GH-313
+    | 'back_to_pdflatex'
+    | 'polyglossia_with_pdflatex';
 
 /** Что умеет починить кнопка подсказки */
 export type LatexHintFix =
@@ -56,7 +60,9 @@ export type LatexHintFix =
     | 'fix_listings'
     | 'open_files'
     | 'rename_environment'
-    | 'set_cyrillic_fonts';
+    | 'set_cyrillic_fonts'
+    | 'use_pdflatex'
+    | 'replace_polyglossia';
 
 export interface LatexHint {
     kind: LatexHintKind;
@@ -669,12 +675,23 @@ export function detectLatexHints({
         });
     }
 
-    if (
-        compiler === 'xelatex' &&
-        sources.some((source) => FONTSPEC_USED.test(source.text))
-    ) {
+    if (compiler === 'xelatex') {
         const fonts = fontsWithoutCyrillic(messages);
-        if (fonts.length > 0) {
+        // GH-313: под XeLaTeX T2A ломает свою кодировку в t2aenc.dfu
+        const t2aBroken = errors.some(
+            (error) =>
+                error.code === CompileError.LATEX_ERROR &&
+                /t2aenc\./.test(error.payload.latexFile ?? '')
+        );
+        const fontspecUsed = sources.some((source) =>
+            FONTSPEC_USED.test(source.text)
+        );
+        const forPdflatex = sources.some((source) =>
+            PDFLATEX_ENCODING.test(source.text)
+        );
+        if (!fontspecUsed && forPdflatex && (fonts.length > 0 || t2aBroken)) {
+            hints.push({ kind: 'back_to_pdflatex', fix: 'use_pdflatex' });
+        } else if (fonts.length > 0) {
             hints.push({
                 kind: 'font_without_cyrillic',
                 fonts,
@@ -683,6 +700,18 @@ export function detectLatexHints({
                     : {}),
             });
         }
+    }
+
+    if (
+        compiler !== 'xelatex' &&
+        requiresXelatex(errors) &&
+        pdflatexDocumentWithPolyglossia(segments)
+    ) {
+        hints.push({
+            kind: 'polyglossia_with_pdflatex',
+            fix: 'replace_polyglossia',
+            ...(firstMatch(sources, POLYGLOSSIA) ?? {}),
+        });
     }
 
     if (has(messages, ALREADY_DEFINED)) {
@@ -1425,24 +1454,72 @@ export function replaceFontCommands(text: string, fonts: FontFamily[]): string {
     return result;
 }
 
-/** Строки для шрифтов, которые ещё нигде не заданы */
+/** Строки для шрифтов, которые ещё нигде не заданы, и fontspec, если его нет */
 export function fontLines(segments: Segment[], fonts: FontFamily[]): string {
     const sources = latexSources(segments);
-    return fonts
-        .filter(
-            (family) =>
-                !sources.some((source) =>
-                    new RegExp(
-                        String.raw`\\${CYRILLIC_FONTS[family].command}\b`
-                    ).test(source.text)
+    const fontspec = sources.some((source) => FONTSPEC_USED.test(source.text))
+        ? []
+        : ['\\usepackage{fontspec}'];
+    return fontspec
+        .concat(
+            fonts
+                .filter(
+                    (family) =>
+                        !sources.some((source) =>
+                            new RegExp(
+                                String.raw`\\${CYRILLIC_FONTS[family].command}\b`
+                            ).test(source.text)
+                        )
                 )
-        )
-        .map(
-            (family) =>
-                `\\${CYRILLIC_FONTS[family].command}{${CYRILLIC_FONTS[family].font}}`
+                .map(
+                    (family) =>
+                        `\\${CYRILLIC_FONTS[family].command}{${CYRILLIC_FONTS[family].font}}`
+                )
         )
         .join('\n');
 }
+
+/** Преамбула для pdfLaTeX: кириллица через T2A или inputenc */
+const PDFLATEX_ENCODING =
+    /\\usepackage\s*\[[^\]]*\bT2A\b[^\]]*\]\s*\{fontenc\}|\\usepackage\s*(\[[^\]]*\])?\s*\{inputenc\}/;
+/** fontspec подключён явно или шрифт задан командой fontspec */
+const OWN_FONTSPEC =
+    /\\usepackage\s*(\[[^\]]*\])?\s*\{[^}]*\bfontspec\b[^}]*\}|\\set(main|sans|mono)font\b|\\newfontfamily\b/;
+const POLYGLOSSIA =
+    /\\usepackage\s*(\[[^\]]*\])?\s*\{[^}]*\bpolyglossia\b[^}]*\}/;
+
+/**
+ * GH-313: документ написан для pdfLaTeX (T2A, inputenc), а fontspec тянет
+ * только polyglossia. Переключать на XeLaTeX тут нельзя: там пропадёт
+ * кириллица, нужно вместо polyglossia подключить babel
+ */
+export const pdflatexDocumentWithPolyglossia = (segments: Segment[]) => {
+    const sources = latexSources(segments);
+    const uses = (pattern: RegExp) =>
+        sources.some((source) => pattern.test(source.text));
+    return uses(POLYGLOSSIA) && uses(PDFLATEX_ENCODING) && !uses(OWN_FONTSPEC);
+};
+
+/** Строки polyglossia: подключение и выбор языков */
+const POLYGLOSSIA_LINE =
+    /^\s*\\(usepackage\s*(\[[^\]]*\])?\s*\{\s*polyglossia\s*\}|set(default|main|other)languages?\b).*$/;
+
+/** Исправление: строки polyglossia уходят, babel ставит кнопка отдельно */
+export const removePolyglossia = (text: string): string => {
+    const code = latexCode(text).split('\n');
+    const kept = text
+        .split('\n')
+        .filter((_, index) => !POLYGLOSSIA_LINE.test(code[index]));
+    return kept.join('\n');
+};
+
+export const BABEL_LINE = '\\usepackage[english,russian]{babel}';
+
+/** Нужен ли babel после того, как polyglossia убрана */
+export const needsBabel = (segments: Segment[]): boolean =>
+    !latexSources(segments).some((source) =>
+        /\\usepackage\s*(\[[^\]]*\])?\s*\{babel\}/.test(source.text)
+    );
 
 /** Строка, которую добавляют в преамбулу кнопки подсказок */
 export const TIKZ_PACKAGE_LINE = '\\usepackage{tikz}';
