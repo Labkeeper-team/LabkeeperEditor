@@ -26,6 +26,7 @@ import {
     setLoginRequest,
     setPasswordRequest,
     setRegistration,
+    setLoginReason,
 } from './slices/auth';
 import {
     setActiveSegmentIndex,
@@ -67,6 +68,7 @@ import {
 import {
     clearLastProgram,
     setInstructionExpanded,
+    setCompileAfterLoginRequest,
     setLanguage,
     setLastOpenedProjectUuid,
     setAgentMaxTokens,
@@ -240,6 +242,8 @@ export const createViewModelStateFromStore = (
                 store.dispatch(setCodeCheckRequest(request)),
             setCurrentView: (view) => store.dispatch(setCurrentView(view)),
             setIsRegistration: (v) => store.dispatch(setRegistration(v)),
+            loginReason: () => store.getState().auth.loginReason,
+            setLoginReason: (reason) => store.dispatch(setLoginReason(reason)),
         },
         ideViewModelRepository: {
             activeSegmentIndex: () => store.getState().ide.activeSegmentIndex,
@@ -398,6 +402,10 @@ export const createViewModelStateFromStore = (
             reset: () => store.dispatch(resetChat()),
         },
         persistenceViewModelRepository: {
+            compileAfterLoginRequest: () =>
+                store.getState().persistence.compileAfterLoginRequest,
+            setCompileAfterLoginRequest: (request) =>
+                store.dispatch(setCompileAfterLoginRequest(request)),
             instructionExpanded: () =>
                 store.getState().persistence.instructionExpanded,
             language: () => store.getState().persistence.language,

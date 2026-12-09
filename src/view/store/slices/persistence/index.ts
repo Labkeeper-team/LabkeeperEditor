@@ -6,11 +6,18 @@ import { persistenceInitialState } from '../index.ts';
 import { createEmptyProgram } from '../../../../model/repository/ProgramRepository.ts';
 import { AgentRunMode } from '../../../../model/rpi/agentSocket.ts';
 import { AgentCheckpointMode } from '../../../../viewModel/utils/agentCheckpoint.ts';
+import type { CompileAfterLoginRequest } from '../../../../viewModel/repository';
 
 export const persistenceSlice = createSlice({
     name: 'persistenceSlice',
     initialState: persistenceInitialState,
     reducers: {
+        setCompileAfterLoginRequest(
+            state,
+            { payload }: PayloadAction<CompileAfterLoginRequest | null>
+        ) {
+            state.compileAfterLoginRequest = payload;
+        },
         setInstructionExpanded(state, { payload }: PayloadAction<boolean>) {
             state.instructionExpanded = payload;
         },
@@ -83,6 +90,7 @@ export const persistenceSlice = createSlice({
     },
 });
 export const {
+    setCompileAfterLoginRequest,
     setLanguage,
     setInstructionExpanded,
     clearLastProgram,

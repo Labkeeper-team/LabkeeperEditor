@@ -145,6 +145,11 @@ test('public-project-unauth-user-compilation-308', async ({ page }) => {
         .getByRole('button', { name: /Run/i })
         .waitFor({ state: 'attached' });
 
+    // GH-224: окно входа говорит, зачем открылось само
+    await expect(page.locator('.auth-modal__reason')).toHaveText(
+        'This document uses files: images, plots, a bibliography or a document class. Such documents are built only after signing in. Sign in, it is free, and the build will start by itself'
+    );
+
     // проверяем, что элементы отображаются корректно
     await expect(page).toHaveScreenshot('public-compile-308.png');
 

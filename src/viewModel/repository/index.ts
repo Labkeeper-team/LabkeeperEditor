@@ -352,6 +352,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
     let textFileChangeRevision = 0;
     let savedTextFileRevision = 0;
     let exportingProject: ProjectExportFormat | null = null;
+    let loginReason: LoginReason | null = null;
+    let compileAfterLoginRequest: CompileAfterLoginRequest | null = null;
     let templates: ProjectTemplate[] = [];
     let templatesRequestState: TemplatesRequestState = 'unknown';
     return {
@@ -359,6 +361,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
         scrollEditorToBottom: () => ({}),
         location: () => mockViewModelState.location,
         authViewModelRepository: {
+            loginReason: () => loginReason,
+            setLoginReason: (reason) => (loginReason = reason),
             codeCheckRequest: () => mockViewModelState.codeCheckRequest,
             currentEmail: () => mockViewModelState.currentEmail,
             currentView: () => mockViewModelState.currentView,
@@ -593,6 +597,9 @@ export const mockViewModelState = (): MockViewModelRepository => {
             },
         },
         persistenceViewModelRepository: {
+            compileAfterLoginRequest: () => compileAfterLoginRequest,
+            setCompileAfterLoginRequest: (request) =>
+                (compileAfterLoginRequest = request),
             instructionExpanded: () => mockViewModelState.instructionExpanded,
             language: () => mockViewModelState.language,
             lastProgram: () => mockViewModelState.lastProgram,
@@ -988,8 +995,12 @@ export interface BillingViewModelRepository {
     setPricingRequestState: (state: BillingPricingRequestState) => void;
 }
 
+/** GH-224: почему окно входа открылось само, текст об этом стоит в окне */
+export type LoginReason = 'files';
+
 export interface AuthViewModelRepository {
     currentView: () => AuthView;
+    loginReason: () => LoginReason | null;
     currentEmail: () => string | null;
     lastVerifiedCode: () => string | null;
     emailRequest: () => EmailRequestState;
@@ -1006,6 +1017,7 @@ export interface AuthViewModelRepository {
     setPasswordRequest: (request: PasswordRequestState) => void;
     setLoginRequest: (request: LoginRequestState) => void;
     setIsRegistration: (v: boolean) => void;
+    setLoginReason: (reason: LoginReason | null) => void;
 }
 
 export interface UserViewModelRepository {
@@ -1057,7 +1069,22 @@ export interface ChatViewModelRepository {
     reset: () => void;
 }
 
+/** GH-320: когда гость попросил собрать документ и какой: null у проекта по умолчанию */
+export interface CompileAfterLoginRequest {
+    at: number;
+    projectId: string | null;
+}
+
 export interface PersistenceViewModelRepository {
+    /**
+     * GH-320: гостю нужен вход, чтобы собрать документ с файлами. После входа
+     * документ собирается сам. Переживает переход к провайдеру OAuth, поэтому
+     * лежит в persistence
+     */
+    compileAfterLoginRequest: () => CompileAfterLoginRequest | null;
+    setCompileAfterLoginRequest: (
+        request: CompileAfterLoginRequest | null
+    ) => void;
     language: () => Language;
     lastProgram: () => Program;
     instructionExpanded: () => boolean;

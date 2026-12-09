@@ -4,6 +4,7 @@ import {
     AuthView,
     CodeRequestState,
     EmailRequestState,
+    LoginReason,
     LoginRequestState,
     PasswordRequestState,
 } from '../../../../viewModel/repository';
@@ -42,6 +43,9 @@ export const authSlice = createSlice({
         setRegistration(state, { payload }: PayloadAction<boolean>) {
             state.isRegistration = payload;
         },
+        setLoginReason(state, { payload }: PayloadAction<LoginReason | null>) {
+            state.loginReason = payload;
+        },
     },
 });
 
@@ -54,4 +58,5 @@ export const {
     setLoginRequest,
     setPasswordRequest,
     setRegistration,
+    setLoginReason,
 } = authSlice.actions;

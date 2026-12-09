@@ -30,7 +30,12 @@ import { unlessLeavingPage } from '../utils/unlessLeavingPage.ts';
  * откатил правки, проект создан из шаблона или из архива
  */
 export type AutoCompileReason =
-    'example' | 'agent_rollback' | 'template' | 'import';
+    | 'example'
+    | 'agent_rollback'
+    | 'template'
+    | 'import'
+    // GH-320: гость вошёл, чтобы собрать документ с файлами
+    | 'after_login';
 
 /**
  * GH-219: кто запустил сборку. Человек кнопкой «Выполнить» или сочетанием
@@ -249,7 +254,26 @@ export class CompilationService {
             ) {
                 this.track(Events.EVENT_AUTH_MODAL_OPENED, {
                     source: 'compile',
+                    reason: 'files',
                 });
+                // GH-224: окно входа само говорит, зачем открылось. GH-320: после
+                // входа документ соберётся сам, и человеку не надо искать «Выполнить»
+                if (
+                    !this.repository.userViewModelRepository.isAuthenticated()
+                ) {
+                    this.repository.authViewModelRepository.setLoginReason(
+                        'files'
+                    );
+                    this.repository.persistenceViewModelRepository.setCompileAfterLoginRequest(
+                        {
+                            at: Date.now(),
+                            // гость смотрит чужой публичный проект или свою программу без проекта
+                            projectId:
+                                this.repository.projectViewModelRepository.project()
+                                    ?.projectId ?? null,
+                        }
+                    );
+                }
                 this.repository.authViewModelRepository.setCurrentView('login');
             }
             if (compileResult.unfinishedPdfUri) {

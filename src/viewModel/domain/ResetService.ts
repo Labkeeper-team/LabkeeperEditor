@@ -35,6 +35,7 @@ export class ResetService {
         this.repository.authViewModelRepository.setPasswordRequest('unknown');
         this.repository.authViewModelRepository.setCodeCheckRequest('unknown');
         this.repository.authViewModelRepository.setIsRegistration(false);
+        this.repository.authViewModelRepository.setLoginReason(null);
 
         // Ide
         this.repository.ideViewModelRepository.setCloneRequestState('unknown');
