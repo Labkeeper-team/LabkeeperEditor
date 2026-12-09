@@ -18,6 +18,7 @@ import { controller } from '../../../../../../../main.tsx';
 import { AppDispatch, StorageState } from '../../../../../../store';
 import { useDictionary } from '../../../../../../store/selectors/translations';
 import { selectProjectParameters } from '../../../../../../store/selectors/hunks.ts';
+import { ROUND_STRATEGY_LABELS } from './roundStrategyLabels.ts';
 import './style.scss';
 
 /** Подписи те же, что у флажков в меню сегмента */
@@ -104,20 +105,6 @@ const ParameterHunkCard = ({
             testId="parameters-hunk"
         />
     );
-};
-
-const ROUND_STRATEGY_LABELS: Record<
-    ProgramRoundStrategy,
-    keyof Translations['rounding_mode']
-> = {
-    noRound: 'without_round',
-    oneDigit: 'one_digit',
-    twoDigits: 'two_digits',
-    threeDigits: 'three_digits',
-    fiveDigits: 'five_digits',
-    firstMeaningDigit: 'first_digit',
-    twoMeaningDigits: 'two_meaning_digits',
-    threeMeaningDigits: 'three_meaning_digits',
 };
 
 /** Подписи те же, что в меню проекта */
