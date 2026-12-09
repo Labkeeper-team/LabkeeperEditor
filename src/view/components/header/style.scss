@@ -259,6 +259,21 @@
         padding: 0 36px;
     }
 
+    // GH-224: зачем окно открылось само
+    .auth-modal__reason {
+        // ширину задают поля формы: длинный текст переносится, а не раздвигает окно
+        box-sizing: border-box;
+        width: 0;
+        min-width: 100%;
+        margin: -16px 0 24px;
+        padding: 12px 16px;
+        border-radius: 8px;
+        background: $gray-60;
+        color: $gray-10;
+        font-size: 14px;
+        line-height: 20px;
+    }
+
     .labkeeper-button {
         justify-content: space-evenly;
 

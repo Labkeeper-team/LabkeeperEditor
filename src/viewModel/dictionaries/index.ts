@@ -729,6 +729,8 @@ export interface Translations {
         variable: string;
     };
     authorization: {
+        /** GH-224: почему окно входа открылось само: документу нужны файлы */
+        reason_files: string;
         title: string;
         loginVia: string;
         loginAndPasswoord: string;

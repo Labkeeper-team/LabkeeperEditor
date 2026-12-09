@@ -793,8 +793,7 @@ export const en: Translations = {
             'Incorrect number of arguments in the function ',
         [CompileError.VARIABLE_INSERT_ERROR]:
             'Error inserting variable into md text',
-        [CompileError.FILE_USAGE_NOT_ALLOWED]:
-            'You may not use files unauthenticated',
+        [CompileError.FILE_USAGE_NOT_ALLOWED]: 'Sign in to use files and plots',
         [CompileError.TOO_MUCH_FILES]: 'Too much files for one project',
         [CompileError.INCORRECT_ARGUMENT_SIZE]:
             'Incorrect array argument length in function',
@@ -826,6 +825,8 @@ export const en: Translations = {
         variable: 'Variable',
     },
     authorization: {
+        reason_files:
+            'This document uses files: images, plots, a bibliography or a document class. Such documents are built only after signing in. Sign in, it is free, and the build will start by itself',
         title: 'Authorization',
         loginVia: 'Login via',
         loginAndPasswoord: 'Login and password',

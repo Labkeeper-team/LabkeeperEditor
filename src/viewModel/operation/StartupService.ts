@@ -39,6 +39,9 @@ export type StartupQuery = {
     exampleProgram?: Program;
 };
 
+/** GH-320: сколько ждёт просьба собрать документ после входа */
+const COMPILE_AFTER_LOGIN_TTL_MS = 30 * 60 * 1000;
+
 export class StartupService {
     rpi: Rpi;
     programService: ProgramService;
@@ -200,12 +203,15 @@ export class StartupService {
 
         const locationWithoutLastSlash = this.cutOfLastSlash(entryLocation);
         let compileQuery = false;
+        // GH-320: просьба собрать без проекта относится к проекту по умолчанию
+        let openedDefault = false;
         // HOME PAGE ENTER
         if (
             locationWithoutLastSlash === Routes.Home ||
             qrPagePattern.test(locationWithoutLastSlash)
         ) {
             await this.openDefaultProject(userInfo, open, query);
+            openedDefault = true;
             compileQuery = this.hasExampleProgram(query);
         }
 
@@ -223,6 +229,7 @@ export class StartupService {
             // закрыт): вместо вечного индикатора на странице кода проект по умолчанию
             if (this.isOnCodePage()) {
                 await this.openDefaultProject(userInfo, open, query);
+                openedDefault = true;
                 compileQuery = this.hasExampleProgram(query);
             }
             if (this.isOnCodePage()) {
@@ -239,6 +246,7 @@ export class StartupService {
             Routes.ProjectDefault
         ) {
             await this.openDefaultProject(userInfo, open, query);
+            openedDefault = true;
             compileQuery = this.hasExampleProgram(query);
         }
 
@@ -263,6 +271,7 @@ export class StartupService {
         else if (locationWithoutLastSlash === Routes.Projects) {
             if (!userInfo.isAuthenticated) {
                 await this.openDefaultProject(userInfo, open, query);
+                openedDefault = true;
                 compileQuery = this.hasExampleProgram(query);
             }
         }
@@ -280,7 +289,36 @@ export class StartupService {
         this.ideService.onProgramUpdated();
         if (compileQuery) {
             await this.projectPageService?.runAutomatically('example');
+        } else if (
+            userInfo.isAuthenticated &&
+            this.takeCompileAfterLogin(openedDefault)
+        ) {
+            await this.projectPageService?.runAutomatically('after_login');
         }
+    };
+
+    /**
+     * GH-320: гость вошёл, чтобы собрать документ с файлами, и сборка
+     * запускается сама. Просьба одноразовая и живёт полчаса: вход ради
+     * чего-то другого через день документ не собирает
+     */
+    private takeCompileAfterLogin = (openedDefault: boolean): boolean => {
+        const persistence = this.repository.persistenceViewModelRepository;
+        const request = persistence.compileAfterLoginRequest();
+        if (request === null) {
+            return false;
+        }
+        persistence.setCompileAfterLoginRequest(null);
+        const project = this.repository.projectViewModelRepository.project();
+        // собирается тот документ, ради которого входили, а не открытый позже другой
+        const sameDocument = request.projectId
+            ? project?.projectId === request.projectId
+            : openedDefault;
+        return (
+            Date.now() - request.at < COMPILE_AFTER_LOGIN_TTL_MS &&
+            Boolean(project) &&
+            sameDocument
+        );
     };
 
     private isOnCodePage = (): boolean =>

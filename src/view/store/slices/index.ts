@@ -31,6 +31,8 @@ import {
     GetFilesRequestState,
     GetProjectRequestState,
     GetProjectsRequestState,
+    CompileAfterLoginRequest,
+    LoginReason,
     LoginRequestState,
     PasswordRequestState,
     PendingSegmentEditorCursor,
@@ -123,6 +125,7 @@ interface AuthState {
     passwordSetRequest: PasswordRequestState;
     loginRequest: LoginRequestState;
     isRegistration: boolean;
+    loginReason: LoginReason | null;
 }
 
 interface IdeState {
@@ -168,6 +171,8 @@ interface IdeState {
 }
 
 interface PersistenceState {
+    /** GH-320: после входа документ собирается сам, см. PersistenceViewModelRepository */
+    compileAfterLoginRequest: CompileAfterLoginRequest | null;
     language: Language;
     lastProgram: Program;
     instructionExpanded: boolean;
@@ -242,6 +247,7 @@ export const authInitialState: AuthState = {
     passwordSetRequest: 'unknown',
     loginRequest: 'unknown',
     isRegistration: false,
+    loginReason: null,
 };
 
 export const ideInitialState: IdeState = {
@@ -293,6 +299,7 @@ const detectBrowserLanguage = (): Language => {
 };
 
 export const persistenceInitialState: PersistenceState = {
+    compileAfterLoginRequest: null,
     language: detectBrowserLanguage(),
     lastProgram: createEmptyProgram(),
     instructionExpanded: true,

@@ -76,6 +76,8 @@ export class AuthService {
         if (response.isOk) {
             this.track(Events.EVENT_LOGIN_SUCCEEDED, { method: 'password' });
             this.repository.authViewModelRepository.setCurrentView('closed');
+            // GH-224: причина, по которой окно открылось само, со входом закрыта
+            this.repository.authViewModelRepository.setLoginReason(null);
             this.repository.authViewModelRepository.setLoginRequest('ok');
             await this.startupService.onAppStartup();
         } else if (response.code === 401) {
@@ -141,6 +143,8 @@ export class AuthService {
     };
 
     onAuthButtonClicked = async (source?: string) => {
+        // открыл сам человек: прежняя причина, по которой окно открылось само, тут ни при чём
+        this.repository.authViewModelRepository.setLoginReason(null);
         this.restartLoginPipeline();
         this.repository.authViewModelRepository.setCurrentView('login');
         this.restartPasswordPipeline();
@@ -156,6 +160,14 @@ export class AuthService {
             interrupted,
         });
         this.repository.authViewModelRepository.setCurrentView('closed');
+        this.repository.authViewModelRepository.setLoginReason(null);
+        // GH-320: закрыл, не войдя, значит, собирать после входа не просил. После
+        // регистрации окно показывает «Готово», и войти он ещё может
+        if (view !== 'success') {
+            this.repository.persistenceViewModelRepository.setCompileAfterLoginRequest(
+                null
+            );
+        }
         this.restartLoginPipeline();
         this.restartPasswordPipeline();
     };

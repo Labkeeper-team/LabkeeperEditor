@@ -77,6 +77,9 @@ const LoginView = () => {
         (state: StorageState) => state.auth.loginRequest
     );
     const showCaptcha = useSelector(captchaRequired);
+    const loginReason = useSelector(
+        (state: StorageState) => state.auth.loginReason
+    );
 
     const errorMessage = useMemo((): string => {
         if (loginRequest === 'bad_credentials') {
@@ -132,6 +135,12 @@ const LoginView = () => {
                     text={dictionary.authorization.title}
                 />
             </div>
+            {/* GH-224: окно открылось само, без объяснения его закрывали и уходили */}
+            {loginReason === 'files' ? (
+                <p className="auth-modal__reason" role="note">
+                    {dictionary.authorization.reason_files}
+                </p>
+            ) : null}
             <div
                 style={{
                     display: 'flex',

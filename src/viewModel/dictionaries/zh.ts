@@ -863,7 +863,7 @@ export const zh: Translations = {
         [CompileError.VARIABLE_INSERT_ERROR]:
             '\u5411 Markdown \u6587\u672C\u63D2\u5165\u53D8\u91CF\u65F6\u51FA\u9519',
         [CompileError.FILE_USAGE_NOT_ALLOWED]:
-            '\u672A\u767B\u5F55\u65F6\u65E0\u6CD5\u4F7F\u7528\u6587\u4EF6',
+            '\u4F7F\u7528\u6587\u4EF6\u548C\u56FE\u8868\u9700\u8981\u767B\u5F55',
         [CompileError.TOO_MUCH_FILES]:
             '\u5355\u4E2A\u9879\u76EE\u7684\u6587\u4EF6\u8FC7\u591A',
         [CompileError.INCORRECT_ARGUMENT_SIZE]:
@@ -897,6 +897,8 @@ export const zh: Translations = {
         variable: '\u53D8\u91CF',
     },
     authorization: {
+        reason_files:
+            '\u6B64\u6587\u6863\u4F7F\u7528\u4E86\u6587\u4EF6\uFF1A\u56FE\u7247\u3001\u56FE\u8868\u3001\u53C2\u8003\u6587\u732E\u6216\u6587\u6863\u7C7B\u3002\u6B64\u7C7B\u6587\u6863\u9700\u767B\u5F55\u540E\u624D\u80FD\u7F16\u8BD1\u3002\u767B\u5F55\uFF08\u514D\u8D39\uFF09\u540E\u5C06\u81EA\u52A8\u5F00\u59CB\u7F16\u8BD1',
         title: '\u767B\u5F55',
         loginVia: '\u901A\u8FC7\u4EE5\u4E0B\u65B9\u5F0F\u767B\u5F55',
         loginAndPasswoord: '\u8D26\u53F7\u548C\u5BC6\u7801',

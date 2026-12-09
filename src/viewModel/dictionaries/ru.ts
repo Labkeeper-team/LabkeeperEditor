@@ -802,7 +802,7 @@ export const ru: Translations = {
         [CompileError.INCORRECT_ARGUMENTS_COUNT]:
             'Неверное количество аргументов в функции',
         [CompileError.FILE_USAGE_NOT_ALLOWED]:
-            'Для использования файлов нужно аутентифицироваться',
+            'Для использования файлов и работы с графиками необходимо авторизоваться',
         [CompileError.TOO_MUCH_FILES]: 'Слишком много файлов на один проект',
         [CompileError.INCORRECT_ARGUMENT]: 'Некорректный аргумент в функции',
         [CompileError.FUNCTION_HAS_NO_RETURN_VALUE]:
@@ -832,6 +832,8 @@ export const ru: Translations = {
         variable: 'Переменная',
     },
     authorization: {
+        reason_files:
+            'Этот документ использует файлы: картинки, графики, библиографию или класс оформления. Без входа такие документы не собираются. Войдите, это бесплатно, и сборка запустится сама',
         title: 'Авторизация',
         loginVia: 'Войти через',
         loginAndPasswoord: 'Логин и пароль',
