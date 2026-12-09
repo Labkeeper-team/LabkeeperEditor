@@ -476,6 +476,44 @@ describe('сервис отметок', () => {
         expect(toast).not.toHaveBeenCalled();
     });
 
+    // GH-323: 410 приходит, когда мест для PDF на экране у сервера нет. Места,
+    // известные для этого PDF, верны, а спрашивать снова до сборки незачем
+    test('410 на новую правку: места прежних остаются, до новой сборки запросов нет', async () => {
+        let gone = false;
+        const ctx = setup(() => (gone ? failed(410) : ok(MARKS)));
+        const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+        await ctx.agentPdfMarksService.refresh();
+
+        gone = true;
+        ctx.repository.ideViewModelRepository.setHunks([
+            ...ctx.repository.ideViewModelRepository.hunks(),
+            hunk({
+                id: 'c',
+                type: 'addLinesToSegment',
+                segmentId: 2,
+                startLine: 2,
+                endLine: 2,
+            }),
+        ]);
+        await ctx.agentPdfMarksService.refresh();
+        await ctx.agentPdfMarksService.refresh();
+
+        expect(ctx.request).toHaveBeenCalledTimes(2);
+        expect(markedHunks(ctx)).toEqual(['a', 'b']);
+        expect(onEvent).toHaveBeenCalledWith(
+            Events.EVENT_PDF_HUNK_REQUEST_FAILED,
+            expect.objectContaining({ code: 410 })
+        );
+
+        gone = false;
+        ctx.repository.projectViewModelRepository.setPdfUri(
+            'https://files.test/2.pdf'
+        );
+        await ctx.agentPdfMarksService.refresh();
+
+        expect(ctx.request).toHaveBeenCalledTimes(3);
+    });
+
     test('после сбоя те же правки спрашиваются снова', async () => {
         let failing = true;
         const ctx = setup(() => (failing ? failed(500) : ok(MARKS)));

@@ -16,6 +16,9 @@ export type AgentChangeNavigator = Pick<
     'navigateToAgentChange'
 >;
 
+/** navigation/hunks: для PDF на экране мест у сервера нет, нужна новая сборка */
+const HTTP_GONE = 410;
+
 /** Места правок, о которых уже спрашивали для этого PDF, остаются прежними, новые берутся из ответа */
 const keepKnownMarks = (
     known: HunkMarks,
@@ -207,7 +210,24 @@ export class AgentPdfMarksService {
                 Events.EVENT_PDF_HUNK_REQUEST_FAILED,
                 { code: result.code }
             );
-            this.fetched = null;
+            // GH-323: 410 значит, что для PDF на экране сервер мест не посчитает:
+            // собранного документа у него нет (так же он может отвечать, когда
+            // программа с тех пор менялась). Известные места в этом PDF верны и
+            // дальше, а о тех же правках до новой сборки не спрашиваем
+            this.fetched =
+                result.code === HTTP_GONE
+                    ? {
+                          pdfUri: target.pdfUri,
+                          hunkIds: new Set([
+                              ...ids,
+                              ...(fetched?.hunkIds ?? []),
+                          ]),
+                          marks: fetched?.marks ?? {
+                              pdfUri: target.pdfUri,
+                              marks: [],
+                          },
+                      }
+                    : null;
             this.publish();
             return;
         }
