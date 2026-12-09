@@ -290,6 +290,7 @@ export interface Translations {
             duplicate_tags_failed: string;
             download_failed: string;
             rename_failed: string;
+            rename_busy: string;
             delete_failed: string;
             copy_link_failed: string;
             project_busy: string;
@@ -552,6 +553,7 @@ export interface Translations {
             disconnected: string;
             connect_failed: string;
             save_failed: string;
+            save_locked: string;
             sync_failed: string;
             aborted: string;
             aborted_nothing: string;

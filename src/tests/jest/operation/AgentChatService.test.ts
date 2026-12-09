@@ -7,6 +7,7 @@ import {
     PROJECT_ID,
     PROJECT_TITLE,
     USER_ID,
+    withoutLockPauses,
 } from '../common.ts';
 import {
     AGENT_STOP_REASONS,
@@ -1042,6 +1043,116 @@ test('agent-does-not-start-when-saving-the-program-fails', async () => {
                 message.kind === 'error' ? message.reason : message.kind
             )
     ).toContain('save_failed');
+});
+
+// GH-318: 423 на сохранении значит, что сервер ещё завершает прошлый прогон
+test('agent-start-refused-by-the-lock-of-the-previous-run-says-so', async () => {
+    const ctx = setup();
+    editLocally(ctx);
+    ctx.rpi.saveProgramRequest = jest.fn().mockResolvedValue({
+        code: 423,
+        body: {},
+        isOk: false,
+        isUnauth: false,
+        isForbidden: false,
+    });
+    const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+    ctx.repository.chatViewModelRepository.setInput('сделай таблицу');
+
+    await withoutLockPauses(() => ctx.agentChatService.onPromptSubmit());
+
+    expect(ctx.rpi.saveProgramRequest).toHaveBeenCalledTimes(3);
+    expect(ctx.agentSocketState.started).toBeNull();
+    expect(lastChatMessage(ctx)).toMatchObject({
+        kind: 'error',
+        reason: 'save_locked',
+    });
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AGENT_FAILED,
+        expect.objectContaining({ reason: 'save_locked' })
+    );
+    // запрос не ушёл, текст ждёт повтора в поле
+    expect(ctx.repository.chatViewModelRepository.input()).toBe(
+        'сделай таблицу'
+    );
+});
+
+// GH-295: после сбоя программу перечитали с сервера, и прежняя ошибка сохранения уже неправда
+test('program-save-error-clears-when-nothing-is-left-to-send', async () => {
+    const ctx = setup();
+    const ide = ctx.repository.ideViewModelRepository;
+    editLocally(ctx);
+    ctx.rpi.saveProgramRequest = jest.fn().mockResolvedValue({
+        code: 500,
+        body: {},
+        isOk: false,
+        isUnauth: false,
+        isForbidden: false,
+    });
+    ctx.repository.chatViewModelRepository.setInput('сделай таблицу');
+    await ctx.agentChatService.onPromptSubmit();
+    expect(ide.saveProjectRequestState()).toBe('error');
+
+    // так перечитанную программу ставит IdeService.setNewProgram
+    ctx.programService.setNewProgram(emptyProgram);
+    ide.resetProgramRevisions();
+    await ctx.agentChatService.onPromptSubmit();
+
+    expect(ctx.rpi.saveProgramRequest).toHaveBeenCalledTimes(1);
+    expect(ide.saveProjectRequestState()).toBe('ok');
+    expect(ctx.agentSocketState.started).not.toBeNull();
+});
+
+test('agent-start-refused-by-an-open-file-after-a-lock-names-the-save-failure', async () => {
+    const ctx = setup();
+    editLocally(ctx);
+    ctx.rpi.saveProgramRequest = jest.fn().mockResolvedValue({
+        code: 423,
+        body: {},
+        isOk: false,
+        isUnauth: false,
+        isForbidden: false,
+    });
+    ctx.repository.chatViewModelRepository.setInput('сделай таблицу');
+    await withoutLockPauses(() => ctx.agentChatService.onPromptSubmit());
+
+    // замок прошлого прогона остался в памяти, а теперь не сохраняется открытый файл
+    withOpenFile(ctx);
+    ctx.repository.ideViewModelRepository.markTextFileChanged();
+    ctx.rpi.uploadFileRequest = jest.fn().mockResolvedValue({
+        code: 500,
+        body: {},
+        isOk: false,
+        isUnauth: false,
+        isForbidden: false,
+    });
+    await ctx.agentChatService.onPromptSubmit();
+
+    expect(ctx.agentSocketState.started).toBeNull();
+    expect(lastChatMessage(ctx)).toMatchObject({
+        kind: 'error',
+        reason: 'save_failed',
+    });
+});
+
+test('agent-starts-once-a-short-lock-on-saving-is-released', async () => {
+    const ctx = setup();
+    editLocally(ctx);
+    ctx.rpi.saveProgramRequest = jest
+        .fn()
+        .mockResolvedValueOnce({
+            code: 423,
+            body: {},
+            isOk: false,
+            isUnauth: false,
+            isForbidden: false,
+        })
+        .mockResolvedValue(okResult({}));
+    ctx.repository.chatViewModelRepository.setInput('сделай таблицу');
+
+    await withoutLockPauses(() => ctx.agentChatService.onPromptSubmit());
+
+    expect(ctx.agentSocketState.started).not.toBeNull();
 });
 
 // GH-295: копия программы без своих правок могла устареть, и её отправка затёрла бы сервер

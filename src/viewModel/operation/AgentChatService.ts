@@ -466,7 +466,7 @@ export class AgentChatService {
 
         // старую программу нельзя сохранять перед запуском: она затрёт правку прошлого прогона
         const synced = await this.resyncProgram(token);
-        const saved = synced && (await this.flushPendingSaves());
+        const saved = synced ? await this.flushPendingSaves() : 'saved';
         // за время сохранения могли уйти со страницы или открыть другой проект
         if (token !== this.runToken) {
             return;
@@ -478,11 +478,17 @@ export class AgentChatService {
             chat.setRequestState('error');
             return;
         }
-        if (!saved) {
-            // агент работает с тем, что лежит на сервере, а там осталась прошлая версия
-            logBreadcrumb('agent', 'save_failed', undefined, 'warning');
-            this.track(Events.EVENT_AGENT_FAILED, { reason: 'save_failed' });
-            chat.appendMessage({ kind: 'error', reason: 'save_failed' });
+        if (saved !== 'saved') {
+            // агент работает с тем, что лежит на сервере, а там осталась прошлая версия.
+            // GH-318: 423 значит, что сервер ещё завершает прошлый прогон
+            const reason = saved === 'locked' ? 'save_locked' : 'save_failed';
+            logBreadcrumb('agent', reason, undefined, 'warning');
+            this.track(Events.EVENT_AGENT_FAILED, { reason });
+            chat.appendMessage({ kind: 'error', reason });
+            // запрос не ушёл, а текст предлагает повторить: набирать заново не придётся
+            if (!chat.input()) {
+                chat.setInput(prompt);
+            }
             chat.setRequestState('error');
             return;
         }
@@ -913,7 +919,9 @@ export class AgentChatService {
      * висящее надо дописать до старта. Возвращает false, если дописать не вышло:
      * запускать агента поверх несохранённой правки нельзя, он её не увидит.
      */
-    private flushPendingSaves = async (): Promise<boolean> => {
+    private flushPendingSaves = async (): Promise<
+        'saved' | 'failed' | 'locked'
+    > => {
         const ide = this.repository.ideViewModelRepository;
         const canSave =
             Boolean(this.repository.projectViewModelRepository.project()) &&
@@ -924,15 +932,19 @@ export class AgentChatService {
             const savedFile =
                 await this.textFileEditorService.flushAndStopAutosave();
             if (canSave && !savedFile) {
-                return false;
+                return 'failed';
             }
         }
         if (!canSave) {
             // неавторизованному и на чужом проекте сохранять нечего и некуда
-            return true;
+            return 'saved';
         }
         await this.loaderService.segmentEditorSaveProgram();
-        return ide.saveProjectRequestState() !== 'error';
+        if (ide.saveProjectRequestState() !== 'error') {
+            return 'saved';
+        }
+        // GH-318: замок именно этого сохранения, а не прошлого
+        return this.loaderService.programSaveWasLocked() ? 'locked' : 'failed';
     };
 
     private onAgentEvent = async (

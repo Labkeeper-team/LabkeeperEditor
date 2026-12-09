@@ -411,7 +411,8 @@ export class WebRpi implements Rpi {
     ): Promise<RequestResult> {
         return this.requestWrapper(
             'setTitleRequest',
-            [200, 401],
+            // GH-318: 423, пока проект держит прогон агента
+            [200, 401, 423],
             async () =>
                 axios.post(
                     `${URLS.setTitle.replace('{id}', projectId)}?name=${encodeURIComponent(title)}`
