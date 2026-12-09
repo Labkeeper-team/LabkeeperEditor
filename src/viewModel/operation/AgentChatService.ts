@@ -13,7 +13,11 @@ import {
     ObserverService,
     States,
 } from '../../model/service/ObserverService.ts';
-import { EditorNavigationTarget, ViewModelRepository } from '../repository';
+import {
+    AgentErrorReason,
+    EditorNavigationTarget,
+    ViewModelRepository,
+} from '../repository';
 import { IdeService } from '../domain/IdeService.ts';
 import { LoaderService } from '../domain/LoaderService.ts';
 import {
@@ -65,6 +69,43 @@ const PARTIAL_STOP_REASONS: AgentStopReason[] = [
     // отказ пришёл на одном шаге, а сделанное до него уже в проекте
     'QuotaExceeded',
 ];
+
+/**
+ * GH-320: у гостя шагов, контекста и времени меньше, чем у вошедшего. Совет
+ * поднять максимум итераций или контекст ему не поможет, поможет вход
+ */
+const GUEST_LIMIT_STOP_REASONS: AgentStopReason[] = [
+    'IterationLimit',
+    'ContextOverflow',
+    'Timeout',
+];
+
+const GUEST_LIMIT_NOTICES: (AgentErrorReason | null)[] = [
+    'guest_partial_limit',
+    'guest_compilation_limit',
+];
+
+/**
+ * GH-320: инструмент сборки отказал по лимиту сборок за прогон, а сервер
+ * завершил прогон чужой причиной (LabkeeperServer#767). Узнаём по тексту
+ */
+const isCompilationLimitMessage = (message: string | null | undefined) =>
+    /^\s*error:\s*compilation limit reached/i.test(message ?? '');
+
+/** Оговорка под недоделанным прогоном или null, если прогон доделан */
+const shortStopNotice = (
+    reason: AgentStopReason,
+    compilationLimit: boolean,
+    authenticated: boolean
+): AgentErrorReason | null => {
+    if (compilationLimit) {
+        return authenticated ? 'compilation_limit' : 'guest_compilation_limit';
+    }
+    if (!authenticated && GUEST_LIMIT_STOP_REASONS.includes(reason)) {
+        return 'guest_partial_limit';
+    }
+    return PARTIAL_STOP_REASONS.includes(reason) ? reason : null;
+};
 
 export class AgentChatService {
     private session: AgentSession | null = null;
@@ -1218,7 +1259,18 @@ export class AgentChatService {
             return;
         }
 
-        if (event.message) {
+        const authenticated =
+            this.repository.userViewModelRepository.isAuthenticated();
+        const compilationLimit = isCompilationLimitMessage(event.message);
+        const notice = shortStopNotice(
+            event.stopReason,
+            compilationLimit,
+            authenticated
+        );
+        // GH-320: строку лимита сборок заменяет понятный текст. Другая строка
+        // ошибки сервера остаётся: при чужой причине остановки (LabkeeperServer#767)
+        // она единственное точное объяснение
+        if (event.message && !compilationLimit) {
             chat.appendMessage({
                 kind: 'response',
                 text: event.message,
@@ -1226,13 +1278,21 @@ export class AgentChatService {
                 maxContextTokens: event.maxContextTokens,
             });
         }
-        if (!this.repository.userViewModelRepository.isAuthenticated()) {
-            this.rememberGuestRun(event);
+        if (!authenticated) {
+            this.rememberGuestRun(event, compilationLimit);
         }
-        this.stoppedShort = PARTIAL_STOP_REASONS.includes(event.stopReason);
-        if (this.stoppedShort) {
+        this.stoppedShort = notice !== null;
+        if (notice) {
             // прогон не доработал, но изменения применились: это оговорка, а не отказ
-            chat.appendMessage({ kind: 'notice', reason: event.stopReason });
+            chat.appendMessage({ kind: 'notice', reason: notice });
+        }
+        // под оговоркой гостю предлагают войти, а вход оставляет от ленты только поле ввода
+        if (
+            !authenticated &&
+            GUEST_LIMIT_NOTICES.includes(notice) &&
+            !chat.input()
+        ) {
+            chat.setInput(this.lastPrompt);
         }
         chat.setRequestState('ok');
         // GH-179: правки прогона приезжали под замком, когда программа отставала. Теперь
@@ -1248,6 +1308,7 @@ export class AgentChatService {
             stop_reason: event.stopReason,
             hunk_count: event.hunks?.length ?? this.knownHunks.length,
             compiled: this.compiledInRun,
+            ...(compilationLimit ? { compilation_limit: true } : {}),
         });
         await this.showLastChangeInPdf();
         await this.syncHistory();
@@ -1283,13 +1344,15 @@ export class AgentChatService {
      * id сервер выдаст свой, но ему нужен UUID
      */
     private rememberGuestRun = (
-        event: Extract<AgentEvent, { kind: 'finished' }>
+        event: Extract<AgentEvent, { kind: 'finished' }>,
+        /** вместо итога строка ошибки лимита: в историю после входа она не идёт */
+        withoutSummary = false
     ): void => {
         const persistence = this.repository.persistenceViewModelRepository;
         const entry: AgentHistoryEntry = {
             id: crypto.randomUUID(),
             request: this.lastPrompt,
-            response: event.message ?? '',
+            response: withoutSummary ? '' : (event.message ?? ''),
             createdAt: new Date().toISOString(),
             ...(event.contextTokens !== undefined
                 ? { contextTokens: event.contextTokens }

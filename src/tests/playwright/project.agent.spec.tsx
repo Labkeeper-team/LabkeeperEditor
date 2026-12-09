@@ -1104,6 +1104,40 @@ test('guest-agent-error-offers-login', async ({ page }) => {
     await expect(authModal(page)).toBeVisible();
 });
 
+// GH-335: провайдер модели лежит, вход этого не исправит
+test('guest-agent-provider-unavailable-does-not-offer-login', async ({
+    page,
+}) => {
+    await openGuestChat(page, {
+        frames: [finished('ProviderUnavailable', null)],
+    });
+
+    await submitPrompt(page, 'поправь введение');
+
+    await expect(page.locator('.agent-chat__error-text')).toHaveText(
+        'The AI provider is unavailable right now. It is not about your document or your balance: try again in a few minutes'
+    );
+    await expect(loginOffer(page)).toHaveCount(0);
+});
+
+// GH-320: гость упёрся в свой лимит шагов, кнопка входа под примечанием
+test('guest-agent-iteration-limit-offers-login-under-the-notice', async ({
+    page,
+}) => {
+    await openGuestChat(page, {
+        frames: [finished('IterationLimit', 'успел частично')],
+    });
+
+    await submitPrompt(page, 'оформи решение');
+
+    await expect(page.locator('.agent-chat__notice-text')).toContainText(
+        'The agent ran out of the limit for unregistered users'
+    );
+    await page.locator('.agent-chat__notice .agent-chat__login').click();
+
+    await expect(authModal(page)).toBeVisible();
+});
+
 test('guest-agent-prompt-too-long-does-not-promise-a-lifted-limit', async ({
     page,
 }) => {
@@ -1159,18 +1193,6 @@ test('guest-agent-drop-does-not-offer-login', async ({ page }) => {
     );
     // обрыв связи вход не чинит, предлагать его тут незачем
     await expect(loginOffer(page)).toHaveCount(0);
-});
-
-test('guest-agent-notice-does-not-offer-login', async ({ page }) => {
-    await openGuestChat(page, { frames: [finished('IterationLimit')] });
-
-    await submitPrompt(page);
-
-    await expect(page.locator('.agent-chat__notice-text')).toContainText(
-        'The agent ran out of steps'
-    );
-    // лимит итераций после входа остаётся тот же, звать в аккаунт незачем
-    await expect(page.locator('.agent-chat__login')).toHaveCount(0);
 });
 
 test('guest-agent-error-offer-fits-a-phone', async ({ page }) => {

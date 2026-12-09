@@ -552,6 +552,11 @@ export interface Translations {
             UnknownError: string;
             /** GH-335: модель недоступна у провайдера */
             ProviderUnavailable: string;
+            /** GH-320: агент упёрся в лимит сборок за прогон */
+            compilation_limit: string;
+            /** GH-320: гость упёрся в лимит для незарегистрированных */
+            guest_partial_limit: string;
+            guest_compilation_limit: string;
             timeout: string;
             disconnected: string;
             connect_failed: string;

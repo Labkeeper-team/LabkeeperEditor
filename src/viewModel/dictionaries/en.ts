@@ -590,6 +590,12 @@ export const en: Translations = {
             UnknownError: 'Something went wrong. Please try again',
             ProviderUnavailable:
                 'The AI provider is unavailable right now. It is not about your document or your balance: try again in a few minutes',
+            compilation_limit:
+                'The agent used up its build limit for one run. The changes it made are already in the document. Build the document with Run or ask the agent to continue',
+            guest_partial_limit:
+                'The agent ran out of the limit for unregistered users: guests get fewer steps, less context and less time per run. The changes it made are already in the document. Signed-in users get much higher limits, and signing up is free',
+            guest_compilation_limit:
+                'The agent used up the build limit for unregistered users. The changes it made are already in the document. Signed-in users get higher limits, and signing up is free',
             timeout:
                 'The agent did not finish within ten minutes. Please try again',
             disconnected:

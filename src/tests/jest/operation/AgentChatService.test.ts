@@ -581,6 +581,178 @@ test.each([
     expect(ctx.repository.chatViewModelRepository.requestState()).toBe('ok');
 });
 
+const lastNotice = (ctx: ReturnType<typeof setup>) =>
+    ctx.repository.chatViewModelRepository
+        .messages()
+        .filter((message) => message.kind === 'notice')
+        .pop();
+
+const kindsOf = (ctx: ReturnType<typeof setup>) =>
+    ctx.repository.chatViewModelRepository.messages().map((m) => m.kind);
+
+// GH-320: гостю совет поднять итерации или контекст не поможет, поможет вход
+test.each([['IterationLimit'], ['ContextOverflow'], ['Timeout']] as const)(
+    'guest-stopped-by-%s-gets-the-guest-limit-notice',
+    async (stopReason) => {
+        const ctx = setup(false);
+        ctx.repository.chatViewModelRepository.setInput('оформи решение');
+
+        await ctx.agentChatService.onPromptSubmit();
+        await emit(ctx, {
+            kind: 'finished',
+            message: 'успел частично',
+            stopReason,
+            program: oneSegment('сделанное агентом'),
+        });
+
+        expect(kindsOf(ctx)).toContain('response');
+        expect(lastNotice(ctx)).toMatchObject({
+            reason: 'guest_partial_limit',
+        });
+        // сделанное остаётся в документе
+        expect(segmentText(ctx)).toBe('сделанное агентом');
+        // вход чистит ленту: запрос остаётся в поле, чтобы продолжить после входа
+        expect(ctx.repository.chatViewModelRepository.input()).toBe(
+            'оформи решение'
+        );
+        expect(ctx.repository.chatViewModelRepository.requestState()).toBe(
+            'ok'
+        );
+    }
+);
+
+test('guest-stopped-by-a-quota-keeps-the-quota-notice', async () => {
+    const ctx = setup(false);
+    ctx.repository.chatViewModelRepository.setInput('сделай');
+
+    await ctx.agentChatService.onPromptSubmit();
+    await emit(ctx, {
+        kind: 'finished',
+        message: null,
+        stopReason: 'QuotaExceeded',
+    });
+
+    expect(lastNotice(ctx)).toMatchObject({ reason: 'QuotaExceeded' });
+});
+
+test('signed-in-user-stopped-by-iterations-keeps-the-old-notice', async () => {
+    const ctx = setup();
+    ctx.repository.chatViewModelRepository.setInput('сделай');
+
+    await ctx.agentChatService.onPromptSubmit();
+    await emit(ctx, {
+        kind: 'finished',
+        message: 'успел частично',
+        stopReason: 'IterationLimit',
+    });
+
+    expect(lastNotice(ctx)).toMatchObject({ reason: 'IterationLimit' });
+    expect(ctx.repository.chatViewModelRepository.input()).toBe('');
+});
+
+const COMPILATION_LIMIT = 'error: compilation limit reached, at most 2 per run';
+
+// GH-320: сервер кончил прогон чужой причиной и прислал вместо итога строку ошибки
+test.each([
+    [false, 'guest_compilation_limit'],
+    [true, 'compilation_limit'],
+] as const)(
+    'compilation-limit-of-signed-in=%s-is-named-and-the-raw-error-is-hidden',
+    async (authenticated, notice) => {
+        const ctx = setup(authenticated);
+        const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+        ctx.repository.chatViewModelRepository.setInput('собери');
+
+        await ctx.agentChatService.onPromptSubmit();
+        await emit(ctx, {
+            kind: 'finished',
+            message: COMPILATION_LIMIT,
+            stopReason: 'IterationLimit',
+        });
+
+        expect(kindsOf(ctx)).not.toContain('response');
+        expect(lastNotice(ctx)).toMatchObject({ reason: notice });
+        expect(onEvent).toHaveBeenCalledWith(
+            Events.EVENT_AGENT_FINISHED,
+            expect.objectContaining({
+                stop_reason: 'IterationLimit',
+                compilation_limit: true,
+            })
+        );
+    }
+);
+
+// без понятной причины строка ошибки сервера это единственное, что есть
+// GH-320: при чужой причине остановки (LabkeeperServer#767) строка
+// ошибки сервера единственное точное объяснение, её прятать нельзя
+test('another server error with IterationLimit stays visible under the notice', async () => {
+    const ctx = setup();
+    ctx.repository.chatViewModelRepository.setInput('сделай');
+
+    await ctx.agentChatService.onPromptSubmit();
+    await emit(ctx, {
+        kind: 'finished',
+        message: 'error: latex session is locked',
+        stopReason: 'IterationLimit',
+    });
+
+    expect(
+        ctx.repository.chatViewModelRepository
+            .messages()
+            .map((m) => (m.kind === 'response' ? m.text : m.kind))
+    ).toContain('error: latex session is locked');
+    expect(lastNotice(ctx)).toMatchObject({ reason: 'IterationLimit' });
+});
+
+test('an agent summary quoting the limit is not the limit', async () => {
+    const ctx = setup();
+    ctx.repository.chatViewModelRepository.setInput('сделай');
+
+    await ctx.agentChatService.onPromptSubmit();
+    await emit(ctx, {
+        kind: 'finished',
+        message:
+            'Done. The tool said: compilation limit reached, so I stopped building.',
+        stopReason: 'Done',
+    });
+
+    expect(lastNotice(ctx)).toBeUndefined();
+});
+
+test('the guest history keeps no raw limit string as the agent answer', async () => {
+    const ctx = setup(false);
+    ctx.repository.chatViewModelRepository.setInput('собери');
+
+    await ctx.agentChatService.onPromptSubmit();
+    await emit(ctx, {
+        kind: 'finished',
+        message: COMPILATION_LIMIT,
+        stopReason: 'IterationLimit',
+    });
+
+    const history =
+        ctx.repository.persistenceViewModelRepository.guestAgentHistory();
+    expect(history[history.length - 1]?.response).toBe('');
+});
+
+test('raw-server-error-of-a-finished-run-is-shown', async () => {
+    const ctx = setup();
+    ctx.repository.chatViewModelRepository.setInput('сделай');
+
+    await ctx.agentChatService.onPromptSubmit();
+    await emit(ctx, {
+        kind: 'finished',
+        message: 'error: something odd',
+        stopReason: 'Done',
+    });
+
+    expect(lastChatMessage(ctx)).toMatchObject({
+        kind: 'response',
+        text: 'error: something odd',
+    });
+    expect(lastNotice(ctx)).toBeUndefined();
+});
+
 test('agent-null-message-does-not-add-empty-response', async () => {
     const ctx = setup();
     ctx.repository.chatViewModelRepository.setInput('привет');
