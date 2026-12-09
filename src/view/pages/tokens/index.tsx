@@ -14,6 +14,7 @@ import { MarketingFooter } from '../../components/header/marketing/MarketingFoot
 import { Modal } from '../../components/modal';
 import { ServicePrices } from '../../../model/rpi';
 import { BillingPricingRequestState } from '../../../viewModel/repository';
+import { PurchaseConsent } from '../../../viewModel/operation/TokenPageService.ts';
 import {
     Language,
     TokenUsageKey,
@@ -198,9 +199,33 @@ export const TokensPage = () => {
     };
 
     const closePurchaseModal = useCallback(() => {
+        if (selectedPackage) {
+            const checked: PurchaseConsent[] = [];
+            if (acceptedTerms) {
+                checked.push('offer');
+            }
+            if (acceptedPrivacy) {
+                checked.push('personal_data');
+            }
+            if (acceptedPrivacyPolicy) {
+                checked.push('privacy_policy');
+            }
+            dispatch(
+                controller.onPurchaseModalClosedRequest({
+                    tokenPriceId: selectedPackage.tokenPriceId,
+                    checked,
+                })
+            );
+        }
         setSelectedPackage(null);
         dispatch(controller.onBillingPurchaseFlowResetRequest());
-    }, [dispatch]);
+    }, [
+        acceptedPrivacy,
+        acceptedPrivacyPolicy,
+        acceptedTerms,
+        dispatch,
+        selectedPackage,
+    ]);
 
     const onPaymentButtonPress = useCallback(() => {
         if (!selectedPackage || purchaseRequestState === 'loading') {

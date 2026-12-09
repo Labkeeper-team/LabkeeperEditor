@@ -8,6 +8,9 @@ import { Routes } from '../routes.ts';
 import { reportUnexpectedError } from '../utils/reportUnexpectedError.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 
+/** GH-331: три согласия в окне оплаты, по порядку на экране */
+export type PurchaseConsent = 'offer' | 'personal_data' | 'privacy_policy';
+
 export class TokenPageService {
     rpi: Rpi;
     repository: ViewModelRepository;
@@ -37,7 +40,25 @@ export class TokenPageService {
         );
     };
 
+    /**
+     * GH-331: человек закрыл окно оплаты сам. По отмеченным галочкам видно,
+     * передумал он сразу или застрял на согласиях
+     */
+    onPurchaseModalClosed = (
+        tokenPriceId: string,
+        checked: PurchaseConsent[]
+    ): void => {
+        this.track(Events.EVENT_PAYMENT_MODAL_CLOSED, {
+            token_price_id: tokenPriceId,
+            checked: checked.join(','),
+            checked_count: checked.length,
+        });
+    };
+
     onBillingPurchaseCreate = async (tokenPriceId: string): Promise<void> => {
+        this.track(Events.EVENT_PAYMENT_PAY_CLICKED, {
+            token_price_id: tokenPriceId,
+        });
         this.lastTokenPriceId = tokenPriceId;
         this.repository.billingViewModelRepository.setPaymentWidgetToken(
             undefined
@@ -70,6 +91,14 @@ export class TokenPageService {
                 new Error('Billing purchase succeeded without widget token')
             );
         }
+        this.track(Events.EVENT_PAYMENT_PURCHASE_FAILED, {
+            token_price_id: tokenPriceId,
+            ...(result.isNetworkError
+                ? { network_error: true }
+                : { http_code: result.code }),
+            // покупка создана, но платить нечем: без токена виджета
+            ...(result.isOk ? { reason: 'missing_widget_token' } : {}),
+        });
 
         this.repository.billingViewModelRepository.setPurchaseRequestState(
             'error'

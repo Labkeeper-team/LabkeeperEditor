@@ -144,6 +144,11 @@ export const Events = {
 
     EVENT_TOKEN_PACKAGE_SELECTED: 'token_package_selected',
     EVENT_PAYMENT_WIDGET_FAILED: 'payment_widget_failed',
+    // GH-331: окно оплаты на /tokens: закрыто (какие галочки отмечены), нажата «Оплатить»,
+    // покупку создать не вышло (код ответа)
+    EVENT_PAYMENT_MODAL_CLOSED: 'payment_modal_closed',
+    EVENT_PAYMENT_PAY_CLICKED: 'payment_pay_clicked',
+    EVENT_PAYMENT_PURCHASE_FAILED: 'payment_purchase_failed',
     EVENT_TOKENS_TOPUP_CLICKED: 'tokens_topup_clicked',
 
     EVENT_LANGUAGE_CHANGED: 'language_changed',
@@ -283,6 +288,9 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_PROJECTS_FILTERED]: 'Projects filtered',
     [Events.EVENT_TOKEN_PACKAGE_SELECTED]: 'Token package selected',
     [Events.EVENT_PAYMENT_WIDGET_FAILED]: 'Payment widget failed',
+    [Events.EVENT_PAYMENT_MODAL_CLOSED]: 'Payment modal closed',
+    [Events.EVENT_PAYMENT_PAY_CLICKED]: 'Payment pay clicked',
+    [Events.EVENT_PAYMENT_PURCHASE_FAILED]: 'Payment purchase failed',
     [Events.EVENT_TOKENS_TOPUP_CLICKED]: 'Tokens top-up clicked',
     [Events.EVENT_LANGUAGE_CHANGED]: 'Language changed',
     [Events.EVENT_MENU_ITEM_CLICKED]: 'Menu item clicked',
