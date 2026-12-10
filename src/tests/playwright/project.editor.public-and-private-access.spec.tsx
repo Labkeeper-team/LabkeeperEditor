@@ -158,6 +158,50 @@ test('public-project-unauth-user-compilation-308', async ({ page }) => {
 });
 
 /*
+GH-224: окно входа с причиной высокое. На экране ноутбука оно уходило низом за
+край, где его не прокрутить; теперь встаёт по центру, а что не влезло,
+прокручивается внутри. На большом экране окно стоит, где стояло: 17.5vh от верха
+*/
+for (const [width, height] of [
+    [1280, 720],
+    [1366, 657],
+    [1920, 1080],
+] as const) {
+    test(`auth-modal-with-reason-fits-the-screen-${width}x${height}`, async ({
+        page,
+    }) => {
+        const routeSetup = new RouteSetup(page);
+        await routeSetup.setupApi();
+        await routeSetup.setupGetUserInfoRequest(false);
+        await routeSetup.setupGetProjectRequest(
+            200,
+            'withTwoSegmentsBibaAndAEqualTen'
+        );
+        await routeSetup.setupStaticCaptcha();
+        await page.setViewportSize({ width, height });
+        await page.goto(`/project/${uuid}`);
+
+        await page.getByRole('button', { name: 'Clone' }).click();
+        await page.locator('.static-captcha').waitFor();
+
+        const box = (await page.locator('.modal-contaier').boundingBox())!;
+        const gapAbove = box.y;
+        const gapBelow = height - (box.y + box.height);
+        expect(gapAbove).toBeGreaterThanOrEqual(16);
+        expect(gapBelow).toBeGreaterThanOrEqual(16);
+        if (height >= 1000) {
+            expect(Math.round(gapAbove)).toBe(Math.round(height * 0.175));
+        } else {
+            expect(Math.abs(gapAbove - gapBelow)).toBeLessThanOrEqual(1);
+        }
+        // последняя кнопка окна достижима
+        const yandex = page.getByRole('button', { name: /yandex/i });
+        await yandex.scrollIntoViewIfNeeded();
+        await expect(yandex).toBeInViewport({ ratio: 1 });
+    });
+}
+
+/*
 Успешная компиляция публичного проекта другим пользователем
  */
 test('public-project-different-user-compilation-ok', async ({ page }) => {
