@@ -147,7 +147,7 @@ test('public-project-unauth-user-compilation-308', async ({ page }) => {
 
     // GH-224: окно входа говорит, зачем открылось само
     await expect(page.locator('.auth-modal__reason')).toHaveText(
-        'This document uses files: images, plots, a bibliography or a document class. Such documents are built only after signing in. Sign in, it is free, and the build will start by itself'
+        'A document with files builds after you sign in. Signing in is free'
     );
 
     // проверяем, что элементы отображаются корректно
