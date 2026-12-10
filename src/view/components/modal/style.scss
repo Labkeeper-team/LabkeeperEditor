@@ -10,18 +10,38 @@
     top: 0;
     left: 0;
     display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding-top: 17.5vh;
+    // Окно стоит на 17.5vh от верха. Высокое (окно входа на экране ноутбука)
+    // уходило низом за край экрана, где его не прокрутить: теперь распорки
+    // делят свободное место поровну, и такое окно встаёт по центру, а не
+    // влезающее в экран прокручивается внутри
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 0;
     box-sizing: border-box;
 
+    &::before,
+    &::after {
+        content: '';
+        flex: 1 1 0;
+    }
+
+    &::before {
+        max-height: calc(17.5vh - 16px);
+    }
+
     @media screen and (max-width: 767px) {
+        flex-direction: row;
         align-items: center;
         justify-content: center;
         padding-top: max(16px, env(safe-area-inset-top));
         padding-bottom: max(16px, env(safe-area-inset-bottom));
         padding-left: max(16px, env(safe-area-inset-left));
         padding-right: max(16px, env(safe-area-inset-right));
+
+        &::before,
+        &::after {
+            display: none;
+        }
     }
 
     .modal-contaier {
@@ -32,6 +52,9 @@
         border-radius: 8px;
         box-sizing: border-box;
         max-width: calc(100vw - 32px);
+        flex: 0 0 auto;
+        max-height: 100%;
+        overflow-y: auto;
         overflow-x: hidden;
 
         @media screen and (max-width: 767px) {
