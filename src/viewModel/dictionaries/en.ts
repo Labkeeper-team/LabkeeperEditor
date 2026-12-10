@@ -880,12 +880,12 @@ export const en: Translations = {
     },
     authorization: {
         login_reasons: {
-            files: 'This document uses files: images, plots, a bibliography or a document class. Such documents are built only after signing in. Sign in, it is free, and the build will start by itself',
+            files: 'A document with files builds after you sign in. Signing in is free',
             compile_limit:
-                'Without signing in, a document can be built only a few times a day, and the builds for today are used up. Sign in, it is free, and the build will start by itself',
-            clone: 'A copy of the project is saved to your account, and you can edit it. To make a copy, sign in, it is free',
+                'Builds without signing in are used up for today. The document builds after you sign in',
+            clone: 'The copy is saved to your account. Signing in is free',
             file_manager:
-                'Files (images, bibliographies, document classes) are stored in your account, so you can work with them after signing in. Sign in, it is free',
+                'Files are stored in your account. Signing in is free',
         },
         title: 'Authorization',
         loginVia: 'Login via',
