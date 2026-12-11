@@ -147,6 +147,14 @@ export function shouldPlaceCursorOnIdeSegmentClick(
     if (!view.dom.contains(target)) {
         return true;
     }
+    // Всплывающие окна CodeMirror (список подсказок, подсказки при наведении)
+    // лежат в редакторе, но вне области текста, и часто ниже последней строки.
+    // Курсор, поставленный по такому нажатию, закрывал список подсказок до
+    // того, как CodeMirror применит выбранную: подсказка терялась, а в
+    // Sentry уходил TypeError из обработчика списка
+    if (!view.scrollDOM.contains(target)) {
+        return false;
+    }
     if (target.closest('.cm-gutters')) {
         return true;
     }
