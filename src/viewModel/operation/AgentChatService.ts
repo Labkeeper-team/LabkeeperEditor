@@ -27,6 +27,7 @@ import {
 import { EditingLockService } from '../domain/EditingLockService.ts';
 import { CompilationService } from '../domain/CompilationService.ts';
 import { AgentStatusService } from './AgentStatusService.ts';
+import { QuotaService } from '../domain/QuotaService.ts';
 import { HunkService } from './HunkService.ts';
 import { TextFileEditorService } from './TextFileEditorService.ts';
 import { ProgramEditorService } from './ProgramEditorService.ts';
@@ -166,6 +167,7 @@ export class AgentChatService {
         private editingLock: EditingLockService,
         private compilationService: CompilationService,
         private agentStatus: AgentStatusService,
+        private quota: QuotaService,
         private events: AgentEventService = new AgentEventService()
     ) {}
 
@@ -1312,9 +1314,19 @@ export class AgentChatService {
             this.rememberGuestRun(event, compilationLimit);
         }
         this.stoppedShort = notice !== null;
+        // GH-322: правка агента вышла бы за квоту: в ленте коротко, подробности в окне
+        const quotas =
+            event.stopReason === 'QuotaExceeded' ? (event.quota ?? []) : null;
         if (notice) {
             // прогон не доработал, но изменения применились: это оговорка, а не отказ
-            chat.appendMessage({ kind: 'notice', reason: notice });
+            chat.appendMessage({
+                kind: 'notice',
+                reason: notice,
+                ...(quotas?.length ? { quotas } : {}),
+            });
+        }
+        if (quotas) {
+            this.quota.onQuotaExceeded('agent', quotas);
         }
         // под оговоркой гостю предлагают войти, а вход оставляет от ленты только поле ввода
         if (

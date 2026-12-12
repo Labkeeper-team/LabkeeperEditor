@@ -23,6 +23,10 @@ export const Events = {
     // GH-337: проект держит прогон агента, который ведёт не эта вкладка; в phase
     // обнаружение, ожидание раз в 10 секунд и освобождение. Не путать с project_locked (423)
     EVENT_PROJECT_AGENT_BUSY: 'project_agent_busy',
+    // GH-322: сервер отказал по квоте (422 или финал агента), в kinds какие квоты
+    EVENT_QUOTA_EXCEEDED: 'quota_exceeded',
+    // GH-322: из окна квоты человек пошёл писать в поддержку
+    EVENT_QUOTA_SUPPORT_CLICKED: 'quota_support_clicked',
     EVENT_QR_V1: 'qr_v1',
     EVENT_PAYMENT_REQUIRED: 'payment_required',
     EVENT_PAYMENT_STARTED: 'payment_started',
@@ -198,6 +202,8 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_SEGMENT_TYPE_SUGGESTED]: 'Segment type suggested',
     [Events.EVENT_SEGMENT_TYPE_CHANGED]: 'Segment type changed',
     [Events.EVENT_PROJECT_AGENT_BUSY]: 'Project busy with agent',
+    [Events.EVENT_QUOTA_EXCEEDED]: 'Quota exceeded',
+    [Events.EVENT_QUOTA_SUPPORT_CLICKED]: 'Quota support clicked',
     [Events.EVENT_QR_V1]: 'QR v1',
     [Events.EVENT_PAYMENT_REQUIRED]: 'Payment required',
     [Events.EVENT_PAYMENT_STARTED]: 'Payment started',

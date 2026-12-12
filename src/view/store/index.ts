@@ -151,6 +151,7 @@ import {
     setShoFileManager,
     setShowPrivacyPolicyAcceptanceModal,
     setShowCrossBorderConsentModal,
+    setQuotaNotice,
     setShowSearch,
     setTourVisibility,
     setCurrentFolderPath,
@@ -559,6 +560,8 @@ export const createViewModelStateFromStore = (
                 store.dispatch(setShowPrivacyPolicyAcceptanceModal(v)),
             setShowCrossBorderConsentModal: (v) =>
                 store.dispatch(setShowCrossBorderConsentModal(v)),
+            quotaNotice: () => store.getState().settings.quotaNotice,
+            setQuotaNotice: (notice) => store.dispatch(setQuotaNotice(notice)),
             setCaptchaBypassToken: (token) =>
                 store.dispatch(setCaptchaBypassToken(token)),
             setShowSearch: (show: boolean) =>
