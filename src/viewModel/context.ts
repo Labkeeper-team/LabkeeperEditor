@@ -27,6 +27,8 @@ import { HunkService } from './operation/HunkService.ts';
 import { Controller } from '../controller/index.ts';
 import { AgentSocket } from '../model/rpi/agentSocket.ts';
 import { withNetworkErrorNotice } from './utils/networkErrorNotice.ts';
+import { withQuotaNotice } from './utils/quotaNotice.ts';
+import { QuotaService } from './domain/QuotaService.ts';
 import { AgentChatService } from './operation/AgentChatService.ts';
 import { AgentStatusService } from './operation/AgentStatusService.ts';
 import { AgentFilesService } from './operation/AgentFilesService.ts';
@@ -42,8 +44,13 @@ export function setupContext(
     agentSocket: AgentSocket,
     voiceRecorder: VoiceRecorder
 ) {
-    // GH-326: об обрыве связи на любом запросе говорит одно общее сообщение
-    const rpi = withNetworkErrorNotice(serverRpi, repository);
+    // GH-326: об обрыве связи на любом запросе говорит одно общее сообщение.
+    // GH-322: об отказе по квоте тоже одно общее окно
+    const quotaService = new QuotaService(repository, observerService);
+    const rpi = withQuotaNotice(
+        withNetworkErrorNotice(serverRpi, repository),
+        quotaService
+    );
     /*
     DOMAIN
      */
@@ -191,6 +198,7 @@ export function setupContext(
         editingLockService,
         compilationService,
         agentStatusService,
+        quotaService,
         new AgentEventService()
     );
     agentStatusService.setOwnRunCheck(agentChatService.isRunning);
@@ -270,6 +278,7 @@ export function setupContext(
          */
         agentChatService,
         agentStatusService,
+        quotaService,
         agentFilesService,
         voiceInputService,
         agentPdfMarksService,
@@ -290,5 +299,6 @@ export function setupContext(
         searchService,
         editingLockService,
         resetService,
+        loaderService,
     };
 }
