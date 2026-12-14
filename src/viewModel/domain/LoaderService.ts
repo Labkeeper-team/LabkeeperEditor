@@ -5,6 +5,7 @@ import { IdeService } from './IdeService.ts';
 import { ProgramService } from '../../model/service/ProgramService.ts';
 import { ProjectListWrites } from './ProjectListWrites.ts';
 import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
+import { quotaExceededIn } from '../utils/quota.ts';
 
 export class LoaderService {
     rpi: Rpi;
@@ -134,7 +135,8 @@ export class LoaderService {
             }
             if (!result.isOk) {
                 this.repository.ideViewModelRepository.setSaveProjectRequestState(
-                    'error'
+                    'error',
+                    quotaExceededIn(result)
                 );
                 return;
             }

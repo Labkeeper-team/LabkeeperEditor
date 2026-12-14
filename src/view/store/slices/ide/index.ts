@@ -11,6 +11,7 @@ import {
     GetProjectsRequestState,
     PendingSegmentEditorCursor,
     SaveProjectRequestState,
+    SaveStateChange,
     SearchCurrentMatch,
 } from '../../../../viewModel/repository';
 
@@ -80,15 +81,17 @@ export const ideSlice = createSlice({
         },
         setSaveProjectRequestState: (
             state,
-            { payload }: PayloadAction<SaveProjectRequestState>
+            { payload }: PayloadAction<SaveStateChange>
         ) => {
-            state.saveProjectRequestState = payload;
+            state.saveProjectRequestState = payload.state;
+            state.saveProjectQuotas = payload.quotas;
         },
         setSaveTextFileRequestState: (
             state,
-            { payload }: PayloadAction<SaveProjectRequestState>
+            { payload }: PayloadAction<SaveStateChange>
         ) => {
-            state.saveTextFileRequestState = payload;
+            state.saveTextFileRequestState = payload.state;
+            state.saveTextFileQuotas = payload.quotas;
         },
         markProgramChanged: (state) => {
             state.programChangeRevision += 1;

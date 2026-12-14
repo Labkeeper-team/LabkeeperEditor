@@ -18,13 +18,9 @@ import {
     useIsProjectReadonly,
 } from '../../../../store/selectors/program.ts';
 import { useBlockedEditNotice } from '../../../../hooks/useBlockedEditNotice.ts';
-import {
-    CheckIcon,
-    PlusIcon,
-    SparkleIcon,
-    WarningIcon,
-} from '../../../../icons';
+import { CheckIcon, PlusIcon, SparkleIcon } from '../../../../icons';
 import { useDictionary } from '../../../../store/selectors/translations';
+import { SaveWarning } from '../../../../components/saveWarning';
 import {
     refreshCodeMirrorLayout,
     syncCodeMirrorLayout,
@@ -475,7 +471,7 @@ export const TextFileEditor = () => {
                             ) : showSaveLoading ? (
                                 <span className="text-file-editor-save-spinner" />
                             ) : saveTextFileRequestState === 'error' ? (
-                                <WarningIcon />
+                                <SaveWarning target="file" />
                             ) : (
                                 <CheckIcon />
                             )}

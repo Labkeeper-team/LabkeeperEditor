@@ -271,6 +271,8 @@ export const createViewModelStateFromStore = (
                 store.getState().ide.saveProjectRequestState,
             saveTextFileRequestState: () =>
                 store.getState().ide.saveTextFileRequestState,
+            saveProjectQuotas: () => store.getState().ide.saveProjectQuotas,
+            saveTextFileQuotas: () => store.getState().ide.saveTextFileQuotas,
             programChangeRevision: () =>
                 store.getState().ide.programChangeRevision,
             savedProgramRevision: () =>
@@ -307,10 +309,10 @@ export const createViewModelStateFromStore = (
                 store.dispatch(setGetFilesRequestState(v)),
             setGetProjectsRequestState: (v: GetProjectsRequestState) =>
                 store.dispatch(setGetProjectsRequestState(v)),
-            setSaveProjectRequestState: (v: SaveProjectRequestState) =>
-                store.dispatch(setSaveProjectRequestState(v)),
-            setSaveTextFileRequestState: (v: SaveProjectRequestState) =>
-                store.dispatch(setSaveTextFileRequestState(v)),
+            setSaveProjectRequestState: (state, quotas = null) =>
+                store.dispatch(setSaveProjectRequestState({ state, quotas })),
+            setSaveTextFileRequestState: (state, quotas = null) =>
+                store.dispatch(setSaveTextFileRequestState({ state, quotas })),
             markProgramChanged: () => store.dispatch(markProgramChanged()),
             markProgramRevisionSaved: (revision: number) =>
                 store.dispatch(markProgramRevisionSaved(revision)),

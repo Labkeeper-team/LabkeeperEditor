@@ -15,6 +15,7 @@ import {
 import { getFileContentFromHunks } from '../utils/hunkGrouping.ts';
 import { reportUnexpectedError } from '../utils/reportUnexpectedError.ts';
 import { logBreadcrumb } from '../utils/logBreadcrumb.ts';
+import { quotaExceededIn } from '../utils/quota.ts';
 
 type OpenTextFileOptions = {
     silent?: boolean;
@@ -553,7 +554,8 @@ export class TextFileEditorService {
         const result = await this.rpi.uploadFileRequest(
             formData,
             project.projectId,
-            fileName
+            fileName,
+            true
         );
 
         if (result.isUnauth) {
@@ -585,7 +587,8 @@ export class TextFileEditorService {
             );
         } else {
             this.repository.ideViewModelRepository.setSaveTextFileRequestState(
-                'error'
+                'error',
+                quotaExceededIn(result)
             );
         }
     };

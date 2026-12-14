@@ -134,6 +134,8 @@ test('save past a quota opens the window once until a save succeeds', async () =
     await ctx.loaderService.segmentEditorSaveProgram();
 
     expect(ide.saveProjectRequestState()).toBe('error');
+    // по ним окно открывается заново со значка сохранения
+    expect(ide.saveProjectQuotas()).toEqual([SYMBOLS]);
     expect(ctx.notice()).toEqual({
         operation: 'save_program',
         quotas: [SYMBOLS],
@@ -152,15 +154,101 @@ test('save past a quota opens the window once until a save succeeds', async () =
     ide.markProgramChanged();
     await ctx.loaderService.segmentEditorSaveProgram();
     expect(ctx.notice()).toBeNull();
+    expect(ide.saveProjectQuotas()).toEqual([SYMBOLS]);
 
     // сохранение прошло: следующий отказ снова покажет окно
     mockSaveProgramRequest(ctx.rpi);
     ide.markProgramChanged();
     await ctx.loaderService.segmentEditorSaveProgram();
+    expect(ide.saveProjectQuotas()).toBeNull();
     ctx.rpi.saveProgramRequest = jest.fn(async () => quotaAnswer(SYMBOLS));
     ide.markProgramChanged();
     await ctx.loaderService.segmentEditorSaveProgram();
     expect(ctx.notice()?.operation).toBe('save_program');
+});
+
+test('a failed save that is not about a quota has nothing to reopen', async () => {
+    const ctx = setup();
+    const ide = ctx.repository.ideViewModelRepository;
+    ctx.rpi.saveProgramRequest = jest.fn(async () => quotaAnswer(SYMBOLS));
+    ide.markProgramChanged();
+    await ctx.loaderService.segmentEditorSaveProgram();
+
+    ctx.rpi.saveProgramRequest = jest.fn(async () => ({
+        ...quotaAnswer(),
+        code: 500,
+    }));
+    ide.markProgramChanged();
+    await ctx.loaderService.segmentEditorSaveProgram();
+
+    expect(ide.saveProjectRequestState()).toBe('error');
+    expect(ide.saveProjectQuotas()).toBeNull();
+});
+
+test('the window closed in one project still opens in another', async () => {
+    const ctx = setup();
+    const ide = ctx.repository.ideViewModelRepository;
+    ctx.rpi.saveProgramRequest = jest.fn(async () => quotaAnswer(SYMBOLS));
+    ide.markProgramChanged();
+    await ctx.loaderService.segmentEditorSaveProgram();
+    ctx.repository.settingsViewModelRepository.setQuotaNotice(null);
+
+    ctx.repository.projectViewModelRepository.setProject({
+        ...ctx.repository.projectViewModelRepository.project()!,
+        projectId: 'another-project',
+    });
+    ide.markProgramChanged();
+    await ctx.loaderService.segmentEditorSaveProgram();
+
+    expect(ctx.notice()?.operation).toBe('save_program');
+});
+
+test('text file past a quota opens the window once, uploads open it every time', async () => {
+    const ctx = setup();
+    const ide = ctx.repository.ideViewModelRepository;
+    const closeWindow = () =>
+        ctx.repository.settingsViewModelRepository.setQuotaNotice(null);
+    ctx.rpi.listFilesRequest = jest.fn().mockResolvedValue(ok({ files: [] }));
+    ctx.rpi.uploadFileRequest = jest.fn(async () => quotaAnswer(FILES));
+    ide.setActiveTextFile('notes.txt');
+    const save = async () => {
+        ide.markTextFileChanged();
+        await ctx.textFileEditorService.onTextFileSaveTimeout();
+    };
+    const upload = () =>
+        ctx.fileManagerService.onUploadFiles([
+            new File(['x'], 'a.png', { type: 'image/png' }),
+        ]);
+
+    await save();
+    expect(ctx.notice()).toEqual({ operation: 'save_file', quotas: [FILES] });
+    expect(ide.saveTextFileQuotas()).toEqual([FILES]);
+
+    closeWindow();
+    await save();
+    expect(ctx.notice()).toBeNull();
+
+    // загрузку начал человек: без окна она молча ничего бы не сделала
+    await upload();
+    expect(ctx.notice()?.operation).toBe('save_file');
+    closeWindow();
+    await upload();
+    expect(ctx.notice()?.operation).toBe('save_file');
+    closeWindow();
+
+    // загруженная картинка не значит, что сохранился открытый файл
+    ctx.rpi.uploadFileRequest = jest.fn(async () => ok({ url: '' }));
+    await upload();
+    ctx.rpi.uploadFileRequest = jest.fn(async () => quotaAnswer(FILES));
+    await save();
+    expect(ctx.notice()).toBeNull();
+
+    ctx.rpi.uploadFileRequest = jest.fn(async () => ok({ url: '' }));
+    await save();
+    expect(ide.saveTextFileQuotas()).toBeNull();
+    ctx.rpi.uploadFileRequest = jest.fn(async () => quotaAnswer(FILES));
+    await save();
+    expect(ctx.notice()?.operation).toBe('save_file');
 });
 
 test('upload past a quota stops the batch without a generic message', async () => {

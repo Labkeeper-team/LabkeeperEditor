@@ -230,10 +230,15 @@ export interface Rpi {
         position: PdfPosition
     ): Promise<RequestResult<ProgramDocumentPosition>>;
 
+    /**
+     * autosave: файл сохраняет редактор сам, после каждой паузы в наборе, а
+     * не человек загрузкой. На сервер не уходит, нужен окну о квоте
+     */
     uploadFileRequest(
         formData: FormData,
         projectId: string,
-        name: string
+        name: string,
+        autosave?: boolean
     ): Promise<RequestResult<UploadFileResponse>>;
 
     deleteFileRequest(name: string, projectId: string): Promise<RequestResult>;
