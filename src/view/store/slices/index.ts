@@ -48,7 +48,7 @@ import {
     AGENT_DEFAULT_RUN_MODE,
     AgentRunMode,
 } from '../../../model/rpi/agentSocket.ts';
-import { PdfPosition } from '../../../model/rpi';
+import { PdfPosition, QuotaViolation } from '../../../model/rpi';
 import type { HunkMarks } from '../../../model/domain.ts';
 import { BillingPricingResponse } from '../../../model/rpi';
 import {
@@ -149,6 +149,9 @@ interface IdeState {
     getProjectsRequestState: GetProjectsRequestState;
     saveProjectRequestState: SaveProjectRequestState;
     saveTextFileRequestState: SaveProjectRequestState;
+    /** GH-322: квоты, из-за которых последнее сохранение отклонено */
+    saveProjectQuotas: QuotaViolation[] | null;
+    saveTextFileQuotas: QuotaViolation[] | null;
     programChangeRevision: number;
     savedProgramRevision: number;
     textFileChangeRevision: number;
@@ -277,6 +280,8 @@ export const ideInitialState: IdeState = {
     getProjectsRequestState: 'unknown',
     saveProjectRequestState: 'unknown',
     saveTextFileRequestState: 'unknown',
+    saveProjectQuotas: null,
+    saveTextFileQuotas: null,
     programChangeRevision: 0,
     savedProgramRevision: 0,
     textFileChangeRevision: 0,

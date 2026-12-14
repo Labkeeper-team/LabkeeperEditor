@@ -92,6 +92,12 @@ export type GetProjectsRequestState =
 
 export type SaveProjectRequestState = 'unknown' | 'ok' | 'error' | 'loading';
 
+/** GH-322: состояние сохранения меняется вместе с причиной отказа */
+export interface SaveStateChange {
+    state: SaveProjectRequestState;
+    quotas: QuotaViolation[] | null;
+}
+
 export type BillingPricingRequestState = 'unknown' | 'loading' | 'ok' | 'error';
 
 export type TemplatesRequestState = 'unknown' | 'loading' | 'ok' | 'error';
@@ -360,6 +366,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
     let templatesRequestState: TemplatesRequestState = 'unknown';
     let chatProjectBusy = false;
     let quotaNotice: QuotaNotice | null = null;
+    let saveProjectQuotas: QuotaViolation[] | null = null;
+    let saveTextFileQuotas: QuotaViolation[] | null = null;
     return {
         mockState: () => mockViewModelState,
         scrollEditorToBottom: () => ({}),
@@ -415,6 +423,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
                 mockViewModelState.saveProjectRequestState,
             saveTextFileRequestState: () =>
                 mockViewModelState.saveTextFileRequestState,
+            saveProjectQuotas: () => saveProjectQuotas,
+            saveTextFileQuotas: () => saveTextFileQuotas,
             programChangeRevision: () => programChangeRevision,
             savedProgramRevision: () => savedProgramRevision,
             textFileChangeRevision: () => textFileChangeRevision,
@@ -446,10 +456,14 @@ export const mockViewModelState = (): MockViewModelRepository => {
                 (mockViewModelState.cloneRequestState = v),
             setGetProjectRequestState: (v: GetProjectRequestState) =>
                 (mockViewModelState.getProjectRequestState = v),
-            setSaveProjectRequestState: (v: SaveProjectRequestState) =>
-                (mockViewModelState.saveProjectRequestState = v),
-            setSaveTextFileRequestState: (v: SaveProjectRequestState) =>
-                (mockViewModelState.saveTextFileRequestState = v),
+            setSaveProjectRequestState: (state, quotas = null) => {
+                mockViewModelState.saveProjectRequestState = state;
+                saveProjectQuotas = quotas;
+            },
+            setSaveTextFileRequestState: (state, quotas = null) => {
+                mockViewModelState.saveTextFileRequestState = state;
+                saveTextFileQuotas = quotas;
+            },
             markProgramChanged: () => (programChangeRevision += 1),
             markProgramRevisionSaved: (revision: number) =>
                 revision <= programChangeRevision
@@ -875,6 +889,9 @@ export interface IdeViewModelRepository {
     getProjectsRequestState: () => GetProjectsRequestState;
     saveProjectRequestState: () => SaveProjectRequestState;
     saveTextFileRequestState: () => SaveProjectRequestState;
+    /** GH-322: квоты, из-за которых последнее сохранение отклонено: по ним окно открывают заново */
+    saveProjectQuotas: () => QuotaViolation[] | null;
+    saveTextFileQuotas: () => QuotaViolation[] | null;
     programChangeRevision: () => number;
     savedProgramRevision: () => number;
     textFileChangeRevision: () => number;
@@ -923,8 +940,15 @@ export interface IdeViewModelRepository {
     setGetProjectRequestState: (state: GetProjectRequestState) => void;
     setGetFilesRequestState: (state: GetFilesRequestState) => void;
     setGetProjectsRequestState: (state: GetProjectsRequestState) => void;
-    setSaveProjectRequestState: (state: SaveProjectRequestState) => void;
-    setSaveTextFileRequestState: (state: SaveProjectRequestState) => void;
+    /** Квоты живут ровно столько, сколько это состояние: следующее их сбрасывает */
+    setSaveProjectRequestState: (
+        state: SaveProjectRequestState,
+        quotas?: QuotaViolation[] | null
+    ) => void;
+    setSaveTextFileRequestState: (
+        state: SaveProjectRequestState,
+        quotas?: QuotaViolation[] | null
+    ) => void;
     markProgramChanged: () => void;
     markProgramRevisionSaved: (revision: number) => void;
     resetProgramRevisions: () => void;

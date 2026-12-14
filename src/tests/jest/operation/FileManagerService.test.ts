@@ -252,7 +252,8 @@ test('file-manager-test-onFileNameChanged-updates-open-text-file', async () => {
     expect(rpi.uploadFileRequest).toHaveBeenCalledWith(
         expect.any(FormData),
         expect.any(String),
-        'renamed.txt'
+        'renamed.txt',
+        true
     );
 });
 

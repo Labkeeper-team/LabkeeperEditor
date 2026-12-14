@@ -4,7 +4,8 @@ import { useHotkeys } from 'react-hotkeys-hook';
 import classNames from 'classnames';
 import { InterfaceTourAnchorClassnames } from '../../../../../../components/tour/helpers';
 import { HistoryChangerIcon } from '../../../../../../icons';
-import { CheckIcon, SparkleIcon, WarningIcon } from '../../../../../../icons';
+import { CheckIcon, SparkleIcon } from '../../../../../../icons';
+import { SaveWarning } from '../../../../../../components/saveWarning';
 
 import './style.scss';
 import { AppDispatch, StorageState } from '../../../../../../store';
@@ -164,7 +165,11 @@ export const HistoryButtons = () => {
                         if (saveRequestState === 'error') {
                             return (
                                 <div className="center-icon">
-                                    <WarningIcon />
+                                    <SaveWarning
+                                        target={
+                                            activeTextFile ? 'file' : 'program'
+                                        }
+                                    />
                                 </div>
                             );
                         }

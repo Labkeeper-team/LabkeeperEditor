@@ -1105,9 +1105,10 @@ export const en: Translations = {
         unknown_kind: 'Quota {kind}',
         no_details: 'The server did not say which quota is exceeded.',
         support:
-            'The quota can be raised: write to us, and we will increase it. Soon you will be able to buy a larger quota.',
+            'The quota can be raised: write to us, and we will increase it.',
         contact: 'Contact support',
         close: 'Got it',
+        reopen: 'Not saved: quota exceeded. Click for details',
         bytes: { b: 'B', kb: 'KB', mb: 'MB', gb: 'GB' },
         draft_subject: 'Raise my quota',
         draft_intro: 'Hello! Please raise my quota.',

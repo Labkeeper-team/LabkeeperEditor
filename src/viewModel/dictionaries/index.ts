@@ -975,6 +975,8 @@ export interface Translations {
         support: string;
         contact: string;
         close: string;
+        /** Подсказка значка сохранения, по нажатию на который окно открывается снова */
+        reopen: string;
         bytes: { b: string; kb: string; mb: string; gb: string };
         draft_subject: string;
         draft_intro: string;

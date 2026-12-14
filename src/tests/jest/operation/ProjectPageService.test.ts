@@ -107,7 +107,8 @@ test('run-button-saves-active-text-file-before-latex-project-compilation', async
     expect(rpi.uploadFileRequest).toHaveBeenCalledWith(
         expect.any(FormData),
         project.projectId,
-        'main.tex'
+        'main.tex',
+        true
     );
     expect(rpi.compileProjectPdfRequest).toHaveBeenCalledWith(
         project.projectId

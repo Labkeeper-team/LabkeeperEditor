@@ -16,7 +16,13 @@ const program: Program = {
     parameters: { roundStrategy: 'noRound' },
 };
 
-async function openProject(page: Page) {
+const REOPEN = 'Not saved: quota exceeded. Click for details';
+
+async function openProject(
+    page: Page,
+    /** Моки поверх обычных: последний подходящий маршрут главнее */
+    extraRoutes?: (routeSetup: RouteSetup) => Promise<void>
+) {
     const saves: number[] = [];
     const routeSetup = new RouteSetup(page);
     await routeSetup.setupGetUserInfoRequest(true);
@@ -37,6 +43,7 @@ async function openProject(page: Page) {
             },
         });
     });
+    await extraRoutes?.(routeSetup);
     await page.goto(`/project/${uuid}`);
     const editor = page.locator('#ide-segment-0 .cm-content');
     await expect(editor).toBeVisible({ timeout: 20_000 });
@@ -92,5 +99,84 @@ for (const viewport of [
         await page.keyboard.type('!');
         await expect.poll(() => saves.length).toBeGreaterThan(before);
         await expect(page.locator('.quota-modal')).toHaveCount(0);
+
+        // но со значка сохранения открывается снова
+        await page
+            .locator('.save-status')
+            .getByRole('button', { name: REOPEN })
+            .click();
+        await expect(modal).toContainText('The document is not saved');
+        await expect(modal).toContainText(
+            'Characters in the document: 1,000,512 of 1,000,000'
+        );
+        await modal.getByRole('button', { name: 'Got it' }).click();
+        await expect(modal).toHaveCount(0);
     });
 }
+
+test('файл больше квоты: окно открывается снова со значка, пока файл не сохранён', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const FILE = { fileName: 'notes.txt', url: '/files/notes.txt' };
+    let status = 422;
+    await openProject(page, async (routeSetup) => {
+        await routeSetup.setupListFilesCustom([FILE]);
+        await routeSetup.setupEditableTextFile(
+            FILE.fileName,
+            FILE.url,
+            'Текст'
+        );
+        await page.route(`**/public/project/${uuid}/file/upload**`, (route) =>
+            route.fulfill({
+                status,
+                json:
+                    status === 422
+                        ? {
+                              quotas: [
+                                  {
+                                      kind: 'FileSize',
+                                      value: '26214400',
+                                      limit: '20971520',
+                                  },
+                              ],
+                          }
+                        : {},
+            })
+        );
+    });
+    await page.locator('div.file-manager-button').click();
+    await page
+        .locator('.tree-row-label')
+        .getByText(FILE.fileName, { exact: true })
+        .click();
+    const panel = page.locator('.text-file-editor-panel');
+    await expect(panel.locator('.cm-content')).toContainText('Текст');
+    await panel.locator('.cm-content').click();
+    await page.keyboard.type('!');
+
+    const modal = page.locator('.quota-modal');
+    await expect(modal).toContainText('The file is not saved', {
+        timeout: 10_000,
+    });
+    await modal.getByRole('button', { name: 'Got it' }).click();
+    await expect(modal).toHaveCount(0);
+
+    const reopen = panel.getByRole('button', { name: REOPEN });
+    await reopen.click();
+    await expect(modal).toContainText('File size: 25 MB of 20 MB');
+    await modal.getByRole('button', { name: 'Got it' }).click();
+
+    // сохранение упало не из-за квоты: значок остался, но открывать нечего
+    status = 500;
+    await panel.locator('.cm-content').click();
+    await page.keyboard.type('!');
+    await expect(reopen).toHaveCount(0);
+    await expect(
+        panel.locator('.text-file-editor-save-status svg path')
+    ).toHaveCount(3);
+    await expect(panel.locator('.text-file-editor-save-spinner')).toHaveCount(
+        0
+    );
+    await expect(reopen).toHaveCount(0);
+});

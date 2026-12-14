@@ -8,19 +8,18 @@ import { logBreadcrumb } from '../utils/logBreadcrumb.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 
 /**
- * Автосохранение повторяется на каждую правку, и окно всплывало бы после
- * каждой паузы в наборе. Для них окно показывается один раз, пока операция
- * снова не пройдёт
- */
-const REPEATING_OPERATIONS: QuotaOperation[] = ['save_program', 'save_file'];
-
-/**
  * GH-322: сервер отказал по квоте и ничего не сохранил. Человеку окно с тем,
  * какая квота превышена, со значением и пределом, и предложением написать в
  * поддержку, чтобы квоту подняли
  */
 export class QuotaService {
-    private shownUntilSuccess = new Set<QuotaOperation>();
+    /**
+     * Автосохранение повторяется на каждую правку, и окно всплывало бы после
+     * каждой паузы в наборе. Для него окно показывается один раз, пока этот же
+     * документ снова не сохранится. Открыть его заново можно со значка
+     * сохранения
+     */
+    private shownUntilSaved = new Set<string>();
 
     constructor(
         private repository: ViewModelRepository,
@@ -29,7 +28,9 @@ export class QuotaService {
 
     onQuotaExceeded = (
         operation: QuotaOperation,
-        quotas: QuotaViolation[]
+        quotas: QuotaViolation[],
+        /** Что сохранялось само; без него операцию начал человек, и окно нужно каждый раз */
+        autosaved: string | null = null
     ): void => {
         const kinds = quotas.map((quota) => quota.kind);
         logBreadcrumb('quota', 'exceeded', { operation, kinds }, 'warning');
@@ -43,11 +44,11 @@ export class QuotaService {
                 ...(quotas.length === 0 ? { unparsed: true } : {}),
             }
         );
-        if (this.shownUntilSuccess.has(operation)) {
-            return;
-        }
-        if (REPEATING_OPERATIONS.includes(operation)) {
-            this.shownUntilSuccess.add(operation);
+        if (autosaved !== null) {
+            if (this.shownUntilSaved.has(autosaved)) {
+                return;
+            }
+            this.shownUntilSaved.add(autosaved);
         }
         this.repository.settingsViewModelRepository.setQuotaNotice({
             operation,
@@ -55,8 +56,8 @@ export class QuotaService {
         });
     };
 
-    /** Операция прошла: следующий отказ снова покажет окно */
-    onSucceeded = (operation: QuotaOperation): void => {
-        this.shownUntilSuccess.delete(operation);
+    /** Документ сохранился: следующий отказ снова покажет окно */
+    onAutosaved = (autosaved: string): void => {
+        this.shownUntilSaved.delete(autosaved);
     };
 }
