@@ -156,8 +156,9 @@ import {
     setCurrentFolderPath,
     setEphemeralFolders,
     addEphemeralFolder,
-    setMobileView,
-    setViewerTab,
+    showMobileView,
+    showViewerTab,
+    forgetViewChoice,
 } from './slices/settings';
 import { setUser } from './slices/user';
 import { setScrollEditorToBottom } from './slices/callback';
@@ -589,9 +590,15 @@ export const createViewModelStateFromStore = (
                 store.dispatch(setEphemeralFolders(folders)),
             addEphemeralFolder: (folder: string) =>
                 store.dispatch(addEphemeralFolder(folder)),
-            setMobileView: (view) => store.dispatch(setMobileView(view)),
+            setMobileView: (view) => store.dispatch(showMobileView(view)),
             viewerTab: () => store.getState().settings.viewerTab,
-            setViewerTab: (tab) => store.dispatch(setViewerTab(tab)),
+            setViewerTab: (tab) => store.dispatch(showViewerTab(tab)),
+            viewChosen: () => {
+                const { mobileViewChosen, viewerTabChosen } =
+                    store.getState().settings;
+                return mobileViewChosen || viewerTabChosen;
+            },
+            forgetViewChoice: () => store.dispatch(forgetViewChoice()),
         },
         userViewModelRepository: {
             email: () => store.getState().user.email,

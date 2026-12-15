@@ -140,6 +140,9 @@ export class StartupService {
         open?: OpenParams,
         query: StartupQuery = {}
     ): Promise<void> => {
+        // прежний выбор экрана относился к прежнему проекту, а новый считаем с
+        // этой минуты: переключатель на телефоне работает раньше, чем придёт проект
+        this.repository.settingsViewModelRepository.forgetViewChoice();
         // до первого события сессии: язык должен прийти уже с её стартом
         this.observerService.setUserState(
             States.STATE_LANGUAGE,
@@ -416,6 +419,10 @@ export class StartupService {
             return;
         }
         const settings = this.repository.settingsViewModelRepository;
+        // пока проект загружался, человек уже ушёл на нужный ему экран
+        if (settings.viewChosen()) {
+            return;
+        }
         settings.setViewerTab('chat');
         // на телефоне агент это отдельный экран
         settings.setMobileView('chat');

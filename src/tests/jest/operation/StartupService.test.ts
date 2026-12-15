@@ -333,6 +333,45 @@ test('never-compiled-project-opens-the-agent', async () => {
     openedTheAgent(ctx);
 });
 
+/** Отметка о выборе человека, как её ведёт настоящее хранилище */
+function trackViewChoice(ctx: ReturnType<typeof openProject>, chosen: boolean) {
+    const choice = { chosen };
+    const settings = ctx.repository.settingsViewModelRepository;
+    settings.viewChosen = () => choice.chosen;
+    settings.forgetViewChoice = () => {
+        choice.chosen = false;
+    };
+    return choice;
+}
+
+// на телефоне переключатель экранов работает, пока проект ещё едет, и выбор терялся
+for (const request of ['getUserInfoRequest', 'listFilesRequest'] as const) {
+    test(`a-view-chosen-during-${request}-is-kept`, async () => {
+        const ctx = openProject({ projectType: 'latex' });
+        const choice = trackViewChoice(ctx, false);
+        const respond = ctx.rpi[request] as jest.Mock;
+        ctx.rpi[request] = jest.fn((...args: unknown[]) => {
+            choice.chosen = true;
+            return respond(...args);
+        });
+
+        await ctx.startupService.onAppStartup();
+
+        expect(ctx.rpi[request]).toHaveBeenCalled();
+        keptTheViewer(ctx);
+    });
+}
+
+test('a-view-chosen-before-the-opening-does-not-hold-the-agent', async () => {
+    // вход на странице открывает проект заново: выбор гостя был про прежний документ
+    const ctx = openProject({ projectType: 'latex' });
+    trackViewChoice(ctx, true);
+
+    await ctx.startupService.onAppStartup();
+
+    openedTheAgent(ctx);
+});
+
 test('compiled-project-keeps-the-viewer', async () => {
     const ctx = openProject({ lastProgramResult: COMPILED });
 
