@@ -21,7 +21,11 @@ import {
 } from '../../store/selectors/program';
 import { useDictionary } from '../../store/selectors/translations';
 import { useIsMobile } from '../../hooks/useMobile';
-import { setMobileView, setViewerTab } from '../../store/slices/settings';
+import {
+    forgetViewChoice,
+    showMobileView,
+    showViewerTab,
+} from '../../store/slices/settings';
 import { refreshCodeMirrorLayout } from '../../utils/refreshCodeMirrorLayout';
 import { useHunkActionHandler } from '../../hooks/useHunkEditorSync';
 import {
@@ -82,6 +86,7 @@ export const ProjectPage = () => {
         dispatch(controller.onProjectPageShownRequest());
         return () => {
             dispatch(controller.onProjectPageLeftRequest());
+            dispatch(forgetViewChoice());
         };
     }, [dispatch]);
 
@@ -122,9 +127,9 @@ export const ProjectPage = () => {
     // После компиляции (PDF или MD) — показать результат
     useEffect(() => {
         if (pdfUpdated > prevPdfUpdatedRef.current) {
-            dispatch(setViewerTab('pdf'));
+            dispatch(showViewerTab('pdf'));
             if (isMobile) {
-                dispatch(setMobileView('pdf'));
+                dispatch(showMobileView('pdf'));
             }
         }
 
@@ -161,8 +166,12 @@ export const ProjectPage = () => {
         if (isAgentRunning) {
             return;
         }
-        dispatch(setViewerTab('pdf'));
-        dispatch(setMobileView('pdf'));
+        // пока проект загружался, человек уже ушёл на нужный ему экран
+        if (store.getState().settings.mobileViewChosen) {
+            return;
+        }
+        dispatch(showViewerTab('pdf'));
+        dispatch(showMobileView('pdf'));
     }, [
         dispatch,
         getProjectRequestState,
@@ -170,6 +179,7 @@ export const ProjectPage = () => {
         isMobile,
         pdfUri,
         project?.projectId,
+        store,
     ]);
 
     // На чужом проекте агента запускать некуда: сервер правок не примет, и

@@ -499,6 +499,7 @@ export class ProjectPageService {
             this.repository.setLocation(
                 Routes.Project.replace(':id', result.body.projectId)
             );
+            this.repository.settingsViewModelRepository.forgetViewChoice();
             this.resetService.resetFileManagerProjectState();
             this.repository.projectViewModelRepository.setProject(result.body);
             this.ideService.setNewProgram(result.body.program);

@@ -1,0 +1,221 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { RouteSetup } from './mock.routeSetUp.tsx';
+
+/**
+ * Какой экран показать при открытии, приложение решает, когда придёт проект,
+ * а у LaTeX без PDF ещё и его файлы. Переключатель экранов работает раньше, и
+ * выбор, сделанный за время загрузки, терялся: телефон уходил на агента или PDF
+ */
+
+const uuid = '2cd18704-6c3f-48cb-96f1-9a923930f8cb';
+const pdf = readFileSync(
+    new URL('./fixtures/pdf-links-selection.pdf', import.meta.url)
+);
+
+const project = (compiled: boolean) => ({
+    projectId: uuid,
+    userId: 1,
+    title: 'Default Project',
+    lastModified: '2026-12-15T10:00:00Z',
+    isPublic: false,
+    program: {
+        segments: [
+            {
+                id: 1,
+                type: 'latex',
+                text: 'Текст',
+                parameters: { visible: true },
+            },
+        ],
+        parameters: { roundStrategy: 'noRound' },
+    },
+    projectType: 'latex',
+    ...(compiled ? { lastPdf: '/files/result.pdf' } : {}),
+});
+
+/** Ответ на этот запрос придержан, пока тест его не отпустит */
+const HELD = {
+    'сам проект': '/get',
+    'список файлов': '/file/list',
+    'правки агента': '/hunk',
+} as const;
+
+async function openWhileLoading(
+    page: Page,
+    compiled: boolean,
+    held: keyof typeof HELD,
+    path = `/project/${uuid}`
+) {
+    const routeSetup = new RouteSetup(page);
+    await routeSetup.setupGetUserInfoRequest(true);
+    await routeSetup.acceptCrossBorderConsentLocally();
+    await routeSetup.setupGetAllProjectsRequest();
+    await routeSetup.setupListHunksRequest();
+    await routeSetup.setupListFilesRequest(200, 'emptyFiles');
+    await routeSetup.setupAgentHistoryRequest([]);
+    await routeSetup.setupAgentSocket([]);
+    for (const url of [`${uuid}/get`, 'default']) {
+        await page.route(`**/public/project/${url}**`, (route) =>
+            route.fulfill({ json: project(compiled) })
+        );
+    }
+    await page.route('**/files/*.pdf', (route) =>
+        route.fulfill({ contentType: 'application/pdf', body: pdf })
+    );
+
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const suffix = path.endsWith('/default') ? '/default' : HELD[held];
+    const asked = page.waitForRequest((request) =>
+        new URL(request.url()).pathname.endsWith(suffix)
+    );
+    await page.route(
+        (url) =>
+            url.pathname.startsWith('/api/') && url.pathname.endsWith(suffix),
+        async (route) => {
+            await released;
+            await route.fallback();
+        }
+    );
+    // после правок агента приложение спрашивает список проектов: экран уже выбран
+    const opened = page.waitForResponse('**/public/project/all**');
+    await page.goto(path);
+    await asked;
+
+    return async () => {
+        release();
+        await opened;
+    };
+}
+
+const label = (page: Page) => page.locator('.mobile-view-switcher-bar__label');
+
+async function choose(page: Page, view: string) {
+    await page.locator('.mobile-view-switcher-bar__toggle').click();
+    await page.getByRole('option', { name: view, exact: true }).click();
+    await expect(label(page)).toHaveText(view);
+}
+
+/** Экран не должен смениться и чуть позже, когда доедут эффекты страницы */
+async function expectStays(page: Page, view: string) {
+    await page.waitForTimeout(500);
+    await expect(label(page)).toHaveText(view);
+}
+
+test.describe('телефон', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    for (const held of Object.keys(HELD) as (keyof typeof HELD)[]) {
+        test(`несобранный проект оставляет выбранный экран: ещё едет ${held}`, async ({
+            page,
+        }) => {
+            const finishLoading = await openWhileLoading(page, false, held);
+            await choose(page, 'Editor');
+
+            await finishLoading();
+
+            await expectStays(page, 'Editor');
+            await expect(
+                page.locator('#ide-segment-0 .cm-content')
+            ).toBeVisible();
+        });
+    }
+
+    test('собранный проект не уводит с выбранного экрана на PDF', async ({
+        page,
+    }) => {
+        const finishLoading = await openWhileLoading(page, true, 'сам проект');
+        await choose(page, 'Editor');
+
+        await finishLoading();
+
+        await expectStays(page, 'Editor');
+    });
+
+    test('проект по умолчанию тоже оставляет выбранный экран', async ({
+        page,
+    }) => {
+        const finishLoading = await openWhileLoading(
+            page,
+            true,
+            'сам проект',
+            '/project/default'
+        );
+        await choose(page, 'Files');
+
+        await finishLoading();
+
+        await expect(page).toHaveURL(`/project/${uuid}`);
+        await expectStays(page, 'Files');
+    });
+
+    for (const { compiled, view } of [
+        { compiled: false, view: 'AI agent' },
+        { compiled: true, view: 'PDF' },
+    ]) {
+        test(`без выбора проект сам открывается на экране ${view}`, async ({
+            page,
+        }) => {
+            const finishLoading = await openWhileLoading(
+                page,
+                compiled,
+                'сам проект'
+            );
+
+            await finishLoading();
+
+            await expectStays(page, view);
+        });
+    }
+
+    test('адрес агентского режима за выбор экрана не считается', async ({
+        page,
+    }) => {
+        const finishLoading = await openWhileLoading(
+            page,
+            true,
+            'сам проект',
+            `/project/${uuid}/agent`
+        );
+        // адрес уже заменён на обычный, значит экран агента уже выбран
+        await expect(page).toHaveURL(`/project/${uuid}`);
+
+        await finishLoading();
+
+        await expectStays(page, 'PDF');
+    });
+
+    test('выбор не переходит на проект, открытый следующим', async ({
+        page,
+    }) => {
+        const finishLoading = await openWhileLoading(page, true, 'сам проект');
+        await finishLoading();
+        await expect(label(page)).toHaveText('PDF');
+        await choose(page, 'Editor');
+
+        await page.locator('.header-menu-select .select-header').click();
+        await page
+            .getByRole('listitem')
+            .filter({ hasText: /^My projects$/ })
+            .click();
+        await expect(page).toHaveURL('/projects');
+        await page.getByText('Тестовый проект').first().click();
+
+        await expect(page).toHaveURL(`/project/${uuid}`);
+        await expect(label(page)).toHaveText('PDF');
+    });
+});
+
+test('на компьютере остаётся вкладка, выбранная за время загрузки', async ({
+    page,
+}) => {
+    const finishLoading = await openWhileLoading(page, false, 'список файлов');
+    const documentTab = page.getByRole('tab', { name: 'Final document' });
+    await documentTab.click();
+
+    await finishLoading();
+
+    await page.waitForTimeout(500);
+    await expect(documentTab).toHaveAttribute('aria-selected', 'true');
+});

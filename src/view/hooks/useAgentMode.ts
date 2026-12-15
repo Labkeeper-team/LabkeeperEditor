@@ -10,7 +10,12 @@ import { controller } from '../../main.tsx';
 import { Events } from '../../model/service/ObserverService.ts';
 import { AGENT_MODE_SUFFIX } from '../../viewModel/utils/agentModePath.ts';
 import { AppDispatch, StorageState } from '../store';
-import { setMobileView, setViewerTab } from '../store/slices/settings';
+import {
+    setMobileView,
+    setViewerTab,
+    showMobileView,
+    showViewerTab,
+} from '../store/slices/settings';
 import { useIsMobile } from './useMobile';
 
 /** Кнопки перехода кладут в историю, откуда пришёл человек */
@@ -29,21 +34,12 @@ export const useIsAgentMode = (): boolean => {
     return !isMobile && pathname.endsWith(AGENT_MODE_SUFFIX);
 };
 
-/** На телефоне вместо агентского режима открывается экран агента */
-const useShowMobileAgent = () => {
-    const dispatch = useDispatch<AppDispatch>();
-    return useCallback(() => {
-        dispatch(setViewerTab('chat'));
-        dispatch(setMobileView('chat'));
-    }, [dispatch]);
-};
-
 export const useAgentModeNavigation = () => {
+    const dispatch = useDispatch<AppDispatch>();
     const navigate = useNavigate();
     const { pathname } = useLocation();
     const isAgentMode = useIsAgentMode();
     const isMobile = useIsMobile();
-    const showMobileAgent = useShowMobileAgent();
 
     // id из параметров нет у /project/default, поэтому режем сам путь
     const projectPath = pathname.endsWith(AGENT_MODE_SUFFIX)
@@ -52,8 +48,10 @@ export const useAgentModeNavigation = () => {
 
     const enterAgentMode = useCallback(
         (source: string) => {
+            // на телефоне вместо режима открывается экран агента
             if (isMobile) {
-                showMobileAgent();
+                dispatch(setViewerTab('chat'));
+                dispatch(setMobileView('chat'));
                 return;
             }
             if (isAgentMode) {
@@ -63,7 +61,7 @@ export const useAgentModeNavigation = () => {
                 state: { agentModeSource: source },
             });
         },
-        [isAgentMode, isMobile, navigate, projectPath, showMobileAgent]
+        [dispatch, isAgentMode, isMobile, navigate, projectPath]
     );
 
     const leaveAgentMode = useCallback(
@@ -124,22 +122,23 @@ export const useAgentModeTracking = () => {
  * выбрали намеренно, чтобы был виден ход сборки
  */
 export const useMobileAgentModeRedirect = () => {
+    const dispatch = useDispatch<AppDispatch>();
     const navigate = useNavigate();
     const { pathname, search, state } = useLocation();
     const isMobile = useIsMobile();
     const store = useStore<StorageState>();
-    const showMobileAgent = useShowMobileAgent();
 
     useEffect(() => {
         if (!isMobile || !pathname.endsWith(AGENT_MODE_SUFFIX)) {
             return;
         }
         if (store.getState().settings.mobileView !== 'pdf') {
-            showMobileAgent();
+            dispatch(showViewerTab('chat'));
+            dispatch(showMobileView('chat'));
         }
         navigate(`${pathname.slice(0, -AGENT_MODE_SUFFIX.length)}${search}`, {
             replace: true,
             state,
         });
-    }, [isMobile, navigate, pathname, search, showMobileAgent, state, store]);
+    }, [dispatch, isMobile, navigate, pathname, search, state, store]);
 };

@@ -364,3 +364,51 @@ test('help-merge-into-same-type-segment-does-not-track-create', () => {
     );
     expect(programService.getCurrentProgram().segments).toHaveLength(1);
 });
+
+// копия открывается на той же странице: экран, выбранный в оригинале, к ней не относится
+test('a-clone-chooses-its-opening-view-again', async () => {
+    const { projectPageService, repository, rpi } = mockContext();
+    const original: Project = {
+        projectId: 'original',
+        userId: USER_ID,
+        title: 'оригинал',
+        lastModified: '2026-12-15T10:00:00Z',
+        program: { segments: [], parameters: { roundStrategy: 'noRound' } },
+        isPublic: true,
+        projectType: 'latex',
+    };
+    repository.userViewModelRepository.setUserInfo({
+        email: USER_EMAIL,
+        id: USER_ID,
+        isAuthenticated: true,
+        privacyPolicyAccepted: true,
+        crossBorderDataTransferPolicyAccepted: true,
+        tokenBalance: 0,
+    });
+    repository.projectViewModelRepository.setProject(original);
+    rpi.cloneProjectRequest = jest.fn().mockResolvedValue({
+        code: 200,
+        body: { ...original, projectId: 'copy' },
+        isOk: true,
+        isUnauth: false,
+        isForbidden: false,
+    } as RequestResult);
+    rpi.getAllProjectsRequest = jest.fn().mockResolvedValue({
+        code: 200,
+        body: { projects: [] },
+        isOk: true,
+        isUnauth: false,
+        isForbidden: false,
+    } as RequestResult);
+    const forgetViewChoice = jest.spyOn(
+        repository.settingsViewModelRepository,
+        'forgetViewChoice'
+    );
+
+    await projectPageService.onCloneProject();
+
+    expect(repository.projectViewModelRepository.project()?.projectId).toBe(
+        'copy'
+    );
+    expect(forgetViewChoice).toHaveBeenCalled();
+});
