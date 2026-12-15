@@ -104,9 +104,23 @@ export const settingsSlice = createSlice({
         },
         setMobileView: (state, { payload }: PayloadAction<MobileView>) => {
             state.mobileView = payload;
+            state.mobileViewChosen = true;
         },
         setViewerTab: (state, { payload }: PayloadAction<ViewerTab>) => {
             state.viewerTab = payload;
+            state.viewerTabChosen = true;
+        },
+        /** Экран переключает само приложение, выбором человека это не считается */
+        showMobileView: (state, { payload }: PayloadAction<MobileView>) => {
+            state.mobileView = payload;
+        },
+        /** Как showMobileView, только про вкладку в правой колонке */
+        showViewerTab: (state, { payload }: PayloadAction<ViewerTab>) => {
+            state.viewerTab = payload;
+        },
+        forgetViewChoice: (state) => {
+            state.mobileViewChosen = false;
+            state.viewerTabChosen = false;
         },
     },
 });
@@ -132,4 +146,7 @@ export const {
     addEphemeralFolder,
     setMobileView,
     setViewerTab,
+    showMobileView,
+    showViewerTab,
+    forgetViewChoice,
 } = settingsSlice.actions;

@@ -789,6 +789,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
             setMobileView: () => undefined,
             viewerTab: () => 'pdf',
             setViewerTab: () => undefined,
+            viewChosen: () => false,
+            forgetViewChoice: () => undefined,
         },
         userViewModelRepository: {
             email: () => mockViewModelState.email,
@@ -970,6 +972,9 @@ export interface SettingsViewModelRepository {
     setMobileView: (view: MobileView) => void;
     viewerTab: () => ViewerTab;
     setViewerTab: (tab: ViewerTab) => void;
+    /** Экран или вкладку человек уже выбрал сам, пока проект открывался */
+    viewChosen: () => boolean;
+    forgetViewChoice: () => void;
 }
 
 export interface ProjectsViewModelRepository {

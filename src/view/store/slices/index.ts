@@ -90,6 +90,9 @@ interface SettingsState {
     ephemeralFolders: string[];
     mobileView: MobileView;
     viewerTab: ViewerTab;
+    /** Экран и вкладку выбрал человек: начальный выбор при открытии проекта их не меняет */
+    mobileViewChosen: boolean;
+    viewerTabChosen: boolean;
 }
 
 interface ProjectsState {
@@ -391,6 +394,8 @@ export const settingsInitialState: SettingsState = {
     ephemeralFolders: [],
     mobileView: 'editor',
     viewerTab: 'pdf',
+    mobileViewChosen: false,
+    viewerTabChosen: false,
 };
 
 export const userInitialState: UserInfo = {
