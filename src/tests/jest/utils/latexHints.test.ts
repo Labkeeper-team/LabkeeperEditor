@@ -1830,16 +1830,25 @@ describe('four frequent errors', () => {
             '\\end{enumerate}',
             '\\end{document}',
         ].join('\n');
+        // строки ошибок сервер считает с нуля: _ на четвёртой строке, \item на пятой
         expect(
-            hints(latex(text), [
-                'Missing $ inserted.',
-                'LaTeX Error: Command \\item invalid in math mode.',
-            ])
+            detectLatexHints({
+                segments: latex(text),
+                errors: [
+                    error('Missing $ inserted.', 1, 3),
+                    error(
+                        'LaTeX Error: Command \\item invalid in math mode.',
+                        1,
+                        4
+                    ),
+                ],
+            })
         ).toContainEqual({
             kind: 'unescaped_underscore',
             fix: 'escape_underscore',
             segment: 1,
             line: 4,
+            lines: [{ segment: 1, line: 4 }],
         });
         expect(escapeTextUnderscores(text)).toContain(
             '\\item Folders: mix, sp\\_1, sp\\_2.'
@@ -2142,6 +2151,88 @@ describe('hint fixes keep valid code', () => {
             '\\begin{align}\na &= b \\\\\n% comment\nc &= d\n\\end{align}';
         expect(removeBlankLinesInMath(commented)).toBe(commented);
         expect(removeBlankLinesInMath('\\[ a\n\nb \\]')).toBe('\\[ a\nb \\]');
+    });
+
+    test('the underscore hint keeps to the paragraph and the segment of the error', () => {
+        const text = [
+            'Папка sp_1 и файлы.',
+            '',
+            'Обычный текст.',
+            '',
+            'Ещё one_two.',
+        ].join('\n');
+        const found = (...errors: CompileErrorResult[]) =>
+            detectLatexHints({ segments: latex(text, 'a_b'), errors });
+        // ошибка в абзаце без _: верный код в других абзацах кнопка не трогает
+        expect(kinds(found(error('Missing $ inserted.', 1, 2)))).not.toContain(
+            'unescaped_underscore'
+        );
+        expect(found(error('Missing $ inserted.', 1, 0))).toContainEqual(
+            expect.objectContaining({
+                kind: 'unescaped_underscore',
+                lines: [{ segment: 1, line: 1 }],
+            })
+        );
+        // ошибка в другом сегменте, в файле проекта или без места
+        expect(found(error('Missing $ inserted.', 2, 0))).toContainEqual(
+            expect.objectContaining({ lines: [{ segment: 2, line: 1 }] })
+        );
+        const inFile = error('Missing $ inserted.', 1, 0);
+        inFile.payload.latexFile = 'chapter.tex';
+        expect(kinds(found(inFile))).not.toContain('unescaped_underscore');
+        expect(
+            kinds(
+                found(error('Missing $ inserted.', null as unknown as number))
+            )
+        ).not.toContain('unescaped_underscore');
+        expect(escapeTextUnderscores(text, [1])).toBe(
+            text.replace('sp_1', 'sp\\_1')
+        );
+    });
+
+    test('TeX names the line where an argument or a paragraph ends, the hint looks above it', () => {
+        const text = '\\textbf{data_1\nи дальше} x_2\n\nnext_one';
+        // об _ внутри \textbf TeX говорит на строке с }, о конце формулы на пустой строке
+        expect(
+            detectLatexHints({
+                segments: latex(text),
+                errors: [
+                    error('Missing $ inserted.', 1, 1),
+                    error('Missing $ inserted.', 1, 2),
+                ],
+            })
+        ).toContainEqual(
+            expect.objectContaining({
+                kind: 'unescaped_underscore',
+                segment: 1,
+                line: 1,
+                lines: [
+                    { segment: 1, line: 1 },
+                    { segment: 1, line: 2 },
+                ],
+            })
+        );
+        // строка из одного комментария абзац не кончает
+        expect(
+            detectLatexHints({
+                segments: latex('a_b\n% заметка\nc'),
+                errors: [error('Missing $ inserted.', 1, 2)],
+            })
+        ).toContainEqual(
+            expect.objectContaining({ lines: [{ segment: 1, line: 1 }] })
+        );
+    });
+
+    test('_ in chemistry, references, imports, data files and formula environments is not escaped', () => {
+        const kept = [
+            '\\ce{H_2O} и \\ce{^{227}_{90}Th}, \\pu{1 m_s}',
+            '\\vref{a_b} \\cpageref{c_d} \\hyperlink{a_b}{ссылка}',
+            '\\import{a_b/}{c_d} \\subimport{e_f/}{g_h}',
+            '\\pgfplotstableread{data_1.csv}\\table',
+            '\\begin{dmath} x_1 = y_2 \\end{dmath}',
+            '\\begin{IEEEeqnarray}{rCl} a_1 & = & b_2 \\end{IEEEeqnarray}',
+        ].join('\n');
+        expect(escapeTextUnderscores(`${kept}\nsp_1`)).toBe(`${kept}\nsp\\_1`);
     });
 
     test('_ in definitions, citations and drawings is not escaped', () => {

@@ -1241,6 +1241,20 @@ describe('latex hint fixes', () => {
         expect(texts(ctx)).toHaveLength(2);
     });
 
+    // GH-375: кнопка «Заменить на \\_» меняет только строки, где TeX нашёл ошибку
+    test('underscores are escaped only on the lines of the hint', async () => {
+        const ctx = await latexProject('sp_1\na_b', 'c_d\ne_f');
+
+        expect(
+            await ctx.programEditorService.applyLatexHintFix(
+                { fix: 'escape_underscore', lines: [{ segment: 2, line: 2 }] },
+                ''
+            )
+        ).toBe(true);
+
+        expect(texts(ctx)).toEqual(['sp_1\na_b', 'c_d\ne\\_f']);
+    });
+
     test('indexes and spaces are fixed in every LaTeX segment', async () => {
         const ctx = await latexProject('$x_в$', 'a\u00a0b $v^ср$');
 

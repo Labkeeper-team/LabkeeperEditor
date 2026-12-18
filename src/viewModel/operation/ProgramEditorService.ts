@@ -819,6 +819,7 @@ export class ProgramEditorService {
             | 'fonts'
             | 'file'
             | 'package'
+            | 'lines'
         >,
         header: string
     ): Promise<boolean> => {
@@ -1024,7 +1025,7 @@ export class ProgramEditorService {
         const rewrites: Partial<
             Record<
                 NonNullable<LatexHint['fix']>,
-                (text: string, type: SegmentType) => string
+                (text: string, type: SegmentType, index: number) => string
             >
         > = {
             escape_bracket: escapeBracketsAfterBreak,
@@ -1046,7 +1047,14 @@ export class ProgramEditorService {
             // GH-340
             add_arraybackslash: addArraybackslash,
             // GH-375
-            escape_underscore: escapeTextUnderscores,
+            // только строки с ошибкой: верный _ в другом месте не трогаем
+            escape_underscore: (text, _type, index) =>
+                escapeTextUnderscores(
+                    text,
+                    (hint.lines ?? [])
+                        .filter((place) => place.segment === index + 1)
+                        .map((place) => place.line)
+                ),
             remove_blank_lines_in_math: removeBlankLinesInMath,
             // GH-379
             input_braces: parenthesesToBraces,
@@ -1077,7 +1085,7 @@ export class ProgramEditorService {
     /** Правка текста сегментов нужных типов: true, если что-то поменялось */
     private rewriteSegments = async (
         segments: Segment[],
-        rewrite: (text: string, type: SegmentType) => string,
+        rewrite: (text: string, type: SegmentType, index: number) => string,
         types: SegmentType[]
     ): Promise<boolean> => {
         let changed = false;
@@ -1085,7 +1093,7 @@ export class ProgramEditorService {
             if (!types.includes(segment.type)) {
                 continue;
             }
-            const text = rewrite(segment.text, segment.type);
+            const text = rewrite(segment.text, segment.type, index);
             if (text !== segment.text) {
                 await this.onSegmentTextEdited(index, text);
                 changed = true;
