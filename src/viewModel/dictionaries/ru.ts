@@ -1097,6 +1097,7 @@ export const ru: Translations = {
     wiki: 'wiki',
     readonly_public_project: 'Публичный проект, доступный только для чтения',
     clone: 'Клонировать',
+    edit_copy: 'Редактировать копию',
     quota_modal: {
         title: 'Превышена квота',
         operations: {

@@ -18,11 +18,16 @@ export const CloneProjectButton = () => {
     const cloneRequestState = useSelector(
         (state: StorageState) => state.ide.cloneRequestState
     );
+    const isAuthenticated = useSelector(
+        (state: StorageState) => state.user.isAuthenticated
+    );
 
     if (!isReadonly || !project?.isPublic) {
         return null;
     }
 
+    // GH-338: проект без файлов гость открывает у себя без входа
+    const guestCopy = !isAuthenticated && project.hasFiles === false;
     const isCloneLoading = cloneRequestState === 'loading';
     const isCloneError = cloneRequestState === 'error';
 
@@ -35,7 +40,7 @@ export const CloneProjectButton = () => {
                 />
             </div>
             <Button
-                title={dictionary.clone}
+                title={guestCopy ? dictionary.edit_copy : dictionary.clone}
                 rounded
                 minimize
                 color="green"

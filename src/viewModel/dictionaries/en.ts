@@ -1088,6 +1088,7 @@ export const en: Translations = {
     wiki: 'wiki',
     readonly_public_project: 'readonly public project',
     clone: 'Clone',
+    edit_copy: 'Edit a copy',
     quota_modal: {
         title: 'Quota exceeded',
         operations: {

@@ -20,7 +20,11 @@ import {
     ProjectExportFormat,
     ProjectType,
 } from '../../model/domain.ts';
-import { ExportProjectResponse, RequestResult } from '../../model/rpi';
+import {
+    ExportProjectResponse,
+    RequestResult,
+    RichProject,
+} from '../../model/rpi';
 import { TextFileEditorService } from './TextFileEditorService.ts';
 import { SearchService } from '../domain/SearchService.ts';
 import { HunkService } from './HunkService.ts';
@@ -479,6 +483,11 @@ export class ProjectPageService {
         }
 
         if (!this.repository.userViewModelRepository.isAuthenticated()) {
+            // GH-338: проект без файлов гость правит у себя, как пример из статьи
+            if (project.hasFiles === false) {
+                this.openGuestCopy(project);
+                return;
+            }
             openLoginWithReason(
                 this.observerService,
                 this.repository,
@@ -526,6 +535,40 @@ export class ProjectPageService {
                     'error'
                 );
             }
+        }
+    };
+
+    /**
+     * GH-338: «Редактировать копию» у гостя. Программа публичного проекта
+     * (сегменты, параметры, тип) заменяет программу гостя, как пример из
+     * статьи блога, и открывается в его проекте для правки. Его правки и
+     * история агента к новой программе не относятся. PDF уже собран из этой
+     * программы, его оставляем: собирать заново гость будет сам
+     */
+    private openGuestCopy = (project: RichProject): void => {
+        const projects = this.repository.projectViewModelRepository;
+        const persistence = this.repository.persistenceViewModelRepository;
+        this.track(Events.EVENT_PROJECT_GUEST_COPIED, {
+            source_project_id: project.projectId,
+            segment_count: project.program.segments.length,
+        });
+        const pdfUri = projects.pdfUri();
+        this.resetService.resetProject();
+        persistence.setGuestAgentHunks([]);
+        persistence.setGuestAgentHistory([]);
+        projects.setProjectType(project.projectType);
+        this.repository.setLocation(Routes.ProjectDefault);
+        this.ideService.setNewProgram(
+            structuredClone(project.program),
+            project.lastProgramResult
+        );
+        projects.setPdfUri(pdfUri);
+        this.repository.ideViewModelRepository.setGetProjectRequestState('ok');
+        const count = project.program.segments.length;
+        if (count > 0) {
+            this.repository.ideViewModelRepository.setActiveSegmentIndex(
+                count - 1
+            );
         }
     };
 

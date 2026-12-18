@@ -1186,6 +1186,7 @@ export const zh: Translations = {
     wiki: 'wiki',
     readonly_public_project: '\u53EA\u8BFB\u516C\u5F00\u9879\u76EE',
     clone: '\u590D\u5236',
+    edit_copy: '\u7F16\u8F91\u526F\u672C',
     quota_modal: {
         title: '\u8D85\u51FA\u914D\u989D',
         operations: {

@@ -225,6 +225,11 @@ export interface Project {
     program: Program;
     isPublic: boolean;
     projectType: ProjectType;
+    /**
+     * GH-338: в проекте есть файлы человека. Приходит только с GET проекта:
+     * гостю такой проект копией не открыть, его файлы гостю не достанутся
+     */
+    hasFiles?: boolean;
 }
 
 /** Метка проекта в списке: имя уникально в пределах проекта, цвет это CSS-цвет */
