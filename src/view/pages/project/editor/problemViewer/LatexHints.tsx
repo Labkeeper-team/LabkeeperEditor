@@ -15,6 +15,7 @@ import {
     describeLatexHint,
     detectLatexHints,
     LatexHint,
+    latexHintDetails,
 } from '../../../../../viewModel/utils/latexHints.ts';
 import { latexHeaderFor } from '../ide/segments/latex-boundary-card/latexHeader.ts';
 
@@ -111,12 +112,14 @@ export const LatexHints = () => {
             if (!shown.current.kinds.has(hint.kind)) {
                 shown.current.kinds.add(hint.kind);
                 controller.trackUiEvent(Events.EVENT_LATEX_HINT_SHOWN, {
-                    kind: hint.kind,
+                    ...latexHintDetails(hint),
                     error_count: errors?.length ?? 0,
+                    hint_count: hints.length,
+                    compiler: program?.parameters.latexCompiler ?? 'pdflatex',
                 });
             }
         }
-    }, [hints, errors]);
+    }, [hints, errors, program]);
 
     if (hints.length === 0) {
         return null;

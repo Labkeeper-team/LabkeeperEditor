@@ -261,6 +261,8 @@ export interface Translations {
         full_document_input: string;
         empty_document: string;
         fix_open_file: string;
+        // GH-364
+        unicode_character_unknown: string;
     };
     latex_compiler: {
         label: string;

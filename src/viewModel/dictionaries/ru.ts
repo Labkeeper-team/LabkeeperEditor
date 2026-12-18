@@ -244,7 +244,7 @@ export const ru: Translations = {
         cyrillic_without_t2a:
             'Русские буквы без кириллицы в преамбуле ({place}): pdfLaTeX нужны \\usepackage[T2A]{fontenc}, \\usepackage[utf8]{inputenc} и \\usepackage[english,russian]{babel}. Из-за этого и сотни ошибок ниже.',
         unicode_character:
-            'pdfLaTeX не печатает символы {chars} ({place}). Кнопка заменит греческие буквы и знаки командами формул ($\\alpha$), а остальные символы удалит. Если они нужны, соберите документ XeLaTeX.',
+            'pdfLaTeX не печатает символы {chars} ({place}). Кнопка заменит греческие буквы, знаки, степени и индексы командами формул ($\\alpha$, $^{-3}$) и уберёт смайлики. Если символы нужны как есть, соберите документ XeLaTeX.',
         double_superscript:
             "Два верхних индекса подряд ({place}): штрих '' после степени LaTeX тоже считает индексом. Поставьте {} между ними: 10^{-5}{}''.",
         listing_unicode:
@@ -290,6 +290,8 @@ export const ru: Translations = {
         empty_document:
             'Сегменты пустые, и PDF выйдет пустым: файл {file} в документ не попадает, пока его не подключить. Откройте файл: над ним можно подключить его к сегментам или перенести в них его текст.',
         fix_open_file: 'Открыть {file}',
+        unicode_character_unknown:
+            'Символы {unknown} кнопка не знает и оставит: замените их сами или соберите документ XeLaTeX.',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',

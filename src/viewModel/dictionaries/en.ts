@@ -240,7 +240,7 @@ export const en: Translations = {
         cyrillic_without_t2a:
             'Cyrillic letters without Cyrillic support in the preamble ({place}): pdfLaTeX needs \\usepackage[T2A]{fontenc}, \\usepackage[utf8]{inputenc} and \\usepackage[english,russian]{babel}. This also causes the hundreds of errors below.',
         unicode_character:
-            'pdfLaTeX cannot print the characters {chars} ({place}). The button replaces Greek letters and signs with formula commands ($\\alpha$) and removes the other characters. If you need them, build the document with XeLaTeX.',
+            'pdfLaTeX cannot print the characters {chars} ({place}). The button replaces Greek letters, signs, powers and indexes with formula commands ($\\alpha$, $^{-3}$) and removes emoji. If you need the characters as they are, build the document with XeLaTeX.',
         double_superscript:
             "Two superscripts in a row ({place}): LaTeX takes the prime '' after a power for a superscript too. Put {} between them: 10^{-5}{}''.",
         listing_unicode:
@@ -286,6 +286,8 @@ export const en: Translations = {
         empty_document:
             'The segments are empty, so the PDF comes out blank: the file {file} gets into the document only when it is included. Open the file: above it you can include it in the segments or move its text into them.',
         fix_open_file: 'Open {file}',
+        unicode_character_unknown:
+            'The button does not know the characters {unknown} and leaves them: replace them yourself or build the document with XeLaTeX.',
     },
     latex_compiler: {
         label: 'LaTeX compiler',
