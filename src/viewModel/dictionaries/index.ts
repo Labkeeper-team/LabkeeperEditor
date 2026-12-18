@@ -112,6 +112,8 @@ export interface Translations {
         /** GH-319: файл целый документ, \input его не подключит */
         full_document: string;
         full_document_conflict: string;
+        /** GH-343: в файле один \documentclass без \begin{document}, переносить нечего */
+        full_document_preamble: string;
         move: string;
         move_hint: string;
         main_ignores_segments: string;
