@@ -41,12 +41,14 @@ const FIX_LABEL = {
     add_arraybackslash: 'fix_add_arraybackslash',
     add_package: 'fix_add_package',
     use_asbuk: 'fix_use_asbuk',
+    open_file: 'fix_open_file',
 } as const;
 
 /** Подпись кнопки: в ней бывают окружение, пакет и предложенное имя */
 const fixLabel = (template: string, hint: LatexHint) =>
     template
         .replace('{suggestion}', hint.suggestion ?? '')
+        .replace('{file}', hint.file ?? '')
         .split('{environment}')
         .join(hint.environment ?? '')
         .split('{package}')
@@ -143,16 +145,23 @@ export const LatexHints = () => {
                                     ? dispatch(
                                           controller.onFolderButtonClickedRequest()
                                       )
-                                    : dispatch(
-                                          controller.onLatexHintFixRequest({
-                                              hint,
-                                              header: latexHeaderFor(
-                                                  program?.parameters
-                                                      .latexCompiler,
-                                                  editorConfig
-                                              ),
-                                          })
-                                      )
+                                    : // GH-343: над файлом полоса с подключением и переносом в сегменты
+                                      hint.fix === 'open_file' && hint.file
+                                      ? dispatch(
+                                            controller.onTextFileOpenedRequest({
+                                                fileName: hint.file,
+                                            })
+                                        )
+                                      : dispatch(
+                                            controller.onLatexHintFixRequest({
+                                                hint,
+                                                header: latexHeaderFor(
+                                                    program?.parameters
+                                                        .latexCompiler,
+                                                    editorConfig
+                                                ),
+                                            })
+                                        )
                             }
                         >
                             {fixLabel(texts[FIX_LABEL[hint.fix]], hint)}

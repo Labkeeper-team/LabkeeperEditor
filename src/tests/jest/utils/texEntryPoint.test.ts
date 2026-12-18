@@ -152,6 +152,27 @@ describe('a .tex file that is a whole document', () => {
         ).toBe('fullDocument');
     });
 
+    // GH-343: свой \\documentclass без тела тоже целый документ, а не часть
+    test('a file with its own \\documentclass is a whole document too', () => {
+        expect(
+            texEntryNoteKind(
+                [latex('Text')],
+                [],
+                'final.tex',
+                '\\documentclass{article}\n\\usepackage{amsmath}'
+            )
+        ).toBe('fullDocument');
+        // в комментарии это не объявление
+        expect(
+            texEntryNoteKind(
+                [latex('Text')],
+                [],
+                'part.tex',
+                '% \\documentclass{article}\nText'
+            )
+        ).toBe('suggestInclude');
+    });
+
     test('a part without \\begin{document} is still offered to be included', () => {
         expect(
             texEntryNoteKind(

@@ -51,7 +51,10 @@ export type LatexHintKind =
     // GH-342
     | 'truncated_code'
     // GH-349
-    | 'cyrillic_label';
+    | 'cyrillic_label'
+    // GH-343
+    | 'full_document_input'
+    | 'empty_document';
 
 /** Что умеет починить кнопка подсказки */
 export type LatexHintFix =
@@ -78,7 +81,9 @@ export type LatexHintFix =
     | 'add_arraybackslash'
     | 'add_package'
     // GH-349
-    | 'use_asbuk';
+    | 'use_asbuk'
+    // GH-343: открыть файл проекта, над ним полоса с подключением и переносом
+    | 'open_file';
 
 export interface LatexHint {
     kind: LatexHintKind;
@@ -630,6 +635,81 @@ function preambleAfterBegin(sources: LatexSource[]) {
 const has = (messages: string[], pattern: RegExp) =>
     messages.some((message) => pattern.test(message));
 
+/** GH-343: части документа, которые подключают \input и \include */
+const TEX_PART = /\.(tex|ltx|latex)$/i;
+const withoutLeadingSlash = (path: string) => path.replace(/^\/+/, '');
+const INCLUDED_FILE = /\\(?:input|include)\s*\{([^}]+)\}/g;
+
+/** Файл проекта, на который указывает путь из \input: с расширением или без */
+function projectTexFile(
+    name: string,
+    files: readonly string[]
+): string | undefined {
+    const wanted = withoutLeadingSlash(name.trim());
+    return files.find((file) => {
+        const path = withoutLeadingSlash(file);
+        return (
+            TEX_PART.test(path) &&
+            (path === wanted || path.replace(TEX_PART, '') === wanted)
+        );
+    });
+}
+
+/**
+ * GH-343: «Can be used only in preamble» от файла проекта со своей
+ * преамбулой, подключённого через \input. Сначала смотрим, на какой файл
+ * указала сама ошибка, иначе берём единственный подключённый файл проекта
+ */
+function includedFullDocument(
+    sources: LatexSource[],
+    errors: CompileErrorResult[],
+    files: readonly string[]
+): { file: string; place?: { segment: number; line: number } } | null {
+    const included = sources.flatMap((source) =>
+        Array.from(source.text.matchAll(INCLUDED_FILE)).flatMap((match) => {
+            const file = projectTexFile(match[1], files);
+            return file ? [{ file, place: placeOf(source, match.index) }] : [];
+        })
+    );
+    const named = errors
+        .filter((error) => error.code === CompileError.LATEX_ERROR)
+        .map((error) => error.payload.latexFile)
+        .map((file) => (file ? projectTexFile(file, files) : undefined))
+        .find(Boolean);
+    if (named) {
+        return {
+            file: named,
+            place: included.find((entry) => entry.file === named)?.place,
+        };
+    }
+    const distinct = new Set(included.map((entry) => entry.file));
+    return distinct.size === 1 ? included[0] : null;
+}
+
+/**
+ * GH-343: все сегменты пусты (или в одних комментариях), а в проекте лежит
+ * файл .tex. Сборка «удаётся», а PDF пустой. С main.tex в корне сервер
+ * собирает его, и сегменты не важны
+ */
+function emptySegmentsBesideTexFile(
+    segments: Segment[],
+    files: readonly string[]
+): string | null {
+    const texFiles = files.filter((file) => TEX_PART.test(file));
+    if (
+        texFiles.length === 0 ||
+        texFiles.some((file) => withoutLeadingSlash(file) === 'main.tex')
+    ) {
+        return null;
+    }
+    const empty = segments.every((segment) =>
+        segment.type === 'latex'
+            ? latexCode(segment.text).trim() === ''
+            : segment.text.trim() === ''
+    );
+    return empty ? texFiles[0] : null;
+}
+
 /** Есть ли у документа своя преамбула: тогда пакеты добавляются перед \begin{document} */
 export const hasOwnPreamble = (segments: Segment[]): boolean =>
     latexSources(segments).some((source) =>
@@ -662,6 +742,11 @@ export function detectLatexHints({
     files?: readonly string[];
 }): LatexHint[] {
     const sources = latexSources(segments);
+    // GH-343: в сегментах ничего нет, а текст лежит файлом .tex: PDF выйдет пустым
+    const lonelyTex = emptySegmentsBesideTexFile(segments, files);
+    if (lonelyTex) {
+        return [{ kind: 'empty_document', fix: 'open_file', file: lonelyTex }];
+    }
     // GH-328: символ, которого нет в pdfLaTeX, бывает и в одних Markdown-сегментах
     if (textSources(segments).length === 0) {
         return [];
@@ -695,7 +780,20 @@ export function detectLatexHints({
 
     if (has(messages, /Can be used only in preamble/)) {
         const place = preambleAfterBegin(sources);
-        hints.push({ kind: 'preamble_in_body', ...(place ?? {}) });
+        // GH-343: преамбулу приносит подключённый файл, а не сегмент: называем файл
+        const included = place
+            ? null
+            : includedFullDocument(sources, errors, files);
+        hints.push(
+            included
+                ? {
+                      kind: 'full_document_input',
+                      fix: 'open_file',
+                      file: included.file,
+                      ...(included.place ?? {}),
+                  }
+                : { kind: 'preamble_in_body', ...(place ?? {}) }
+        );
     }
 
     // GH-342: код вставлен не целиком, и советы про пакет и \end не помогут

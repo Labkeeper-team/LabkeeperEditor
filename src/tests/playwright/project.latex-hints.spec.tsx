@@ -421,3 +421,32 @@ test('a hint in the collapsed problems panel is shown whole, without its own scr
         await header.click();
     }
 });
+
+// GH-343: преамбулу приносит подключённый файл: подсказка называет его и открывает
+test('a whole document included with \\input is named and opened from the hint', async ({
+    page,
+}) => {
+    await page.route('**/files/final.tex', (route) =>
+        route.fulfill({
+            contentType: 'text/plain',
+            body: '\\documentclass{article}\n\\begin{document}\nText\n\\end{document}',
+        })
+    );
+    await openProject(
+        page,
+        latexProgram(
+            '\\documentclass{article}\n\\begin{document}\nMain text\n\\input{final.tex}\n\\end{document}'
+        ),
+        [error('LaTeX Error: Can be used only in preamble.', 0)],
+        ['final.tex']
+    );
+
+    const found = hint(page, 'full_document_input');
+    await expect(found).toContainText('The file final.tex is a whole document');
+    await found.getByRole('button', { name: 'Open final.tex' }).click();
+
+    // у сегментов своя преамбула: второй документ не собрать, переносят только нужное
+    await expect(page.locator('.tex-entry-note')).toContainText(
+        'This file is a whole document: it already has \\documentclass'
+    );
+});

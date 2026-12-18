@@ -257,6 +257,10 @@ export interface Translations {
         // GH-349
         cyrillic_label: string;
         fix_use_asbuk: string;
+        // GH-343
+        full_document_input: string;
+        empty_document: string;
+        fix_open_file: string;
     };
     latex_compiler: {
         label: string;

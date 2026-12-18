@@ -87,9 +87,9 @@ export const en: Translations = {
 
     tex_entry_note: {
         full_document:
-            'This file is a whole document: it has {begin}. It cannot be included with {input}: the server wraps the segments in its own preamble, and the build fails. Move the document into the segments: the preamble becomes the first segment and the text goes after it.',
+            'This file is a whole document: it already has {class} and its own preamble. It cannot be included with {input}: the server wraps the segments in its own preamble, and the build fails. Better move the whole file into the segments: the preamble becomes the first segment and the text goes after it.',
         full_document_conflict:
-            'This file is a whole document: it has {begin}. It cannot be included with {input}, and the segments already have their own {begin}, so a second document cannot go into the same PDF. Move only what you need into the segments: packages and commands into the preamble, text after {begin}.',
+            'This file is a whole document: it already has {class} and its own preamble. It cannot be included with {input}, and the segments already have their own {begin}, so a second document cannot go into the same PDF. Move only what you need into the segments: packages and commands into the preamble, text after {begin}.',
         move: 'Move into segments',
         move_hint:
             'The preamble becomes the first segment, the text the second, and the {input} lines are removed',
@@ -281,6 +281,11 @@ export const en: Translations = {
         cyrillic_label:
             'label= has a Russian letter {command} after the backslash ({place}): it is not a command, so the item letters are gone. Items а) б) в) need the \\asbuk* command: label=\\asbuk*).',
         fix_use_asbuk: 'Replace with \\asbuk*',
+        full_document_input:
+            'The file {file} is a whole document with its own preamble ({place}), and \\input cannot include it: the server wraps the segments in its own preamble. Make it the main file main.tex or move only the text between \\begin{document} and \\end{document} into the segments.',
+        empty_document:
+            'The segments are empty, so the PDF comes out blank: the file {file} gets into the document only when it is included. Open the file: above it you can include it in the segments or move its text into them.',
+        fix_open_file: 'Open {file}',
     },
     latex_compiler: {
         label: 'LaTeX compiler',
