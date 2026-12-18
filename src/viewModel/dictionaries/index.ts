@@ -263,6 +263,8 @@ export interface Translations {
         fix_open_file: string;
         // GH-364
         unicode_character_unknown: string;
+        /** GH-364: все символы кнопке незнакомы, и кнопки нет */
+        unicode_character_no_button: string;
         // GH-375
         unclosed_math: string;
         unescaped_underscore: string;

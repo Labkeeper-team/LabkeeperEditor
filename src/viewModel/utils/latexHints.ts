@@ -137,6 +137,8 @@ interface LatexSource {
     index: number;
     /** Код без комментариев, смещения те же, что у текста сегмента */
     text: string;
+    /** Текст сегмента как есть: строка-комментарий в коде уже из пробелов */
+    raw: string;
     /** Начала строк: номер строки ищется делением пополам, а не разрезанием текста */
     lineStarts: number[];
 }
@@ -161,8 +163,12 @@ function commentStart(line: string): number {
 const blank = (text: string, from: number, to: number) =>
     `${text.slice(0, from)}${' '.repeat(to - from)}${text.slice(to)}`;
 
-/** GH-362: \verb|…|, \verb*|…| и \lstinline|…|: между разделителями текст, а не команды */
-const INLINE_VERB = /\\(?:verb\*?|lstinline)(?![A-Za-z@*])([^A-Za-z\s{[*])/g;
+/**
+ * GH-362: \verb|…|, \verb*|…|, \lstinline[…]|…|, \lstinline{…} и
+ * \mintinline{язык}|…|: между разделителями текст, а не команды
+ */
+const INLINE_VERB =
+    /\\(?:verb\*?|lstinline(?:\s*\[[^\]]*\])?|mintinline(?:\s*\[[^\]]*\])?\s*\{[^}]*\})(?![A-Za-z@*])([^A-Za-z\s[*])/g;
 
 function withoutInlineVerb(line: string): string {
     let result = line;
@@ -171,8 +177,12 @@ function withoutInlineVerb(line: string): string {
         if (!isLineBreakAt(line, match.index)) {
             continue;
         }
+        // у \verb скобка это просто разделитель, у \lstinline и \mintinline группа
+        const braced = match[1] === '{' && !match[0].startsWith('\\verb');
         const from = match.index + match[0].length;
-        const to = line.indexOf(match[1], from);
+        const to = braced
+            ? groupEnd(line, from - 1)
+            : line.indexOf(match[1], from);
         if (to > from) {
             result = blank(result, from, to);
         }
@@ -247,7 +257,7 @@ function lineAt(source: LatexSource, offset: number): number {
 
 const sourceOf = (index: number, text: string): LatexSource => {
     const code = latexCode(text);
-    return { index, text: code, lineStarts: lineStartsOf(code) };
+    return { index, text: code, raw: text, lineStarts: lineStartsOf(code) };
 };
 
 function latexSources(segments: Segment[]): LatexSource[] {
@@ -388,7 +398,76 @@ function mathRanges(code: string): [number, number][] {
 }
 
 /** Пустая строка, \begin{…} или \end{…}: дальше формула со знаком $ не идёт */
-const MATH_STOP = /^(?:\n[ \t]*\n|\\(?:begin|end)\s*\{)/;
+const MATH_STOP = /^(?:\n[ \t]*\n|\\(?:begin|end)\s*\{([^}]*)\})/;
+
+/** Окружения, которые стоят внутри формулы: $\begin{pmatrix}…\end{pmatrix}$ законна */
+const MATH_INNER_ENVIRONMENTS = new Set([
+    'array',
+    'subarray',
+    'matrix',
+    'pmatrix',
+    'bmatrix',
+    'Bmatrix',
+    'vmatrix',
+    'Vmatrix',
+    'smallmatrix',
+    'cases',
+    'dcases',
+    'rcases',
+    'aligned',
+    'alignedat',
+    'gathered',
+    'split',
+    'multlined',
+    'CD',
+]);
+
+/** Кончается ли формула со знаком $ здесь: на окружении формулы она идёт дальше */
+function stopsMath(slice: string): boolean {
+    const stop = MATH_STOP.exec(slice);
+    if (!stop) {
+        return false;
+    }
+    const environment = stop[1]?.trim().replace(/\*$/, '');
+    return (
+        environment === undefined || !MATH_INNER_ENVIRONMENTS.has(environment)
+    );
+}
+
+/**
+ * Лежит ли точка в одном из диапазонов. Диапазоны сливаются и ищутся
+ * делением пополам: подсказки пересчитываются на каждую правку, и перебор
+ * всех диапазонов на каждый символ большого документа тормозил набор
+ */
+function rangeTest(
+    ranges: [number, number][]
+): (at: number, strict?: boolean) => boolean {
+    const merged: [number, number][] = [];
+    for (const [from, to] of [...ranges].sort((a, b) => a[0] - b[0])) {
+        const last = merged[merged.length - 1];
+        if (last && from < last[1]) {
+            last[1] = Math.max(last[1], to);
+        } else {
+            merged.push([from, to]);
+        }
+    }
+    return (at, strict = false) => {
+        let low = 0;
+        let high = merged.length - 1;
+        while (low <= high) {
+            const middle = (low + high) >> 1;
+            const [from, to] = merged[middle];
+            if (at < from) {
+                high = middle - 1;
+            } else if (at >= to) {
+                low = middle + 1;
+            } else {
+                return !strict || at > from;
+            }
+        }
+        return false;
+    };
+}
 
 /**
  * GH-375: формулы и знаки $, которые не закрылись. TeX заканчивает формулу
@@ -432,7 +511,7 @@ function scanMath(code: string): {
             let end = at + (display ? 2 : 1);
             let closed = false;
             while (end < code.length) {
-                if (MATH_STOP.test(code.slice(end, end + 40))) {
+                if (stopsMath(code.slice(end, end + 40))) {
                     break;
                 }
                 if (code[end] === '\\') {
@@ -463,15 +542,23 @@ function scanMath(code: string): {
 
 /** Индексы с кириллицей внутри формул */
 function cyrillicIndexes(code: string): RegExpMatchArray[] {
-    const ranges = mathRanges(code);
+    const inMath = rangeTest(mathRanges(code));
     return Array.from(code.matchAll(CYRILLIC_INDEX)).filter((match) =>
-        ranges.some(([from, to]) => match.index >= from && match.index < to)
+        inMath(match.index)
     );
 }
 
 /** Команды текста: кириллица в их аргументе печатается текстовым шрифтом и в формуле */
 const TEXT_IN_MATH =
     /\\(?:text|textrm|textit|textbf|textsf|texttt|textup|textnormal|mbox|hbox)\s*\{/g;
+/** Команды текста с их аргументом целиком: от \ до закрывающей скобки */
+function textGroupRanges(code: string): [number, number][] {
+    return Array.from(code.matchAll(TEXT_IN_MATH), (match) => {
+        const end = groupEnd(code, match.index + match[0].length - 1);
+        return [match.index, end < 0 ? code.length : end + 1];
+    });
+}
+
 /** Слова кириллицей подряд, с пробелами между ними: \text{скорость звука} */
 const CYRILLIC_RUN = /[А-Яа-яЁё]+(?:\s+[А-Яа-яЁё]+)*/g;
 
@@ -481,16 +568,8 @@ const CYRILLIC_RUN = /[А-Яа-яЁё]+(?:\s+[А-Яа-яЁё]+)*/g;
  * эти буквы из PDF. Смещения кусков кириллицы и сами куски
  */
 function cyrillicInIndexBraces(code: string): { at: number; text: string }[] {
-    const ranges = mathRanges(code);
-    const inMath = (at: number) =>
-        ranges.some(([from, to]) => at >= from && at < to);
-    const textGroups = Array.from(
-        code.matchAll(TEXT_IN_MATH),
-        (match): [number, number] => {
-            const end = groupEnd(code, match.index + match[0].length - 1);
-            return [match.index, end < 0 ? code.length : end + 1];
-        }
-    );
+    const inMath = rangeTest(mathRanges(code));
+    const inText = rangeTest(textGroupRanges(code));
     const runs = new Map<number, string>();
     for (const match of code.matchAll(/[_^]\s*\{/g)) {
         if (!inMath(match.index) || !isLineBreakAt(code, match.index)) {
@@ -503,7 +582,7 @@ function cyrillicInIndexBraces(code: string): { at: number; text: string }[] {
         }
         for (const run of code.slice(open + 1, close).matchAll(CYRILLIC_RUN)) {
             const at = open + 1 + run.index;
-            if (!textGroups.some(([from, to]) => at >= from && at < to)) {
+            if (!inText(at)) {
                 runs.set(at, run[0]);
             }
         }
@@ -520,18 +599,23 @@ function cyrillicInIndexBraces(code: string): { at: number; text: string }[] {
  */
 export function wrapCyrillicIndexes(text: string, command = '\\text'): string {
     const code = latexCode(text);
-    const replacements = [
-        ...cyrillicIndexes(code).map((match) => ({
-            at: match.index ?? 0,
-            end: (match.index ?? 0) + match[0].length,
-            text: `${match[1]}{${command}{${match[2]}}}`,
-        })),
-        ...cyrillicInIndexBraces(code).map((run) => ({
+    const bare = cyrillicIndexes(code).map((match) => ({
+        at: match.index ?? 0,
+        end: (match.index ?? 0) + match[0].length,
+        text: `${match[1]}{${command}{${match[2]}}}`,
+    }));
+    // голый индекс в скобках другого индекса (U_{R_н}) находят оба поиска:
+    // берём одну замену, иначе куски налезают друг на друга и портят формулу
+    const braced = cyrillicInIndexBraces(code)
+        .map((run) => ({
             at: run.at,
             end: run.at + run.text.length,
             text: `${command}{${run.text}}`,
-        })),
-    ].sort((a, b) => b.at - a.at);
+        }))
+        .filter((run) =>
+            bare.every((item) => run.end <= item.at || item.end <= run.at)
+        );
+    const replacements = [...bare, ...braced].sort((a, b) => b.at - a.at);
     return replacements.reduce(
         (result, item) =>
             `${result.slice(0, item.at)}${item.text}${result.slice(item.end)}`,
@@ -677,27 +761,35 @@ export function closeUnclosedEnvironment(
     };
 }
 
+/** Сколько фигурных скобок осталось открытыми; \{ и \} не считаются */
+function openBraces(text: string): number {
+    let braces = 0;
+    for (let at = 0; at < text.length; at++) {
+        if (text[at] === '\\') {
+            at++;
+            continue;
+        }
+        braces += text[at] === '{' ? 1 : text[at] === '}' ? -1 : 0;
+    }
+    return braces;
+}
+
+/** Параметры команды не закрыты: \draw[red, very */
+const UNCLOSED_OPTIONS = /\\[A-Za-z@]+\*?\s*\[[^\]]*$/;
+
 /** Оборвана ли последняя строка куска кода: незакрытая скобка, команда без аргументов, хвостом запятая */
 function endsCut(tail: string, tikz: boolean): boolean {
     const lastLine = tail.slice(tail.lastIndexOf('\n') + 1);
     // фигурные скобки по всему куску. Квадратные считаем только у
     // параметров команды: в тексте бывают интервалы вроде [0, 1)
-    let braces = 0;
-    for (let at = 0; at < tail.length; at++) {
-        if (tail[at] === '\\') {
-            at++;
-            continue;
-        }
-        braces += tail[at] === '{' ? 1 : tail[at] === '}' ? -1 : 0;
-    }
+    const braces = openBraces(tail);
     const tikzPath =
         tikz &&
         /\\(draw|filldraw|fill|path|node|coordinate|shade)\b/.test(lastLine) &&
         !/[;}]\s*$/.test(lastLine);
     return (
         braces > 0 ||
-        // параметры команды не закрыты: \draw[red, very
-        /\\[A-Za-z@]+\*?\s*\[[^\]]*$/.test(lastLine) ||
+        UNCLOSED_OPTIONS.test(lastLine) ||
         // команда без аргументов, в том числе с одними [параметрами]: \draw[red]
         /\\[A-Za-z@]+\*?\s*(\[[^\]]*\]\s*)?$/.test(lastLine) ||
         /[,=+(-]$/.test(lastLine) ||
@@ -723,7 +815,14 @@ function truncatedDocumentTail(
     const begin = /\\begin\s*\{document\}/.exec(source.text);
     const from = begin ? begin.index + begin[0].length : 0;
     const tail = source.text.slice(from).trimEnd();
-    if (!tail.trim() || !endsCut(tail, false)) {
+    const lastLine = tail.slice(tail.lastIndexOf('\n') + 1);
+    // обрыв это незакрытая скобка или параметры в самой последней строке.
+    // Скобку, открытую выше, точнее называет подсказка о скобках, а команда
+    // без аргументов в конце (\newpage) обычна: \end{document} ставит сервер
+    if (
+        !tail.trim() ||
+        !(openBraces(lastLine) > 0 || UNCLOSED_OPTIONS.test(lastLine))
+    ) {
         return null;
     }
     return placeOf(source, from + tail.lastIndexOf('\n') + 1);
@@ -832,9 +931,15 @@ function textAfterEndDocument(sources: LatexSource[]) {
     return null;
 }
 
-/** Где в коде стоит преамбула после начала документа: второй \documentclass или \usepackage */
+/**
+ * Где в коде стоит преамбула после начала документа: второй \documentclass
+ * или \usepackage. Без своей преамбулы документ начинает шапка сервера, и
+ * \usepackage в сегменте уже в теле: тогда виноват он, а не подключённый файл
+ */
 function preambleAfterBegin(sources: LatexSource[]) {
-    let begun = false;
+    let begun = !sources.some((source) =>
+        /\\begin\s*\{document\}/.test(source.text)
+    );
     for (const source of sources) {
         const tokens =
             /\\begin\s*\{document\}|\\documentclass\b|\\usepackage\b/g;
@@ -890,8 +995,15 @@ function includedFullDocument(
             return file ? [{ file, place: placeOf(source, match.index) }] : [];
         })
     );
-    const named = errors
-        .filter((error) => error.code === CompileError.LATEX_ERROR)
+    const preambleErrors = errors.filter(
+        (error) =>
+            error.code === CompileError.LATEX_ERROR &&
+            /Can be used only in preamble/.test(
+                (error.payload as unknown as Partial<LatexErrorPayload>)
+                    .latexErrorMessage ?? ''
+            )
+    );
+    const named = preambleErrors
         .map((error) => error.payload.latexFile)
         .map((file) => (file ? projectTexFile(file, files) : undefined))
         .find(Boolean);
@@ -1339,7 +1451,9 @@ export function detectLatexHints({
     }
     // GH-379: \tag работает только в выключной формуле, и совет обернуть в $…$ не помогал
     const misplacedTag = has(messages, /\\tag not allowed here/)
-        ? (firstMatch(sources, /\\tag\*?\s*\{/) ?? {})
+        ? (tagOutsideDisplay(sources) ??
+          firstMatch(sources, /\\tag\*?\s*\{/) ??
+          {})
         : null;
     if (misplacedTag) {
         hints.push({ kind: 'tag_outside_display', ...misplacedTag });
@@ -1709,27 +1823,74 @@ function unclosedDollar(
  * а не индекс: \includegraphics{my_img.png}, \label{fig_1}
  */
 const NAME_ARGUMENT =
-    /\\(?:includegraphics|label|ref|eqref|pageref|autoref|cref|Cref|url|href|input|include|includeonly|subfile|cite|citep|citet|nocite|bibliography|bibliographystyle|addbibresource|usepackage|RequirePackage|documentclass|usetikzlibrary|hyperref|nameref|path|newcommand|renewcommand|providecommand|newenvironment|renewenvironment|DeclareMathOperator|definecolor|lstinputlisting|graphicspath)\*?\s*(?:\[[^\]]*\]\s*)?\{/g;
+    /\\(?:includegraphics|includepdf|includesvg|includestandalone|label|ref|eqref|pageref|autoref|cref|Cref|url|href|input|include|includeonly|subfile|cite|citep|citet|nocite|citeauthor|citeyear|parencite|textcite|autocite|footcite|fullcite|cites|Cite|bibitem|bibliography|bibliographystyle|addbibresource|usepackage|RequirePackage|documentclass|usetikzlibrary|hyperref|nameref|path|newcommand|renewcommand|providecommand|newenvironment|renewenvironment|DeclareMathOperator|definecolor|color|textcolor|colorbox|fcolorbox|pagecolor|ensuremath|lstinline|lstinputlisting|inputminted|graphicspath)\*?\s*(?:\[[^\]]*\]\s*)?\{/g;
 
-/** Где в коде имена: аргументы NAME_ARGUMENT целиком, с вложенными скобками */
+/** Определения команд и окружений: в их теле _ это индекс будущей формулы */
+const DEFINITION =
+    /\\(?:(?:re)?newcommand|providecommand|DeclareMathOperator|(?:re)?newenvironment|(?:New|Renew|Provide|Declare)DocumentCommand)\*?|\\[gex]?def\s*\\[A-Za-z@]+[^{\n]*/g;
+
+/** Рисунки TikZ и графики pgfplots: _ там в именах узлов и файлов данных */
+const DRAWING =
+    /\\begin\s*\{(tikzpicture|axis|semilogxaxis|semilogyaxis|loglogaxis|polaraxis)\}[\s\S]*?\\end\s*\{\1\}/g;
+
+/** Где кончается определение: имя команды, [параметры] и {тела} подряд */
+function definitionEnd(code: string, from: number): number {
+    let at = from;
+    for (;;) {
+        while (at < code.length && /\s/.test(code[at])) {
+            at++;
+        }
+        if (code[at] === '{') {
+            const close = groupEnd(code, at);
+            if (close < 0) {
+                return code.length;
+            }
+            at = close + 1;
+        } else if (code[at] === '[') {
+            const close = code.indexOf(']', at);
+            if (close < 0) {
+                return code.length;
+            }
+            at = close + 1;
+        } else if (code[at] === '\\' && /[A-Za-z@]/.test(code[at + 1] ?? '')) {
+            at++;
+            while (at < code.length && /[A-Za-z@]/.test(code[at])) {
+                at++;
+            }
+        } else {
+            return at;
+        }
+    }
+}
+
+/** Где в коде имена: аргументы NAME_ARGUMENT целиком, определения и рисунки */
 function nameRanges(code: string): [number, number][] {
-    return Array.from(code.matchAll(NAME_ARGUMENT), (match) => {
-        const open = match.index + match[0].length - 1;
-        const close = groupEnd(code, open);
-        return [match.index, close < 0 ? code.length : close + 1];
-    });
+    return [
+        ...Array.from(
+            code.matchAll(NAME_ARGUMENT),
+            (match): [number, number] => {
+                const open = match.index + match[0].length - 1;
+                const close = groupEnd(code, open);
+                return [match.index, close < 0 ? code.length : close + 1];
+            }
+        ),
+        ...Array.from(code.matchAll(DEFINITION), (match): [number, number] => [
+            match.index,
+            definitionEnd(code, match.index + match[0].length),
+        ]),
+        ...Array.from(code.matchAll(DRAWING), (match): [number, number] => [
+            match.index,
+            match.index + match[0].length,
+        ]),
+    ];
 }
 
 /** Голые _ в тексте: вне формул, имён и определений, без \ перед собой */
 function textUnderscores(code: string): number[] {
-    const skip = [...mathRanges(code), ...nameRanges(code)];
+    const skipped = rangeTest([...mathRanges(code), ...nameRanges(code)]);
     return Array.from(code.matchAll(/_/g))
         .map((match) => match.index)
-        .filter(
-            (at) =>
-                isLineBreakAt(code, at) &&
-                !skip.some(([from, to]) => at >= from && at < to)
-        );
+        .filter((at) => isLineBreakAt(code, at) && !skipped(at));
 }
 
 /**
@@ -1757,21 +1918,82 @@ export const escapeTextUnderscores = (text: string): string =>
         textUnderscores(latexCode(text)).map((at) => ({ at, text: '\\' }))
     );
 
-/** Окружения формул, где пустая строка ломает сборку, и \[…\] */
-const DISPLAY_MATH_BLOCK =
-    /\\begin\s*\{((?:equation|align|gather|multline|flalign|alignat|eqnarray|displaymath)\*?)\}([\s\S]*?)\\end\s*\{\1\}|\\\[([\s\S]*?)\\\]/g;
+/** Окружения формул, где пустая строка ломает сборку */
+const DISPLAY_MATH_ENVIRONMENT =
+    /\\begin\s*\{((?:equation|align|gather|multline|flalign|alignat|eqnarray|displaymath)\*?)\}([\s\S]*?)\\end\s*\{\1\}/g;
 const BLANK_LINE = /\n[ \t]*(?=\n)/g;
 
-/** Пустые строки внутри формул: смещения начала каждой лишней строки */
-function blankLinesInMath(code: string): { at: number; end: number }[] {
-    return Array.from(code.matchAll(DISPLAY_MATH_BLOCK)).flatMap((block) => {
-        const body = block[2] ?? block[3] ?? '';
-        const bodyStart = block.index + block[0].indexOf(body);
-        return Array.from(body.matchAll(BLANK_LINE), (blank) => ({
-            at: bodyStart + blank.index,
-            end: bodyStart + blank.index + blank[0].length,
-        }));
-    });
+/** Тела \[…\]. \\[2pt] это перенос строки с отступом, а не начало формулы */
+function displayBracketBodies(code: string): { start: number; body: string }[] {
+    const bodies: { start: number; body: string }[] = [];
+    let at = code.indexOf('\\[');
+    while (at >= 0) {
+        if (!isLineBreakAt(code, at)) {
+            at = code.indexOf('\\[', at + 1);
+            continue;
+        }
+        let end = code.indexOf('\\]', at + 2);
+        while (end >= 0 && !isLineBreakAt(code, end)) {
+            end = code.indexOf('\\]', end + 1);
+        }
+        if (end < 0) {
+            break;
+        }
+        bodies.push({ start: at + 2, body: code.slice(at + 2, end) });
+        at = code.indexOf('\\[', end + 2);
+    }
+    return bodies;
+}
+
+/** Выключные формулы: тела окружений формул и \[…\] */
+function displayMathBodies(code: string): { start: number; body: string }[] {
+    return [
+        ...Array.from(code.matchAll(DISPLAY_MATH_ENVIRONMENT), (block) => ({
+            start: block.index + block[0].indexOf(block[2]),
+            body: block[2],
+        })),
+        ...displayBracketBodies(code),
+    ];
+}
+
+/**
+ * Пустые строки внутри формул: смещения начала каждой лишней строки. В коде
+ * комментарий уже из пробелов, поэтому пустоту строки смотрим по исходному
+ * тексту: закомментированная строка внутри align сборку не ломает
+ */
+function blankLinesInMath(
+    code: string,
+    raw: string
+): { at: number; end: number }[] {
+    return displayMathBodies(code)
+        .flatMap(({ start, body }) =>
+            Array.from(body.matchAll(BLANK_LINE), (blank) => ({
+                at: start + blank.index,
+                end: start + blank.index + blank[0].length,
+            }))
+        )
+        .filter(({ at, end }) => raw.slice(at, end).trim() === '')
+        .sort((a, b) => a.at - b.at);
+}
+
+/** GH-379: первый \tag вне выключной формулы, там он и ломает сборку */
+function tagOutsideDisplay(
+    sources: LatexSource[]
+): { segment: number; line: number } | null {
+    for (const source of sources) {
+        const display = rangeTest(
+            displayMathBodies(source.text).map(({ start, body }) => [
+                start,
+                start + body.length,
+            ])
+        );
+        for (const match of source.text.matchAll(/\\tag\*?\s*\{/g)) {
+            if (!display(match.index)) {
+                return placeOf(source, match.index);
+            }
+        }
+    }
+    return null;
 }
 
 /** GH-375: первая пустая строка в формуле: её место */
@@ -1779,7 +2001,7 @@ function blankLineInMath(
     sources: LatexSource[]
 ): { segment: number; line: number } | null {
     for (const source of sources) {
-        const [first] = blankLinesInMath(source.text);
+        const [first] = blankLinesInMath(source.text, source.raw);
         if (first) {
             return placeOf(source, first.at + 1);
         }
@@ -1789,7 +2011,7 @@ function blankLineInMath(
 
 /** Исправление GH-375: пустые строки внутри формул убираются */
 export function removeBlankLinesInMath(text: string): string {
-    return [...blankLinesInMath(latexCode(text))]
+    return [...blankLinesInMath(latexCode(text), text)]
         .reverse()
         .reduce(
             (result, blank) =>
@@ -1804,6 +2026,26 @@ export const XCOLOR_TABLE_LINE = '\\usepackage[table]{xcolor}';
 /** GH-375: раскраска таблиц: эти команды даёт colortbl, его подключает xcolor с опцией table */
 const TABLE_COLOR_COMMAND = /\\(?:rowcolor|cellcolor|columncolor)(?![A-Za-z@])/;
 const XCOLOR_PACKAGE = /\\usepackage\s*(?:\[([^\]]*)\])?\s*\{\s*xcolor\s*\}/;
+
+/** Таблицы красит colortbl: так, когда xcolor уже подключён не отдельной строкой */
+export const COLORTBL_LINE = '\\usepackage{colortbl}';
+
+const XCOLOR_IN_LIST =
+    /\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*\bxcolor\b[^}]*,[^}]*\}|\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*,[^}]*\bxcolor\b[^}]*\}/;
+const BEAMER_CLASS = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*beamer\s*\}/;
+
+/**
+ * xcolor подключён не отдельной строкой: списком пакетов или вместе с tikz,
+ * pgfplots и beamer. Тогда второй \usepackage[table]{xcolor} даёт Option
+ * clash, и таблицам нужен colortbl
+ */
+export const xcolorLoadedIndirectly = (segments: Segment[]): boolean =>
+    latexSources(segments).some(
+        (source) =>
+            XCOLOR_IN_LIST.test(source.text) ||
+            TIKZ_LOADED.test(source.text) ||
+            BEAMER_CLASS.test(source.text)
+    );
 
 const xcolorWithTable = (sources: LatexSource[]): boolean =>
     sources.some((source) =>
@@ -2061,8 +2303,9 @@ const MATH_SYMBOLS: Record<string, string> = {
     '∠': '\\angle',
     '⊥': '\\perp',
     '∥': '\\parallel',
-    '′': '\\prime',
-    '″': '\\prime\\prime',
+    // ' в формуле это верхний штрих ^{\prime}, а голый \prime стоит на строке
+    '′': "'",
+    '″': "''",
     '∆': '\\Delta',
     µ: '\\mu',
     '\u2126': '\\Omega',
@@ -2123,7 +2366,8 @@ const SUBSCRIPTS: Record<string, string> = {
 };
 
 /** Смайлики и украшения из ответов нейросетей: их кнопка убирает, смысла в них нет */
-const DECORATIVE = /[\p{Extended_Pictographic}\uFE0F\u200D]/u;
+const DECORATIVE =
+    /\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\uFE0F\u200D]/u;
 
 type UnicodePiece = { kind: 'sup' | 'sub' | 'cmd'; value: string };
 
@@ -2184,9 +2428,10 @@ export function replaceUnicodeCharacters(
     markdown = false
 ): string {
     const code = markdown ? text : latexCode(text);
-    const ranges = mathRanges(code);
-    const inMath = (at: number) =>
-        ranges.some(([from, to]) => at > from && at < to);
+    const isMath = rangeTest(mathRanges(code));
+    // \text{…} внутри формулы печатает текст: туда нужен $…$, а не ^{…}
+    const isText = rangeTest(textGroupRanges(code));
+    const inMath = (at: number) => isMath(at, true) && !isText(at, true);
     const wanted = new Set(chars);
     // куски подряд стоящих нужных символов, без незнакомых внутри
     const runs: {
@@ -2859,16 +3104,22 @@ export function describeLatexHint(
                   .replace('{segment}', String(hint.segment))
                   .replace('{line}', String(hint.line))
             : '';
+    // GH-364: все символы кнопке незнакомы, кнопки нет, и текст о ней не нужен
+    const noButton = hint.kind === 'unicode_character' && !hint.fix;
+    const kindText = noButton
+        ? texts.unicode_character_no_button
+        : texts[hint.kind];
     const base = place
-        ? texts[hint.kind].replace('{place}', place)
-        : texts[hint.kind].replace(/\s*\(\{place\}\)|（\{place\}）/, '');
+        ? kindText.replace('{place}', place)
+        : kindText.replace(/\s*\(\{place\}\)|（\{place\}）/, '');
     // GH-364: символы, которые кнопка оставит, называем отдельно
-    const text = hint.unknownChars?.length
-        ? `${base} ${texts.unicode_character_unknown.replace(
-              '{unknown}',
-              hint.unknownChars.join(' ')
-          )}`
-        : base;
+    const text =
+        hint.unknownChars?.length && !noButton
+            ? `${base} ${texts.unicode_character_unknown.replace(
+                  '{unknown}',
+                  hint.unknownChars.join(' ')
+              )}`
+            : base;
     return text
         .split('{environment}')
         .join(hint.environment ?? '')

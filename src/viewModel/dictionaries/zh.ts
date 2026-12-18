@@ -229,7 +229,7 @@ export const zh: Translations = {
         unclosed_environment:
             '环境 {environment} 已打开（{place}）但未关闭：请添加 \\end{{environment}}。',
         cyrillic_index:
-            '公式下标中的西里尔字母（{place}）会使 pdfLaTeX 编译失败。请用 \\text{} 包裹：x_{\\text{в}}（需要 amsmath）。',
+            '公式下标中的西里尔字母（{place}）在 pdfLaTeX 下会使编译失败，或在 PDF 中悄然消失。请用 \\text{} 包裹：x_{\\text{в}}（需要 amsmath）。',
         non_breaking_spaces:
             '代码中有 {count} 个来自复制文本的不间断空格（{place}）。LaTeX 会把它们当作单词的一部分，导致命令出错。',
         text_before_begin_document:
@@ -305,6 +305,8 @@ export const zh: Translations = {
         fix_open_file: '\u6253\u5F00 {file}',
         unicode_character_unknown:
             '\u6309\u94AE\u4E0D\u8BA4\u8BC6\u5B57\u7B26 {unknown}\uFF0C\u4F1A\u4FDD\u7559\u5B83\u4EEC\uFF1A\u8BF7\u624B\u52A8\u66FF\u6362\uFF0C\u6216\u7528 XeLaTeX \u7F16\u8BD1\u6587\u6863\u3002',
+        unicode_character_no_button:
+            'pdfLaTeX \u65E0\u6CD5\u8F93\u51FA\u5B57\u7B26 {chars}\uFF08{place}\uFF09\u3002\u8BF7\u624B\u52A8\u66FF\u6362\uFF0C\u6216\u7528 XeLaTeX \u7F16\u8BD1\u6587\u6863\u3002',
         unclosed_math:
             '\u516C\u5F0F\u4EE5 $ \u5F00\u59CB\uFF08{place}\uFF09\uFF0C\u4F46\u5728\u6BB5\u843D\u6216\u73AF\u5883\u7ED3\u675F\u524D\u6CA1\u6709\u95ED\u5408\u3002\u8BF7\u8865\u4E0A\u7ED3\u5C3E\u7684 $\uFF1A\u7F3A\u5C11\u5B83\uFF0C\u4E0B\u9762\u7684\u516C\u5F0F\u4E5F\u4F1A\u51FA\u9519\u3002',
         unescaped_underscore:

@@ -83,6 +83,8 @@ import {
     escapeTextUnderscores,
     removeBlankLinesInMath,
     XCOLOR_TABLE_LINE,
+    COLORTBL_LINE,
+    xcolorLoadedIndirectly,
     parenthesesToBraces,
     removeBabelLuatexOptions,
 } from '../utils/latexHints.ts';
@@ -954,8 +956,11 @@ export class ProgramEditorService {
             return changed;
         }
         // GH-375: у xcolor в сегментах появляется опция table, а без xcolor он
-        // подключается с ней, как пакет
-        if (fix === 'add_xcolor_table') {
+        // подключается с ней, как пакет. xcolor из списка пакетов или от tikz
+        // второй строкой дал бы Option clash: тогда подключается colortbl
+        const tableColorsByColortbl =
+            fix === 'add_xcolor_table' && xcolorLoadedIndirectly(segments);
+        if (fix === 'add_xcolor_table' && !tableColorsByColortbl) {
             const changed = await this.rewriteSegments(
                 segments,
                 (text) => addTableToXcolor(text) ?? text,
@@ -980,7 +985,9 @@ export class ProgramEditorService {
                     : fix === 'add_package'
                       ? `\\usepackage{${hint.package}}`
                       : fix === 'add_xcolor_table'
-                        ? XCOLOR_TABLE_LINE
+                        ? tableColorsByColortbl
+                            ? COLORTBL_LINE
+                            : XCOLOR_TABLE_LINE
                         : asbukCounterLines(segments);
             const inPreamble = insertBeforeBeginDocument(segments, lines);
             if (inPreamble) {

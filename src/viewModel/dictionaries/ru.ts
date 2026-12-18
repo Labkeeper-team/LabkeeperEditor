@@ -216,7 +216,7 @@ export const ru: Translations = {
         unclosed_environment:
             'Окружение {environment} открыто ({place}), но не закрыто: допишите \\end{{environment}}.',
         cyrillic_index:
-            'Русская буква в индексе формулы ({place}) ломает сборку pdfLaTeX. Оберните её в \\text{}: x_{\\text{в}} (нужен пакет amsmath).',
+            'Русская буква в индексе формулы ({place}) под pdfLaTeX ломает сборку или молча пропадает из PDF. Оберните её в \\text{}: x_{\\text{в}} (нужен пакет amsmath).',
         non_breaking_spaces:
             'В коде {count} неразрывных пробелов из скопированного текста ({place}). LaTeX считает их частью слова, и команды ломаются.',
         text_before_begin_document:
@@ -292,8 +292,10 @@ export const ru: Translations = {
         fix_open_file: 'Открыть {file}',
         unicode_character_unknown:
             'Символы {unknown} кнопка не знает и оставит: замените их сами или соберите документ XeLaTeX.',
+        unicode_character_no_button:
+            'pdfLaTeX не печатает символы {chars} ({place}). Замените их сами или соберите документ XeLaTeX.',
         unclosed_math:
-            'Формула открыта знаком $ ({place}), но не закрыта до конца абзаца или окружения. Допишите закрывающий $: из-за него ломаются и формулы ниже.',
+            'Формула открыта знаком $ ({place}), но не закрыта до конца абзаца или окружения. Допишите закрывающий $: без него ломаются и формулы ниже.',
         unescaped_underscore:
             'Знак _ в обычном тексте ({place}) LaTeX принимает за индекс формулы. В тексте пишите \\_.',
         blank_line_in_math:

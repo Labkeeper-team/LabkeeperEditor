@@ -1368,6 +1368,22 @@ describe('latex hint fixes', () => {
         );
     });
 
+    // xcolor уже пришёл с tikz: второй xcolor с опцией дал бы Option clash
+    test('table colors: with tikz loaded colortbl is added instead of xcolor', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n\\rowcolor{red}\n\\end{document}'
+        );
+
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'add_xcolor_table' },
+            ''
+        );
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass{article}\n\\usepackage{tikz}\n\\usepackage{colortbl}\n\\begin{document}\n\\rowcolor{red}\n\\end{document}'
+        );
+    });
+
     test('fonts without Cyrillic: a set font is replaced, a missing one is added', async () => {
         const ctx = await latexProject(
             '\\documentclass{article}\n\\usepackage{polyglossia}\n\\setmainfont{Arial}\n\\begin{document}'

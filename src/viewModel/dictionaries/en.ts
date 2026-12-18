@@ -212,7 +212,7 @@ export const en: Translations = {
         unclosed_environment:
             'The {environment} environment is opened ({place}) but never closed: add \\end{{environment}}.',
         cyrillic_index:
-            'A Cyrillic letter in a formula index ({place}) breaks the pdfLaTeX build. Wrap it in \\text{}: x_{\\text{в}} (needs amsmath).',
+            'A Cyrillic letter in a formula index ({place}) breaks the pdfLaTeX build or silently disappears from the PDF. Wrap it in \\text{}: x_{\\text{в}} (needs amsmath).',
         non_breaking_spaces:
             'The code holds {count} non-breaking spaces from copied text ({place}). LaTeX takes them for part of a word, and commands break.',
         text_before_begin_document:
@@ -288,6 +288,8 @@ export const en: Translations = {
         fix_open_file: 'Open {file}',
         unicode_character_unknown:
             'The button does not know the characters {unknown} and leaves them: replace them yourself or build the document with XeLaTeX.',
+        unicode_character_no_button:
+            'pdfLaTeX cannot print the characters {chars} ({place}). Replace them yourself or build the document with XeLaTeX.',
         unclosed_math:
             'A formula is opened with $ ({place}) but not closed before the end of the paragraph or environment. Add the closing $: without it the formulas below break too.',
         unescaped_underscore:
