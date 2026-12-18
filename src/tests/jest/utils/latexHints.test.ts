@@ -12,6 +12,7 @@ import {
     fontLines,
     insertBeforeBeginDocument,
     LatexHint,
+    latexHintDetails,
     LISTINGS_CYRILLIC_LINE,
     missingCyrillicEncodingLines,
     nearestEnvironment,
@@ -668,10 +669,12 @@ describe('GH-328 five more frequent LaTeX errors', () => {
                 'LaTeX Error: Unicode character ✓ (U+2713)',
             ]
         );
+        // GH-364: незнакомые символы кнопка оставляет, а подсказка их называет
         expect(found).toContainEqual({
             kind: 'unicode_character',
             fix: 'replace_unicode',
             chars: ['α', 'β', '相', '✓'],
+            unknownChars: ['相', '✓'],
             segment: 1,
             line: 7,
         });
@@ -692,7 +695,8 @@ describe('GH-328 five more frequent LaTeX errors', () => {
         ).toContainEqual(expect.objectContaining({ segment: 2, line: 1 }));
     });
 
-    test('Greek becomes formula commands, other characters go away', () => {
+    // GH-364: незнакомые символы больше не пропадают молча
+    test('Greek becomes formula commands, unknown characters stay', () => {
         expect(
             replaceUnicodeCharacters('Звёзды α и β; $x = α^2$. Текст相近 ✓', [
                 'α',
@@ -700,7 +704,7 @@ describe('GH-328 five more frequent LaTeX errors', () => {
                 '相',
                 '✓',
             ])
-        ).toBe('Звёзды $\\alpha$ и $\\beta$; $x = \\alpha^2$. Текст近 ');
+        ).toBe('Звёзды $\\alpha$ и $\\beta$; $x = \\alpha^2$. Текст相近 ✓');
     });
 
     test('Double superscript after a power gets {} before the primes', () => {
@@ -929,12 +933,12 @@ describe('GH-313 pdfLaTeX document under XeLaTeX and back', () => {
 // GH-328: случаи на границах, где подсказку легко дать неверно
 describe('GH-328 edge cases', () => {
     test('in Markdown % is text: a character after it is replaced too', () => {
-        expect(replaceUnicodeCharacters('Рост 50% ✓', ['✓'], true)).toBe(
-            'Рост 50% '
+        expect(replaceUnicodeCharacters('Рост 50% α', ['α'], true)).toBe(
+            'Рост 50% $\\alpha$'
         );
         // в LaTeX за % комментарий, его не трогаем
-        expect(replaceUnicodeCharacters('Рост 50% ✓', ['✓'])).toBe(
-            'Рост 50% ✓'
+        expect(replaceUnicodeCharacters('Рост 50% α', ['α'])).toBe(
+            'Рост 50% α'
         );
     });
 
@@ -1505,5 +1509,156 @@ describe('verbatim text is not code', () => {
                 )
             )
         ).toContain('text_after_end_document');
+    });
+});
+
+// GH-364: автофиксы не портят формулы и единицы измерения
+describe('fixes keep formulas and units', () => {
+    const PDFLATEX = [
+        '\\documentclass{article}',
+        '\\usepackage[T2A]{fontenc}',
+        '\\usepackage[utf8]{inputenc}',
+        '\\usepackage[russian]{babel}',
+        '\\usepackage{amsmath}',
+        '\\begin{document}',
+    ].join('\n');
+
+    test('Cyrillic inside index braces is wrapped too, \\text stays as it is', () => {
+        expect(
+            wrapCyrillicIndexes(
+                '$I_{д,\\text{теор}} = \\frac{1}{2} m_д R_д^2$ и $I_{д+к}$'
+            )
+        ).toBe(
+            '$I_{\\text{д},\\text{теор}} = \\frac{1}{2} m_{\\text{д}} R_{\\text{д}}^2$ и $I_{\\text{д}+\\text{к}}$'
+        );
+    });
+
+    test('words in an index stay one \\text, text outside formulas is not touched', () => {
+        expect(
+            wrapCyrillicIndexes('Индекс_{сред} и $v_{скорость звука}^{2}$')
+        ).toBe('Индекс_{сред} и $v_{\\text{скорость звука}}^{2}$');
+    });
+
+    test('Cyrillic in index braces is found without an error: pdfLaTeX drops it silently', () => {
+        const found = hints(
+            latex(`${PDFLATEX}\n$I_{д,\\text{теор}} = 1$\n\\end{document}`),
+            []
+        );
+        expect(found).toContainEqual(
+            expect.objectContaining({
+                kind: 'cyrillic_index',
+                fix: 'wrap_cyrillic_index',
+                segment: 1,
+                line: 7,
+            })
+        );
+    });
+
+    test('with mathtext or under XeLaTeX Cyrillic in formulas prints, no hint', () => {
+        expect(
+            kinds(
+                hints(
+                    latex(
+                        `${PDFLATEX.replace('\\usepackage{amsmath}', '\\usepackage{mathtext}')}\n$I_{д}$\n\\end{document}`
+                    ),
+                    []
+                )
+            )
+        ).not.toContain('cyrillic_index');
+        expect(
+            kinds(
+                hints(
+                    latex(`${PDFLATEX}\n$I_{д}$\n\\end{document}`),
+                    [],
+                    'xelatex'
+                )
+            )
+        ).not.toContain('cyrillic_index');
+    });
+
+    test('a superscript minus and digits become one power, not a lost sign', () => {
+        expect(
+            replaceUnicodeCharacters('Плотность: $n$ (см⁻³), м² и H₂O', [
+                '⁻',
+                '³',
+                '²',
+                '₂',
+            ])
+        ).toBe('Плотность: $n$ (см$^{-3}$), м$^{2}$ и H$_{2}$O');
+    });
+
+    test('a power inside a formula stays in it', () => {
+        expect(replaceUnicodeCharacters('$10⁻³ + x₁$', ['⁻', '³', '₁'])).toBe(
+            '$10^{-3} + x_{1}$'
+        );
+    });
+
+    test('the typographic minus and the two-way arrow are replaced, not deleted', () => {
+        expect(
+            replaceUnicodeCharacters('Изменение: −50,4\\%, связь A ↔ B.', [
+                '−',
+                '↔',
+            ])
+        ).toBe('Изменение: $-$50,4\\%, связь A $\\leftrightarrow$ B.');
+    });
+
+    test('characters side by side make one formula, never $$', () => {
+        expect(replaceUnicodeCharacters('αβ и $x$²', ['α', 'β', '²'])).toBe(
+            '$\\alpha\\beta$ и $x${}$^{2}$'
+        );
+    });
+
+    test('emoji are removed, unknown characters stay and are named', () => {
+        expect(replaceUnicodeCharacters('Готово 🙂 ✓', ['🙂', '✓'])).toBe(
+            'Готово  ✓'
+        );
+        const found = hints(latex(`${PDFLATEX}\nГотово ✓\n\\end{document}`), [
+            'LaTeX Error: Unicode character ✓ (U+2713)',
+        ]);
+        // кнопке нечего менять: её нет, а текст называет символ
+        expect(found).toContainEqual(
+            expect.objectContaining({
+                kind: 'unicode_character',
+                chars: ['✓'],
+                unknownChars: ['✓'],
+            })
+        );
+        expect(
+            found.find((hint) => hint.kind === 'unicode_character')?.fix
+        ).toBeUndefined();
+    });
+});
+
+// GH-364: в аналитике видно, какая подсказка, с кнопкой ли и где, без текста кода
+test('hint details for analytics carry the place and counts, not the code', () => {
+    expect(
+        latexHintDetails({
+            kind: 'unicode_character',
+            fix: 'replace_unicode',
+            chars: ['α', '✓'],
+            unknownChars: ['✓'],
+            segment: 2,
+            line: 5,
+        })
+    ).toEqual({
+        kind: 'unicode_character',
+        has_fix: true,
+        fix: 'replace_unicode',
+        segment: 2,
+        line: 5,
+        char_count: 2,
+        unknown_char_count: 1,
+    });
+    expect(
+        latexHintDetails({
+            kind: 'full_document_input',
+            fix: 'open_file',
+            file: 'chapters/Final.TEX',
+        })
+    ).toEqual({
+        kind: 'full_document_input',
+        has_fix: true,
+        fix: 'open_file',
+        file_extension: 'tex',
     });
 });

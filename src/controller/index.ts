@@ -761,10 +761,7 @@ export class Controller {
                         header
                     ))
                 ) {
-                    await this.projectPageService.onLatexHintFixApplied(
-                        hint.kind,
-                        hint.fix
-                    );
+                    await this.projectPageService.onLatexHintFixApplied(hint);
                 }
             });
         }

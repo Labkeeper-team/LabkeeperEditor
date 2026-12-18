@@ -1342,10 +1342,10 @@ describe('latex hint fixes', () => {
     test('unicode characters are replaced in Markdown segments too', async () => {
         const ctx = await latexProject('Звезда α');
         ctx.programEditorService.onAddSegmentClicked('md');
-        await ctx.programEditorService.onSegmentTextEdited(1, 'Готово ✓');
+        await ctx.programEditorService.onSegmentTextEdited(1, 'Готово 🙂');
 
         await ctx.programEditorService.applyLatexHintFix(
-            { fix: 'replace_unicode', chars: ['α', '✓'] },
+            { fix: 'replace_unicode', chars: ['α', '🙂'] },
             ''
         );
 

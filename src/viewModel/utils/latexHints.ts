@@ -100,6 +100,8 @@ export interface LatexHint {
     commands?: string[];
     /** Символы, которых нет в шрифте или кодировке */
     chars?: string[];
+    /** GH-364: из них те, что кнопка не знает и оставляет: их меняют сами */
+    unknownChars?: string[];
     /** Файл, которого нет в проекте */
     file?: string;
     /** Похожее известное окружение вместо неизвестного */
@@ -422,19 +424,74 @@ function cyrillicIndexes(code: string): RegExpMatchArray[] {
     );
 }
 
+/** Команды текста: кириллица в их аргументе печатается текстовым шрифтом и в формуле */
+const TEXT_IN_MATH =
+    /\\(?:text|textrm|textit|textbf|textsf|texttt|textup|textnormal|mbox|hbox)\s*\{/g;
+/** Слова кириллицей подряд, с пробелами между ними: \text{скорость звука} */
+const CYRILLIC_RUN = /[А-Яа-яЁё]+(?:\s+[А-Яа-яЁё]+)*/g;
+
 /**
- * Исправление: x_в в формуле становится x_{\text{в}}. Без amsmath \text нет,
- * тогда \textrm: в формуле он тоже ставит текст
+ * GH-364: кириллица в фигурных скобках индекса формулы, вне \text{…}:
+ * I_{д,\text{теор}}. Ошибки нет, а pdfLaTeX без mathtext молча выбрасывает
+ * эти буквы из PDF. Смещения кусков кириллицы и сами куски
+ */
+function cyrillicInIndexBraces(code: string): { at: number; text: string }[] {
+    const ranges = mathRanges(code);
+    const inMath = (at: number) =>
+        ranges.some(([from, to]) => at >= from && at < to);
+    const textGroups = Array.from(
+        code.matchAll(TEXT_IN_MATH),
+        (match): [number, number] => {
+            const end = groupEnd(code, match.index + match[0].length - 1);
+            return [match.index, end < 0 ? code.length : end + 1];
+        }
+    );
+    const runs = new Map<number, string>();
+    for (const match of code.matchAll(/[_^]\s*\{/g)) {
+        if (!inMath(match.index) || !isLineBreakAt(code, match.index)) {
+            continue;
+        }
+        const open = match.index + match[0].length - 1;
+        const close = groupEnd(code, open);
+        if (close < 0) {
+            continue;
+        }
+        for (const run of code.slice(open + 1, close).matchAll(CYRILLIC_RUN)) {
+            const at = open + 1 + run.index;
+            if (!textGroups.some(([from, to]) => at >= from && at < to)) {
+                runs.set(at, run[0]);
+            }
+        }
+    }
+    return [...runs]
+        .map(([at, text]) => ({ at, text }))
+        .sort((a, b) => a.at - b.at);
+}
+
+/**
+ * Исправление: x_в в формуле становится x_{\text{в}}, а GH-364 кириллица в
+ * скобках индекса I_{д,\text{теор}} становится I_{\text{д},\text{теор}}. Без
+ * amsmath \text нет, тогда \textrm: в формуле он тоже ставит текст
  */
 export function wrapCyrillicIndexes(text: string, command = '\\text'): string {
-    const matches = cyrillicIndexes(latexCode(text));
-    let result = text;
-    for (const match of [...matches].reverse()) {
-        const [whole, mark, letters] = match;
-        const at = match.index ?? 0;
-        result = `${result.slice(0, at)}${mark}{${command}{${letters}}}${result.slice(at + whole.length)}`;
-    }
-    return result;
+    const code = latexCode(text);
+    const replacements = [
+        ...cyrillicIndexes(code).map((match) => ({
+            at: match.index ?? 0,
+            end: (match.index ?? 0) + match[0].length,
+            text: `${match[1]}{${command}{${match[2]}}}`,
+        })),
+        ...cyrillicInIndexBraces(code).map((run) => ({
+            at: run.at,
+            end: run.at + run.text.length,
+            text: `${command}{${run.text}}`,
+        })),
+    ].sort((a, b) => b.at - a.at);
+    return replacements.reduce(
+        (result, item) =>
+            `${result.slice(0, item.at)}${item.text}${result.slice(item.end)}`,
+        text
+    );
 }
 
 /** Исправление: неразрывные пробелы из вставки становятся обычными */
@@ -910,10 +967,17 @@ export function detectLatexHints({
             otherCharacters.map(escapeRegExp).join('|'),
             'u'
         );
+        // GH-364: незнакомый символ кнопка больше не удаляет молча, о нём говорит текст
+        const unknownChars = otherCharacters.filter(
+            (char) => !unicodeReplaceable(char)
+        );
         hints.push({
             kind: 'unicode_character',
-            fix: 'replace_unicode',
+            ...(unknownChars.length < otherCharacters.length
+                ? { fix: 'replace_unicode' as const }
+                : {}),
             chars: otherCharacters,
+            ...(unknownChars.length ? { unknownChars } : {}),
             ...(firstMatch(textSources(segments), pattern) ?? {}),
         });
     }
@@ -1120,14 +1184,27 @@ export function detectLatexHints({
         }
     }
 
-    if (compiler !== 'xelatex' && has(messages, /Missing [{}] inserted/)) {
+    // GH-364: кириллица в скобках индекса ошибки не даёт, а из PDF пропадает,
+    // поэтому её ищем и по коду, если только mathtext не печатает её в формулах
+    if (compiler !== 'xelatex') {
+        const bare = has(messages, /Missing [{}] inserted/);
+        const braced = !usesPackage(sources, 'mathtext');
         for (const source of sources) {
-            const [first] = cyrillicIndexes(source.text);
-            if (first) {
+            const places = [
+                ...(bare
+                    ? cyrillicIndexes(source.text).map(
+                          (match) => match.index ?? 0
+                      )
+                    : []),
+                ...(braced
+                    ? cyrillicInIndexBraces(source.text).map((run) => run.at)
+                    : []),
+            ];
+            if (places.length > 0) {
                 hints.push({
                     kind: 'cyrillic_index',
                     fix: 'wrap_cyrillic_index',
-                    ...placeOf(source, first.index ?? 0),
+                    ...placeOf(source, Math.min(...places)),
                 });
                 break;
             }
@@ -1538,12 +1615,154 @@ const MATH_SYMBOLS: Record<string, string> = {
     '⇒': '\\Rightarrow',
     '⇔': '\\Leftrightarrow',
     '←': '\\leftarrow',
+    // GH-364: минус и стрелки, которые кнопка раньше молча удаляла
+    '−': '-',
+    '↔': '\\leftrightarrow',
+    '⇐': '\\Leftarrow',
+    '↑': '\\uparrow',
+    '↓': '\\downarrow',
+    '⟶': '\\longrightarrow',
+    '⟵': '\\longleftarrow',
+    '∓': '\\mp',
+    '÷': '\\div',
+    '·': '\\cdot',
+    '•': '\\bullet',
+    '∙': '\\cdot',
+    '≡': '\\equiv',
+    '∼': '\\sim',
+    '≃': '\\simeq',
+    '∝': '\\propto',
+    '∀': '\\forall',
+    '∃': '\\exists',
+    '∅': '\\emptyset',
+    '∩': '\\cap',
+    '∪': '\\cup',
+    '⊂': '\\subset',
+    '⊆': '\\subseteq',
+    '⊃': '\\supset',
+    '∧': '\\wedge',
+    '∨': '\\vee',
+    '¬': '\\neg',
+    '∏': '\\prod',
+    '∮': '\\oint',
+    '∠': '\\angle',
+    '⊥': '\\perp',
+    '∥': '\\parallel',
+    '′': '\\prime',
+    '″': '\\prime\\prime',
+    '∆': '\\Delta',
+    µ: '\\mu',
+    '\u2126': '\\Omega',
+    ℏ: '\\hbar',
+    ℓ: '\\ell',
+    '…': '\\ldots',
+    '⋯': '\\cdots',
 };
+
+/** GH-364: степени и индексы из Unicode. ⁻³ становится ^{-3}, а не пропадает */
+const SUPERSCRIPTS: Record<string, string> = {
+    '⁰': '0',
+    '¹': '1',
+    '²': '2',
+    '³': '3',
+    '⁴': '4',
+    '⁵': '5',
+    '⁶': '6',
+    '⁷': '7',
+    '⁸': '8',
+    '⁹': '9',
+    '⁺': '+',
+    '⁻': '-',
+    '⁼': '=',
+    '⁽': '(',
+    '⁾': ')',
+    ⁿ: 'n',
+    ⁱ: 'i',
+    '°': '\\circ',
+};
+
+const SUBSCRIPTS: Record<string, string> = {
+    '₀': '0',
+    '₁': '1',
+    '₂': '2',
+    '₃': '3',
+    '₄': '4',
+    '₅': '5',
+    '₆': '6',
+    '₇': '7',
+    '₈': '8',
+    '₉': '9',
+    '₊': '+',
+    '₋': '-',
+    '₌': '=',
+    '₍': '(',
+    '₎': ')',
+    ₐ: 'a',
+    ₑ: 'e',
+    ₒ: 'o',
+    ₓ: 'x',
+    ₙ: 'n',
+    ₖ: 'k',
+    ₘ: 'm',
+    ₚ: 'p',
+    ₛ: 's',
+    ₜ: 't',
+};
+
+/** Смайлики и украшения из ответов нейросетей: их кнопка убирает, смысла в них нет */
+const DECORATIVE = /[\p{Extended_Pictographic}\uFE0F\u200D]/u;
+
+type UnicodePiece = { kind: 'sup' | 'sub' | 'cmd'; value: string };
+
+/** Чем символ становится в формуле: null, если кнопка его не знает */
+function unicodePiece(char: string): UnicodePiece | 'drop' | null {
+    if (SUPERSCRIPTS[char] !== undefined) {
+        return { kind: 'sup', value: SUPERSCRIPTS[char] };
+    }
+    if (SUBSCRIPTS[char] !== undefined) {
+        return { kind: 'sub', value: SUBSCRIPTS[char] };
+    }
+    if (MATH_SYMBOLS[char] !== undefined) {
+        return { kind: 'cmd', value: MATH_SYMBOLS[char] };
+    }
+    return DECORATIVE.test(char) ? 'drop' : null;
+}
+
+/** GH-364: символ, который кнопка заменит или уберёт. Остальные она оставляет */
+export const unicodeReplaceable = (char: string): boolean =>
+    unicodePiece(char) !== null;
+
+/** Формула из кусков подряд: ⁻³ даёт ^{-3}, αβ даёт \alpha\beta */
+function piecesToMath(pieces: UnicodePiece[]): string {
+    let result = '';
+    for (let at = 0; at < pieces.length;) {
+        const { kind } = pieces[at];
+        if (kind === 'cmd') {
+            const value = pieces[at].value;
+            // за командой буква продолжила бы её имя: \alphax
+            const glue =
+                /[A-Za-z]$/.test(result) && /^[A-Za-z]/.test(value) ? ' ' : '';
+            result += `${glue}${value}`;
+            at += 1;
+            continue;
+        }
+        let group = '';
+        while (at < pieces.length && pieces[at].kind === kind) {
+            group += pieces[at].value;
+            at += 1;
+        }
+        result += `${kind === 'sup' ? '^' : '_'}{${group}}`;
+    }
+    return result;
+}
 
 /**
  * GH-328: символы, которых pdfLaTeX не печатает. Греческие буквы и знаки
- * становятся командами формул ($\alpha$ в тексте, \alpha в формуле),
- * остальные (иероглифы, галочки, стрелки из ответов нейросетей) удаляются
+ * становятся командами формул ($\alpha$ в тексте, \alpha в формуле), а
+ * GH-364 степени и индексы ⁻³ и ₂ становятся ^{-3} и _{2}. Символы подряд
+ * идут одной формулой: $\alpha$$\beta$ открывал бы выключную формулу $$.
+ * Смайлики убираются, а незнакомые символы остаются как есть: молча
+ * удалённый знак, например минус −, менял бы смысл текста
  */
 export function replaceUnicodeCharacters(
     text: string,
@@ -1555,31 +1774,56 @@ export function replaceUnicodeCharacters(
     const ranges = mathRanges(code);
     const inMath = (at: number) =>
         ranges.some(([from, to]) => at > from && at < to);
-    const inserts: { at: number; end: number; text: string }[] = [];
-    for (const char of chars) {
-        for (const found of code.matchAll(
-            new RegExp(escapeRegExp(char), 'gu')
-        )) {
-            const command = MATH_SYMBOLS[char];
-            const end = found.index + char.length;
-            // за командой буква продолжила бы её имя: \alphax
-            const glue = /[A-Za-z]/.test(code[end] ?? '') ? ' ' : '';
-            inserts.push({
+    const wanted = new Set(chars);
+    // куски подряд стоящих нужных символов, без незнакомых внутри
+    const runs: {
+        at: number;
+        end: number;
+        pieces: (UnicodePiece | 'drop')[];
+    }[] = [];
+    for (const found of code.matchAll(/[\u0080-\u{10FFFF}]/gu)) {
+        const char = found[0];
+        const piece = wanted.has(char) ? unicodePiece(char) : null;
+        if (piece === null) {
+            continue;
+        }
+        const last = runs[runs.length - 1];
+        if (last && last.end === found.index) {
+            last.end += char.length;
+            last.pieces.push(piece);
+        } else {
+            runs.push({
                 at: found.index,
-                end,
-                text: command
-                    ? inMath(found.index)
-                        ? `${command}${glue}`
-                        : `$${command}$`
-                    : '',
+                end: found.index + char.length,
+                pieces: [piece],
             });
         }
     }
-    return [...inserts]
+    const replacements = runs.map((run) => {
+        const pieces = run.pieces.filter(
+            (piece): piece is UnicodePiece => piece !== 'drop'
+        );
+        if (pieces.length === 0) {
+            return { ...run, text: '' };
+        }
+        const math = piecesToMath(pieces);
+        if (inMath(run.at)) {
+            const glue =
+                /[A-Za-z]$/.test(math) && /[A-Za-z]/.test(code[run.end] ?? '')
+                    ? ' '
+                    : '';
+            return { ...run, text: `${math}${glue}` };
+        }
+        // рядом с $ формулы получился бы $$: разделяем пустой группой
+        const before = code[run.at - 1] === '$' ? '{}' : '';
+        const after = code[run.end] === '$' ? '{}' : '';
+        return { ...run, text: `${before}$${math}$${after}` };
+    });
+    return [...replacements]
         .sort((a, b) => b.at - a.at)
         .reduce(
-            (result, insert) =>
-                `${result.slice(0, insert.at)}${insert.text}${result.slice(insert.end)}`,
+            (result, item) =>
+                `${result.slice(0, item.at)}${item.text}${result.slice(item.end)}`,
             text
         );
 }
@@ -2159,6 +2403,36 @@ export function insertBeforeBeginDocument(
     return null;
 }
 
+/**
+ * GH-364: подробности подсказки для аналитики: что за случай, есть ли
+ * кнопка, где он в коде и о чём он. Тексты кода и имена файлов не уходят,
+ * только числа и названия пакетов и окружений
+ */
+export function latexHintDetails(
+    hint: LatexHint
+): Record<string, string | number | boolean> {
+    return {
+        kind: hint.kind,
+        has_fix: Boolean(hint.fix),
+        ...(hint.fix ? { fix: hint.fix } : {}),
+        ...(hint.segment != null ? { segment: hint.segment } : {}),
+        ...(hint.line != null ? { line: hint.line } : {}),
+        ...(hint.chars ? { char_count: hint.chars.length } : {}),
+        ...(hint.unknownChars
+            ? { unknown_char_count: hint.unknownChars.length }
+            : {}),
+        ...(hint.environment ? { environment: hint.environment } : {}),
+        ...(hint.package ? { package: hint.package } : {}),
+        ...(hint.file ? { file_extension: fileExtensionOf(hint.file) } : {}),
+    };
+}
+
+const fileExtensionOf = (file: string): string => {
+    const name = file.slice(file.lastIndexOf('/') + 1);
+    const dot = name.lastIndexOf('.');
+    return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
+};
+
 /** Текст подсказки: место в коде подставляется, если оно известно */
 export function describeLatexHint(
     hint: LatexHint,
@@ -2170,9 +2444,16 @@ export function describeLatexHint(
                   .replace('{segment}', String(hint.segment))
                   .replace('{line}', String(hint.line))
             : '';
-    const text = place
+    const base = place
         ? texts[hint.kind].replace('{place}', place)
         : texts[hint.kind].replace(/\s*\(\{place\}\)|（\{place\}）/, '');
+    // GH-364: символы, которые кнопка оставит, называем отдельно
+    const text = hint.unknownChars?.length
+        ? `${base} ${texts.unicode_character_unknown.replace(
+              '{unknown}',
+              hint.unknownChars.join(' ')
+          )}`
+        : base;
     return text
         .split('{environment}')
         .join(hint.environment ?? '')

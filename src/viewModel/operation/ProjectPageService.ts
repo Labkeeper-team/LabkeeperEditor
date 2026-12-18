@@ -30,6 +30,7 @@ import { SearchService } from '../domain/SearchService.ts';
 import { HunkService } from './HunkService.ts';
 import { EditingLockService } from '../domain/EditingLockService.ts';
 import { segmentCreateEvent, trackEvent } from '../utils/observerContext.ts';
+import { LatexHint, latexHintDetails } from '../utils/latexHints.ts';
 import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
 import { ProjectListWrites } from '../domain/ProjectListWrites.ts';
 import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
@@ -600,11 +601,9 @@ export class ProjectPageService {
      * GH-316: кнопка подсказки к ошибке LaTeX: код уже поправлен, собираем
      * заново, как и кнопка XeLaTeX, чтобы человек сразу увидел, помогло ли
      */
-    onLatexHintFixApplied = async (
-        kind: string,
-        fix: string
-    ): Promise<void> => {
-        this.track(Events.EVENT_LATEX_HINT_FIX, { kind, fix });
+    onLatexHintFixApplied = async (hint: LatexHint): Promise<void> => {
+        // GH-364: в событии и подробности: где правка и сколько символов
+        this.track(Events.EVENT_LATEX_HINT_FIX, latexHintDetails(hint));
         await this.run({ trigger: 'latex_hint' });
     };
 
