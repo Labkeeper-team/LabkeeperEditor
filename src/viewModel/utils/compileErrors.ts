@@ -107,7 +107,11 @@ export const describeCompileError = (
     }
     if (FUNCTION_ERRORS.includes(code)) {
         const functionPayload = payload as unknown as FunctionErrorPayload;
-        const base = `${text} ${functionPayload.functionName ?? ''}`.trim();
+        const name = functionPayload.functionName ?? '';
+        // GH-370: в русском имя стоит посреди фразы: «Функция f не существует»
+        const base = text.includes('{function}')
+            ? text.replace('{function}', name).replace(/\s+/g, ' ').trim()
+            : `${text} ${name}`.trim();
         if (
             code === CompileError.INCORRECT_ARGUMENT &&
             functionPayload.description
