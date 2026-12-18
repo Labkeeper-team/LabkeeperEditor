@@ -7,11 +7,13 @@ import {
     addArraybackslash,
     asbukCounterLines,
     closeUnclosedEnvironment,
+    describeLatexHint,
     detectLatexHints,
     escapeBracketsAfterBreak,
     fontLines,
     insertBeforeBeginDocument,
     addTableToXcolor,
+    latexCode,
     escapeTextUnderscores,
     parenthesesToBraces,
     removeBabelLuatexOptions,
@@ -32,8 +34,11 @@ import {
     replaceUnicodeCharacters,
     separatePrimesFromSuperscript,
     similarProjectFile,
+    unicodeReplaceable,
     wrapCyrillicIndexes,
+    xcolorLoadedIndirectly,
 } from '../../../viewModel/utils/latexHints.ts';
+import { ru } from '../../../viewModel/dictionaries/ru.ts';
 
 /** GH-316: тексты ошибок сняты с сервера сборки 03.12.2026 гостевыми сборками на проде */
 
@@ -1992,5 +1997,150 @@ describe('four more frequent errors', () => {
         );
         expect(kinds(found)).not.toContain('truncated_document');
         expect(kinds(found)).toContain('unbalanced_braces');
+    });
+});
+
+// Финальная проверка релиза v4.22.1: исправления подсказок не трогают верный код
+describe('hint fixes keep valid code', () => {
+    test('a $ formula with cases or pmatrix inside stays one formula', () => {
+        expect(
+            replaceUnicodeCharacters(
+                'Система $\\begin{cases}x=1\\\\y=2\\end{cases}$ и текст α',
+                ['α']
+            )
+        ).toBe(
+            'Система $\\begin{cases}x=1\\\\y=2\\end{cases}$ и текст $\\alpha$'
+        );
+        expect(
+            replaceUnicodeCharacters(
+                '$$\\left\\{\\begin{array}{l} x_1 = α \\end{array}\\right.$$',
+                ['α']
+            )
+        ).toBe(
+            '$$\\left\\{\\begin{array}{l} x_1 = \\alpha \\end{array}\\right.$$'
+        );
+        // окружение текста формулу по-прежнему обрывает
+        expect(
+            replaceUnicodeCharacters(
+                '$x = 1\n\\begin{itemize}\\item α\\end{itemize}',
+                ['α']
+            )
+        ).toBe('$x = 1\n\\begin{itemize}\\item $\\alpha$\\end{itemize}');
+        const found = hints(
+            latex('Матрица $\\begin{pmatrix}1\\\\2\\end{pmatrix}$ и $x$.'),
+            ['Missing $ inserted.']
+        );
+        expect(kinds(found)).not.toContain('unclosed_math');
+    });
+
+    test('a bare index inside the braces of another index is wrapped once', () => {
+        const wrapped = wrapCyrillicIndexes('$U_{R_н} = 5$');
+        expect(wrapped).toBe('$U_{R_{\\text{н}}} = 5$');
+        expect(wrapCyrillicIndexes(wrapped)).toBe(wrapped);
+        expect(kinds(hints(latex(wrapped), []))).not.toContain(
+            'cyrillic_index'
+        );
+    });
+
+    test('\\\\[2pt] is a line break, and a comment line is not a blank line', () => {
+        const spaced = 'Строка\\\\[2pt]\n\nАбзац два\n\\[ x \\]';
+        expect(removeBlankLinesInMath(spaced)).toBe(spaced);
+        expect(
+            kinds(hints(latex(spaced), ['Undefined control sequence.']))
+        ).not.toContain('blank_line_in_math');
+        const commented =
+            '\\begin{align}\na &= b \\\\\n% comment\nc &= d\n\\end{align}';
+        expect(removeBlankLinesInMath(commented)).toBe(commented);
+        expect(removeBlankLinesInMath('\\[ a\n\nb \\]')).toBe('\\[ a\nb \\]');
+    });
+
+    test('_ in definitions, citations and drawings is not escaped', () => {
+        const kept = [
+            '\\newcommand{\\vel}{v_0}',
+            '\\def\\acc{a_1}',
+            '\\bibitem{ref_1} text',
+            '\\parencite{ref_1}',
+            '\\begin{tikzpicture}\\node (n_1) {};\\end{tikzpicture}',
+            '\\lstinline{x_y}',
+        ].join('\n');
+        expect(escapeTextUnderscores(`${kept}\nsp_1`)).toBe(`${kept}\nsp\\_1`);
+    });
+
+    test('table colours use colortbl when xcolor came another way', () => {
+        const loads = (text: string) =>
+            xcolorLoadedIndirectly(latex(`${text}\n\\begin{document}`));
+        expect(loads('\\usepackage{graphicx,xcolor}')).toBe(true);
+        expect(loads('\\usepackage{tikz}')).toBe(true);
+        expect(loads('\\documentclass{beamer}')).toBe(true);
+        expect(loads('\\usepackage{xcolor}\n\\usepackage{graphicx}')).toBe(
+            false
+        );
+    });
+
+    test('an unclosed brace above the last line is not a cut-off document', () => {
+        const found = hints(latex('Text \\textbf{a\nmore text\n\\newpage'), [
+            'File ended while scanning use of \\textbf.',
+        ]);
+        expect(kinds(found)).not.toContain('truncated_document');
+    });
+
+    test('\\tag hint points at the \\tag outside display math', () => {
+        const found = hints(
+            latex(
+                '\\begin{equation}\na \\tag{1}\n\\end{equation}\nи $b \\tag{2}$'
+            ),
+            ['Package amsmath Error: \\tag not allowed here.']
+        );
+        expect(found).toContainEqual(
+            expect.objectContaining({
+                kind: 'tag_outside_display',
+                segment: 1,
+                line: 4,
+            })
+        );
+    });
+
+    test('a preamble in a segment without its own one is the segment, not the file', () => {
+        const found = detectLatexHints({
+            segments: latex('\\usepackage{float}\n\\input{final}'),
+            errors: [error('LaTeX Error: Can be used only in preamble.')],
+            files: ['final.tex'],
+        });
+        expect(found).toContainEqual({
+            kind: 'preamble_in_body',
+            segment: 1,
+            line: 1,
+        });
+    });
+
+    test('text inside \\text{} of a formula gets $…$, primes become \\prime superscripts', () => {
+        expect(replaceUnicodeCharacters('$n = 5\\,\\text{см⁻³}$', ['⁻'])).toBe(
+            '$n = 5\\,\\text{см$^{-}$³}$'
+        );
+        expect(replaceUnicodeCharacters('$f′(x)$ и g″', ['′', '″'])).toBe(
+            "$f'(x)$ и g$''$"
+        );
+        expect(unicodeReplaceable('\u{1F3FB}')).toBe(true);
+        expect(replaceUnicodeCharacters('ок 👍🏻 да', ['👍', '\u{1F3FB}'])).toBe(
+            'ок  да'
+        );
+    });
+
+    test('\\lstinline with options or braces and \\mintinline hide their code', () => {
+        expect(
+            latexCode(
+                '\\lstinline[language=C]|\\end{document}| \\lstinline{\\end{document}} \\mintinline{c}|\\end{document}|'
+            )
+        ).not.toContain('\\end{document}');
+    });
+
+    test('without a button the hint does not promise one', () => {
+        const [hint] = hints(latex('Доля ⅓ тут'), [
+            'Unicode character ⅓ (U+2153) not set up for use with LaTeX.',
+        ]).filter((item) => item.kind === 'unicode_character');
+        expect(hint.fix).toBeUndefined();
+        const text = describeLatexHint(hint, ru.latex_hints);
+        expect(text).toContain('⅓');
+        expect(text).not.toMatch(/[Кк]нопка/);
     });
 });
