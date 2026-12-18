@@ -2278,6 +2278,18 @@ const MATH_SYMBOLS: Record<string, string> = {
     '↓': '\\downarrow',
     '⟶': '\\longrightarrow',
     '⟵': '\\longleftarrow',
+    // стрелки-пиктограммы из ответов нейросетей значат то же, что обычные
+    '➡': '\\to',
+    '⬅': '\\leftarrow',
+    '⬆': '\\uparrow',
+    '⬇': '\\downarrow',
+    '↕': '\\updownarrow',
+    '↗': '\\nearrow',
+    '↘': '\\searrow',
+    '↖': '\\nwarrow',
+    '↙': '\\swarrow',
+    '↩': '\\hookleftarrow',
+    '↪': '\\hookrightarrow',
     '∓': '\\mp',
     '÷': '\\div',
     '·': '\\cdot',
@@ -2369,6 +2381,13 @@ const SUBSCRIPTS: Record<string, string> = {
 const DECORATIVE =
     /\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\uFE0F\u200D]/u;
 
+/**
+ * Галочки и крестики тоже пиктограммы, но в таблицах и списках это «да» и
+ * «нет». Команд для них в pdfLaTeX без пакетов нет, поэтому кнопка их не
+ * убирает, а оставляет, как ✓ и ✗
+ */
+const YES_NO_MARKS = new Set(['☑', '✅', '✔', '✖', '❌', '❎']);
+
 type UnicodePiece = { kind: 'sup' | 'sub' | 'cmd'; value: string };
 
 /** Чем символ становится в формуле: null, если кнопка его не знает */
@@ -2382,7 +2401,7 @@ function unicodePiece(char: string): UnicodePiece | 'drop' | null {
     if (MATH_SYMBOLS[char] !== undefined) {
         return { kind: 'cmd', value: MATH_SYMBOLS[char] };
     }
-    return DECORATIVE.test(char) ? 'drop' : null;
+    return DECORATIVE.test(char) && !YES_NO_MARKS.has(char) ? 'drop' : null;
 }
 
 /** GH-364: символ, который кнопка заменит или уберёт. Остальные она оставляет */

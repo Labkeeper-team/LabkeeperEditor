@@ -1638,6 +1638,25 @@ describe('fixes keep formulas and units', () => {
             found.find((hint) => hint.kind === 'unicode_character')?.fix
         ).toBeUndefined();
     });
+
+    test('arrow pictographs become arrows, check and cross marks are not deleted', () => {
+        expect(replaceUnicodeCharacters('A ➡ B, ⬆ рост', ['➡', '⬆'])).toBe(
+            'A $\\to$ B, $\\uparrow$ рост'
+        );
+        // в таблице это «да» и «нет»: пустые ячейки меняли бы смысл
+        expect(
+            replaceUnicodeCharacters('| да ✔ | нет ❌ | ✅ 🚀 |', [
+                '✔',
+                '❌',
+                '✅',
+                '🚀',
+            ])
+        ).toBe('| да ✔ | нет ❌ | ✅  |');
+        for (const mark of ['☑', '✅', '✔', '✖', '❌', '❎']) {
+            expect(unicodeReplaceable(mark)).toBe(false);
+        }
+        expect(unicodeReplaceable('➡')).toBe(true);
+    });
 });
 
 // GH-364: в аналитике видно, какая подсказка, с кнопкой ли и где, без текста кода
