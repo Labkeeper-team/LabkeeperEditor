@@ -263,6 +263,14 @@ export interface Translations {
         fix_open_file: string;
         // GH-364
         unicode_character_unknown: string;
+        // GH-375
+        unclosed_math: string;
+        unescaped_underscore: string;
+        blank_line_in_math: string;
+        table_colors_package: string;
+        fix_escape_underscore: string;
+        fix_remove_blank_lines_in_math: string;
+        fix_add_xcolor_table: string;
     };
     latex_compiler: {
         label: string;

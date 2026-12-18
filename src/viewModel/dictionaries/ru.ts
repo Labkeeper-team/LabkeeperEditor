@@ -292,6 +292,17 @@ export const ru: Translations = {
         fix_open_file: 'Открыть {file}',
         unicode_character_unknown:
             'Символы {unknown} кнопка не знает и оставит: замените их сами или соберите документ XeLaTeX.',
+        unclosed_math:
+            'Формула открыта знаком $ ({place}), но не закрыта до конца абзаца или окружения. Допишите закрывающий $: из-за него ломаются и формулы ниже.',
+        unescaped_underscore:
+            'Знак _ в обычном тексте ({place}) LaTeX принимает за индекс формулы. В тексте пишите \\_.',
+        blank_line_in_math:
+            'Пустая строка внутри формулы ({place}) обрывает её и даёт каскад ошибок. Уберите пустые строки внутри equation, align и других формул.',
+        table_colors_package:
+            '\\rowcolor, \\cellcolor и \\columncolor ({place}) работают только с опцией table у xcolor или с пакетом colortbl.',
+        fix_escape_underscore: 'Заменить на \\_',
+        fix_remove_blank_lines_in_math: 'Убрать пустые строки',
+        fix_add_xcolor_table: 'Добавить опцию table в xcolor',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',

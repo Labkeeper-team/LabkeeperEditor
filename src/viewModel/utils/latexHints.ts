@@ -54,7 +54,12 @@ export type LatexHintKind =
     | 'cyrillic_label'
     // GH-343
     | 'full_document_input'
-    | 'empty_document';
+    | 'empty_document'
+    // GH-375
+    | 'unclosed_math'
+    | 'unescaped_underscore'
+    | 'blank_line_in_math'
+    | 'table_colors_package';
 
 /** Что умеет починить кнопка подсказки */
 export type LatexHintFix =
@@ -83,7 +88,11 @@ export type LatexHintFix =
     // GH-349
     | 'use_asbuk'
     // GH-343: открыть файл проекта, над ним полоса с подключением и переносом
-    | 'open_file';
+    | 'open_file'
+    // GH-375
+    | 'escape_underscore'
+    | 'remove_blank_lines_in_math'
+    | 'add_xcolor_table';
 
 export interface LatexHint {
     kind: LatexHintKind;
@@ -367,6 +376,23 @@ const MATH_ENVIRONMENT =
  * имеет смысл только там: _ в имени файла или метке трогать нельзя
  */
 function mathRanges(code: string): [number, number][] {
+    return scanMath(code).ranges;
+}
+
+/** Пустая строка, \begin{…} или \end{…}: дальше формула со знаком $ не идёт */
+const MATH_STOP = /^(?:\n[ \t]*\n|\\(?:begin|end)\s*\{)/;
+
+/**
+ * GH-375: формулы и знаки $, которые не закрылись. TeX заканчивает формулу
+ * на пустой строке и на границе окружения с ошибкой. Раньше поиск пары шёл
+ * дальше, один незакрытый $ переворачивал все формулы ниже, и подсказка
+ * советовала обернуть в $…$ уже правильную формулу
+ */
+function scanMath(code: string): {
+    ranges: [number, number][];
+    unclosed: number[];
+} {
+    const unclosed: number[] = [];
     const ranges: [number, number][] = [];
     let at = 0;
     while (at < code.length) {
@@ -396,15 +422,26 @@ function mathRanges(code: string): [number, number][] {
         if (code[at] === '$') {
             const display = code[at + 1] === '$';
             let end = at + (display ? 2 : 1);
+            let closed = false;
             while (end < code.length) {
+                if (MATH_STOP.test(code.slice(end, end + 40))) {
+                    break;
+                }
                 if (code[end] === '\\') {
                     end += 2;
                     continue;
                 }
                 if (code[end] === '$' && (!display || code[end + 1] === '$')) {
+                    closed = true;
                     break;
                 }
                 end++;
+            }
+            if (!closed) {
+                unclosed.push(at);
+                ranges.push([at, Math.min(end, code.length)]);
+                at = end;
+                continue;
             }
             const stop = Math.min(code.length, end + (display ? 2 : 1));
             ranges.push([at, stop]);
@@ -413,7 +450,7 @@ function mathRanges(code: string): [number, number][] {
         }
         at++;
     }
-    return ranges;
+    return { ranges, unclosed };
 }
 
 /** Индексы с кириллицей внутри формул */
@@ -1181,10 +1218,51 @@ export function detectLatexHints({
         }
     }
 
-    if (has(messages, /Missing \$ inserted|invalid in math mode/)) {
-        const found = mathInText(sources);
+    // GH-375: незакрытый $ объясняет ошибки формул ниже, его подсказка первая,
+    // а совет про $…$ на формуле ниже был бы ложным
+    const mathErrors = has(
+        messages,
+        /Missing \$ inserted|invalid in math mode|Display math should end with \$\$|Extra \}, or forgotten \$|Bad math environment delimiter/
+    );
+    const openDollar = mathErrors ? unclosedDollar(sources) : null;
+    if (openDollar) {
+        hints.push({ kind: 'unclosed_math', ...openDollar });
+    }
+    if (
+        !openDollar &&
+        has(messages, /Missing \$ inserted|invalid in math mode/)
+    ) {
+        const found = mathInText(sources) ?? underscoreInText(sources);
         if (found) {
             hints.push(found);
+        }
+    }
+
+    // GH-375: пустая строка внутри формулы даёт каскад ошибок без пояснения
+    if (failed) {
+        const blankLine = blankLineInMath(sources);
+        if (blankLine) {
+            hints.push({
+                kind: 'blank_line_in_math',
+                fix: 'remove_blank_lines_in_math',
+                ...blankLine,
+            });
+        }
+    }
+
+    // GH-375: \rowcolor и \cellcolor из кода нейросетей без colortbl или xcolor[table]
+    if (has(messages, /Undefined control sequence/)) {
+        const coloring = firstMatch(sources, TABLE_COLOR_COMMAND);
+        if (
+            coloring &&
+            !usesPackage(sources, 'colortbl') &&
+            !xcolorWithTable(sources)
+        ) {
+            hints.push({
+                kind: 'table_colors_package',
+                fix: 'add_xcolor_table',
+                ...coloring,
+            });
         }
     }
 
@@ -1494,6 +1572,141 @@ function mathInText(sources: LatexSource[]): LatexHint | null {
         }
     }
     return null;
+}
+
+/** GH-375: первый незакрытый $ в сегментах: место знака */
+function unclosedDollar(
+    sources: LatexSource[]
+): { segment: number; line: number } | null {
+    for (const source of sources) {
+        const [first] = scanMath(source.text).unclosed;
+        if (first !== undefined) {
+            return placeOf(source, first);
+        }
+    }
+    return null;
+}
+
+/**
+ * Команды, в аргументе которых _ это часть имени файла, метки или адреса,
+ * а не индекс: \includegraphics{my_img.png}, \label{fig_1}
+ */
+const NAME_ARGUMENT =
+    /\\(?:includegraphics|label|ref|eqref|pageref|autoref|cref|Cref|url|href|input|include|includeonly|subfile|cite|citep|citet|nocite|bibliography|bibliographystyle|addbibresource|usepackage|RequirePackage|documentclass|usetikzlibrary|hyperref|nameref|path|newcommand|renewcommand|providecommand|newenvironment|renewenvironment|DeclareMathOperator|definecolor|lstinputlisting|graphicspath)\*?\s*(?:\[[^\]]*\]\s*)?\{/g;
+
+/** Где в коде имена: аргументы NAME_ARGUMENT целиком, с вложенными скобками */
+function nameRanges(code: string): [number, number][] {
+    return Array.from(code.matchAll(NAME_ARGUMENT), (match) => {
+        const open = match.index + match[0].length - 1;
+        const close = groupEnd(code, open);
+        return [match.index, close < 0 ? code.length : close + 1];
+    });
+}
+
+/** Голые _ в тексте: вне формул, имён и определений, без \ перед собой */
+function textUnderscores(code: string): number[] {
+    const skip = [...mathRanges(code), ...nameRanges(code)];
+    return Array.from(code.matchAll(/_/g))
+        .map((match) => match.index)
+        .filter(
+            (at) =>
+                isLineBreakAt(code, at) &&
+                !skip.some(([from, to]) => at >= from && at < to)
+        );
+}
+
+/**
+ * GH-375: «Missing $ inserted» от _ в обычном тексте (имена папок и
+ * переменных sp_1). Подсказка про команды формул его не видела
+ */
+function underscoreInText(sources: LatexSource[]): LatexHint | null {
+    for (const source of sources) {
+        const [first] = textUnderscores(source.text);
+        if (first !== undefined) {
+            return {
+                kind: 'unescaped_underscore',
+                fix: 'escape_underscore',
+                ...placeOf(source, first),
+            };
+        }
+    }
+    return null;
+}
+
+/** Исправление GH-375: голый _ в тексте становится \_ */
+export const escapeTextUnderscores = (text: string): string =>
+    insertAt(
+        text,
+        textUnderscores(latexCode(text)).map((at) => ({ at, text: '\\' }))
+    );
+
+/** Окружения формул, где пустая строка ломает сборку, и \[…\] */
+const DISPLAY_MATH_BLOCK =
+    /\\begin\s*\{((?:equation|align|gather|multline|flalign|alignat|eqnarray|displaymath)\*?)\}([\s\S]*?)\\end\s*\{\1\}|\\\[([\s\S]*?)\\\]/g;
+const BLANK_LINE = /\n[ \t]*(?=\n)/g;
+
+/** Пустые строки внутри формул: смещения начала каждой лишней строки */
+function blankLinesInMath(code: string): { at: number; end: number }[] {
+    return Array.from(code.matchAll(DISPLAY_MATH_BLOCK)).flatMap((block) => {
+        const body = block[2] ?? block[3] ?? '';
+        const bodyStart = block.index + block[0].indexOf(body);
+        return Array.from(body.matchAll(BLANK_LINE), (blank) => ({
+            at: bodyStart + blank.index,
+            end: bodyStart + blank.index + blank[0].length,
+        }));
+    });
+}
+
+/** GH-375: первая пустая строка в формуле: её место */
+function blankLineInMath(
+    sources: LatexSource[]
+): { segment: number; line: number } | null {
+    for (const source of sources) {
+        const [first] = blankLinesInMath(source.text);
+        if (first) {
+            return placeOf(source, first.at + 1);
+        }
+    }
+    return null;
+}
+
+/** Исправление GH-375: пустые строки внутри формул убираются */
+export function removeBlankLinesInMath(text: string): string {
+    return [...blankLinesInMath(latexCode(text))]
+        .reverse()
+        .reduce(
+            (result, blank) =>
+                `${result.slice(0, blank.at)}${result.slice(blank.end)}`,
+            text
+        );
+}
+
+/** Строка пакета для раскраски таблиц, если xcolor не подключён */
+export const XCOLOR_TABLE_LINE = '\\usepackage[table]{xcolor}';
+
+/** GH-375: раскраска таблиц: эти команды даёт colortbl, его подключает xcolor с опцией table */
+const TABLE_COLOR_COMMAND = /\\(?:rowcolor|cellcolor|columncolor)(?![A-Za-z@])/;
+const XCOLOR_PACKAGE = /\\usepackage\s*(?:\[([^\]]*)\])?\s*\{\s*xcolor\s*\}/;
+
+const xcolorWithTable = (sources: LatexSource[]): boolean =>
+    sources.some((source) =>
+        /\btable\b/.test(XCOLOR_PACKAGE.exec(source.text)?.[1] ?? '')
+    );
+
+/**
+ * Исправление GH-375: у \usepackage{xcolor} в сегменте появляется опция
+ * table. null, если xcolor в этом тексте не подключён
+ */
+export function addTableToXcolor(text: string): string | null {
+    const found = XCOLOR_PACKAGE.exec(latexCode(text));
+    if (!found) {
+        return null;
+    }
+    const options = found[1]?.trim();
+    const line = options
+        ? `\\usepackage[${options},table]{xcolor}`
+        : '\\usepackage[table]{xcolor}';
+    return `${text.slice(0, found.index)}${line}${text.slice(found.index + found[0].length)}`;
 }
 
 /** Исправление: тело макросов из списка оборачивается в \ensuremath{…} */

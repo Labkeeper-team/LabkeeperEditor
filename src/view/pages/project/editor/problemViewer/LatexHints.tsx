@@ -43,6 +43,9 @@ const FIX_LABEL = {
     add_package: 'fix_add_package',
     use_asbuk: 'fix_use_asbuk',
     open_file: 'fix_open_file',
+    escape_underscore: 'fix_escape_underscore',
+    remove_blank_lines_in_math: 'fix_remove_blank_lines_in_math',
+    add_xcolor_table: 'fix_add_xcolor_table',
 } as const;
 
 /** Подпись кнопки: в ней бывают окружение, пакет и предложенное имя */

@@ -79,6 +79,10 @@ import {
     TIKZ_PACKAGE_LINE,
     wrapCyrillicIndexes,
     wrapMacrosInEnsuremath,
+    addTableToXcolor,
+    escapeTextUnderscores,
+    removeBlankLinesInMath,
+    XCOLOR_TABLE_LINE,
 } from '../utils/latexHints.ts';
 
 /** Вставок в сегмент в аналитике не больше трёх в минуту: зажатый Ctrl+V залил бы ленту событий */
@@ -947,10 +951,23 @@ export class ProgramEditorService {
             }
             return changed;
         }
+        // GH-375: у xcolor в сегментах появляется опция table, а без xcolor он
+        // подключается с ней, как пакет
+        if (fix === 'add_xcolor_table') {
+            const changed = await this.rewriteSegments(
+                segments,
+                (text) => addTableToXcolor(text) ?? text,
+                ['latex']
+            );
+            if (changed) {
+                return true;
+            }
+        }
         if (
             fix === 'add_tikz' ||
             fix === 'add_asbuk_counter' ||
-            fix === 'add_package'
+            fix === 'add_package' ||
+            fix === 'add_xcolor_table'
         ) {
             if (fix === 'add_package' && !hint.package) {
                 return false;
@@ -960,7 +977,9 @@ export class ProgramEditorService {
                     ? TIKZ_PACKAGE_LINE
                     : fix === 'add_package'
                       ? `\\usepackage{${hint.package}}`
-                      : asbukCounterLines(segments);
+                      : fix === 'add_xcolor_table'
+                        ? XCOLOR_TABLE_LINE
+                        : asbukCounterLines(segments);
             const inPreamble = insertBeforeBeginDocument(segments, lines);
             if (inPreamble) {
                 await this.onSegmentTextEdited(
@@ -1017,6 +1036,9 @@ export class ProgramEditorService {
                     : text,
             // GH-340
             add_arraybackslash: addArraybackslash,
+            // GH-375
+            escape_underscore: escapeTextUnderscores,
+            remove_blank_lines_in_math: removeBlankLinesInMath,
             replace_file_name: (text) =>
                 hint.file && hint.suggestion
                     ? replaceFileReferences(text, {

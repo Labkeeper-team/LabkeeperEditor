@@ -288,6 +288,17 @@ export const en: Translations = {
         fix_open_file: 'Open {file}',
         unicode_character_unknown:
             'The button does not know the characters {unknown} and leaves them: replace them yourself or build the document with XeLaTeX.',
+        unclosed_math:
+            'A formula is opened with $ ({place}) but not closed before the end of the paragraph or environment. Add the closing $: without it the formulas below break too.',
+        unescaped_underscore:
+            'LaTeX takes _ in plain text ({place}) for a formula index. In text write \\_.',
+        blank_line_in_math:
+            'A blank line inside a formula ({place}) cuts it off and causes a cascade of errors. Remove blank lines inside equation, align and other formulas.',
+        table_colors_package:
+            '\\rowcolor, \\cellcolor and \\columncolor ({place}) work only with the table option of xcolor or with the colortbl package.',
+        fix_escape_underscore: 'Replace with \\_',
+        fix_remove_blank_lines_in_math: 'Remove blank lines',
+        fix_add_xcolor_table: 'Add the table option to xcolor',
     },
     latex_compiler: {
         label: 'LaTeX compiler',
