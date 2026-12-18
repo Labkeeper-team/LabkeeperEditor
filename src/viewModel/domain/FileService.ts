@@ -147,21 +147,23 @@ export class FileService {
                 .map((file) => file.fileName)
         );
         const prefix = folderPrefix || pathPrefix;
+        const inFolder = (candidate: string) =>
+            prefix ? `${prefix}/${candidate}` : candidate;
         const isHeld = (candidate: string) =>
             heldByAgent.some((held) =>
-                projectFilePathsMatch(
-                    held,
-                    prefix ? `${prefix}/${candidate}` : candidate
-                )
+                projectFilePathsMatch(held, inFolder(candidate))
             );
-        let resName = name + ext;
-        let count = 1;
-        while (
+        // GH-366: занято ли имя в той же папке. Раньше с файлами сравнивалось имя
+        // без папки: fig2.jpg в корне занимал fig/fig2.jpg, а fig/fig2.jpg не мешал
+        const isTaken = (candidate: string) =>
             this.repository.projectViewModelRepository
                 .files()
-                .find((s) => s.fileName === resName) ||
-            isHeld(resName)
-        ) {
+                .some((file) =>
+                    projectFilePathsMatch(file.fileName, inFolder(candidate))
+                );
+        let resName = name + ext;
+        let count = 1;
+        while (isTaken(resName) || isHeld(resName)) {
             resName = name + `(${count})` + ext;
             count += 1;
         }
