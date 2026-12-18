@@ -1,5 +1,6 @@
 import { CompileError, CompileErrorResult } from '../../model/domain.ts';
 import { en } from '../../viewModel/dictionaries/en.ts';
+import { ru } from '../../viewModel/dictionaries/ru.ts';
 import {
     collapseRepeatedErrors,
     compileErrorsPrompt,
@@ -225,4 +226,15 @@ test('errors-prompt-collapses-repeats-like-the-panel', () => {
         '- Segment №1, line 4: Latex error: Environment subfigure undefined.',
         '- Segment №2, line 1: Latex error: Missing $ inserted. (×12)',
     ]);
+});
+
+// GH-370: в русском тексте имя функции посреди фразы
+test('no-such-function-puts-the-name-where-the-language-wants-it', () => {
+    const noSuch = error(CompileError.NO_SUCH_FUNCTION, {
+        functionName: 'plot2',
+    });
+    expect(describeCompileError(noSuch, ru)).toBe(
+        'Функция plot2 не существует'
+    );
+    expect(describeCompileError(noSuch, en)).toBe('No such function plot2');
 });
