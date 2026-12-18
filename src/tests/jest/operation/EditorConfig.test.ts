@@ -57,6 +57,25 @@ test('an answer without the strings is ignored', async () => {
     expect(repository.settingsViewModelRepository.editorConfig()).toBeNull();
 });
 
+test('a preamble that does not reach \\begin{document} is ignored', async () => {
+    const { startupService, rpi, repository } = mockContext();
+    mockUserInfoForUnauthorized(rpi);
+    rpi.getEditorConfigRequest = jest.fn().mockResolvedValue(
+        answer({
+            ...CONFIG,
+            latex: {
+                ...CONFIG.latex,
+                preamble: { ...CONFIG.latex.preamble, pdflatex: '' },
+            },
+        })
+    );
+
+    await startupService.onAppStartup();
+    await settle();
+
+    expect(repository.settingsViewModelRepository.editorConfig()).toBeNull();
+});
+
 test('the footer card fix uses the server footer', async () => {
     const { programEditorService, programService, repository } = mockContext();
     repository.settingsViewModelRepository.setEditorConfig({
