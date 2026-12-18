@@ -1615,6 +1615,99 @@ describe('файл в LaTeX-документе со своей преамбул�
         );
     });
 
+    // GH-378: Ctrl+V при выделении в преамбуле стирал выделенные строки
+    test('выделение в преамбуле остаётся, а картинка встаёт после \\begin{document}', async () => {
+        const ctx = setup();
+        const from = DOCUMENT.indexOf('\\usepackage');
+        const to = DOCUMENT.indexOf('\\begin{document}');
+
+        await ctx.programEditorService.onAddedFilesToSegmentEditor(
+            imageClipboard(),
+            0,
+            to,
+            { from, to }
+        );
+        await afterUpload(ctx);
+
+        expect(ctx.programService.getCurrentProgram().segments[0].text).toBe(
+            '\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\begin{center}\n\\includegraphics{https://files.test/img.png}\n\\end{center}\nText\n\\end{document}'
+        );
+    });
+
+    test('выделение, начатое в преамбуле и кончающееся в тексте, тоже остаётся', async () => {
+        const ctx = setup();
+        const from = DOCUMENT.indexOf('\\usepackage');
+        const to = DOCUMENT.indexOf('Text') + 2;
+
+        await ctx.programEditorService.onAddedFilesToSegmentEditor(
+            imageClipboard(),
+            0,
+            to,
+            { from, to }
+        );
+        await afterUpload(ctx);
+
+        const text = ctx.programService.getCurrentProgram().segments[0].text;
+        expect(text).toContain('\\usepackage{graphicx}\n\\begin{document}');
+        expect(text).toContain('Text\n\\end{document}');
+    });
+
+    test('выделение в тексте документа картинка заменяет, как обычная вставка', async () => {
+        const ctx = setup();
+        const from = DOCUMENT.indexOf('Text');
+
+        await ctx.programEditorService.onAddedFilesToSegmentEditor(
+            imageClipboard(),
+            0,
+            from + 4,
+            { from, to: from + 4 }
+        );
+        await afterUpload(ctx);
+
+        expect(ctx.programService.getCurrentProgram().segments[0].text).toBe(
+            '\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\begin{center}\n\\includegraphics{https://files.test/img.png}\n\\end{center}\n\\end{document}'
+        );
+    });
+
+    test('выделение, поменявшееся за время загрузки, не стирается', async () => {
+        const ctx = setup();
+        const from = DOCUMENT.indexOf('Text');
+        ctx.rpi.uploadFileRequest = jest.fn().mockImplementation(async () => {
+            // за время загрузки человек дописал текст перед выделением
+            await ctx.programEditorService.onSegmentTextEdited(
+                0,
+                DOCUMENT.replace('Text', 'New Text')
+            );
+            return {
+                code: 201,
+                body: 'https://files.test/img.png',
+                isOk: true,
+                isUnauth: false,
+                isForbidden: false,
+            };
+        });
+
+        await ctx.programEditorService.onAddedFilesToSegmentEditor(
+            imageClipboard(),
+            0,
+            from + 4,
+            { from, to: from + 4 }
+        );
+        await afterUpload(ctx);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        // ничего не стёрто: без вставленной картинки остаётся дописанный текст
+        const text = ctx.programService.getCurrentProgram().segments[0].text;
+        expect(
+            text
+                .replace(
+                    /\\begin\{center\}\n\\includegraphics\{[^}]*\}\n\\end\{center\}\n/,
+                    ''
+                )
+                .replace(/\s+/g, ' ')
+        ).toBe(DOCUMENT.replace('Text', 'New Text').replace(/\s+/g, ' '));
+    });
+
     // GH-328: класс вуза, брошенный в сегмент, ложится в проект под своим именем
     test('класс вуза из сегмента грузится под своим именем, а текст не меняется', async () => {
         const ctx = setup();

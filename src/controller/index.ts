@@ -40,6 +40,7 @@ import { VoiceInputService } from '../viewModel/operation/VoiceInputService.ts';
 import { AgentPdfMarksService } from '../viewModel/operation/AgentPdfMarksService.ts';
 import { logBreadcrumb } from '../viewModel/utils/logBreadcrumb.ts';
 import { trackEvent } from '../viewModel/utils/observerContext.ts';
+import type { SegmentSelection } from '../viewModel/utils/segmentFileInsertion.ts';
 
 export class Controller {
     authService: AuthService;
@@ -466,16 +467,19 @@ export class Controller {
             items,
             segmentIndex,
             cursorPosition,
+            selection,
         }: {
             items: DataTransferItemList;
             segmentIndex: number;
             cursorPosition: number;
+            selection?: SegmentSelection;
         }) => {
             await this.wrapper('onAddedFilesToSegmentEditorRequest', () =>
                 this.programEditorService.onAddedFilesToSegmentEditor(
                     items,
                     segmentIndex,
-                    cursorPosition
+                    cursorPosition,
+                    selection
                 )
             );
         }

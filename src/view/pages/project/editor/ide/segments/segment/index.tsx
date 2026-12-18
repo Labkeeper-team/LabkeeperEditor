@@ -121,6 +121,18 @@ const emptySegmentPlaceholder = (text: string) =>
             : null
     );
 
+/** GH-378: вставки, которые уже отдал обработчик файлов, второй раз не отправляются */
+const handledFilePastes = new WeakSet<Event>();
+
+/**
+ * В буфере файл, а текста, который вставил бы CodeMirror, нет: такую вставку
+ * он превращает в пустой текст. У картинки из браузера рядом бывает только HTML
+ */
+const isFilesOnlyPaste = (data: DataTransfer): boolean =>
+    Array.from(data.items).some((item) => item.kind === 'file') &&
+    !data.getData('text/plain') &&
+    !data.getData('text/uri-list');
+
 const NO_SEGMENTS: Segment[] = [];
 
 // своя поправка тоже идёт с ExternalChange, и без метки защита отвечала бы сама себе
@@ -558,12 +570,44 @@ export const SegmentEditor = memo(
             });
         }, [dispatch, onBlur, props.index, isImmediatelyActiveSegment]);
 
+        // GH-378: файлы без текста берём раньше CodeMirror. Его вставка видит
+        // пустой текст и стирает выделение, в преамбуле вместе с её строками
+        const filePasteHandler = useMemo(
+            () =>
+                EditorView.domEventHandlers({
+                    paste: (event, view) => {
+                        const data = event.clipboardData;
+                        if (!data || !isFilesOnlyPaste(data)) {
+                            return false;
+                        }
+                        const items = data.items;
+                        handledFilePastes.add(event);
+                        const { from, to, head } = view.state.selection.main;
+                        dispatch(
+                            controller.onAddedFilesToSegmentEditorRequest({
+                                items,
+                                segmentIndex: props.index,
+                                cursorPosition: head,
+                                selection: { from, to },
+                            })
+                        );
+                        event.preventDefault();
+                        return true;
+                    },
+                }),
+            [dispatch, props.index]
+        );
+
         // Вставка файлов — extension должна быть стабильной ссылкой, иначе extensions[] пересобирается на каждый символ → reconfigure → мигание syntax highlight
         const eventsDom = useMemo(
             () =>
                 dom({
                     paste: async (ev: ClipboardEvent | KeyboardEvent) => {
                         if (!('clipboardData' in ev)) {
+                            return;
+                        }
+                        // файлы без текста уже отдал обработчик выше
+                        if (handledFilePastes.has(ev)) {
                             return;
                         }
                         const items = (ev.clipboardData?.items ??
@@ -946,6 +990,7 @@ export const SegmentEditor = memo(
                 ...hunkEditorExtensions,
                 languageExtension,
                 eventsExt,
+                filePasteHandler,
                 eventsDom,
                 pendingUndoRedoCursorListener,
                 cursorPersistenceListener,
@@ -967,6 +1012,7 @@ export const SegmentEditor = memo(
         }, [
             languageExtension,
             eventsExt,
+            filePasteHandler,
             eventsDom,
             pendingUndoRedoCursorListener,
             cursorPersistenceListener,
