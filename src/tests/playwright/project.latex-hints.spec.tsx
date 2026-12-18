@@ -387,3 +387,37 @@ test('незакрытое окружение: кнопка дописывает
     const lines = await segmentLines(page, 0);
     expect(lines.slice(-2)).toEqual(['\\end{itemize}', '\\end{document}']);
 });
+
+// GH-368: в свёрнутой панели от подсказки была видна одна строка с прокруткой:
+// высота полосы считалась от панели, а та без списка ошибок низкая
+test('a hint in the collapsed problems panel is shown whole, without its own scroll', async ({
+    page,
+}) => {
+    await openProject(
+        page,
+        latexProgram(
+            '\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\\item a\n\\end{document}'
+        ),
+        [
+            error(
+                'LaTeX Error: \\begin{itemize} on input line 3 ended by \\end{document}.',
+                4
+            ),
+            error('Emergency stop.', 4),
+        ]
+    );
+    const panel = page.locator('.problem-viewer-hints');
+    await expect(hint(page, 'unclosed_environment')).toBeVisible();
+    const header = page.locator(
+        '.labkeeper-problem-viewer-container .sector-header-container'
+    );
+    // список ошибок свёрнут или развёрнут: подсказка видна целиком в обоих
+    for (let round = 0; round < 2; round++) {
+        await expect
+            .poll(() =>
+                panel.evaluate((node) => node.scrollHeight - node.clientHeight)
+            )
+            .toBeLessThanOrEqual(1);
+        await header.click();
+    }
+});
