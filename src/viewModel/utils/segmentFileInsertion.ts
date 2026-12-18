@@ -286,6 +286,9 @@ export function insertSegmentFile(
 /** Куда легла разметка файла: в пустой аргумент, за соседней картинкой или у курсора */
 export type SegmentFilePlacement = 'argument' | 'after_image' | 'cursor';
 
+/** GH-378: выделение в сегменте в момент вставки, смещения в его тексте */
+export type SegmentSelection = { from: number; to: number };
+
 const BEGIN_DOCUMENT = /\\begin\s*\{document\}/;
 
 /**

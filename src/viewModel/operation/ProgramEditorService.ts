@@ -47,6 +47,7 @@ import {
     segmentAcceptedFileKinds,
     segmentFileKind,
     type SegmentFileKind,
+    type SegmentSelection,
 } from '../utils/segmentFileInsertion.ts';
 import { replaceFileReferences } from '../utils/fileReferences.ts';
 import {
@@ -155,7 +156,9 @@ export class ProgramEditorService {
     onAddedFilesToSegmentEditor = async (
         items: DataTransferItemList,
         segmentIndex: number,
-        cursorPosition: number
+        cursorPosition: number,
+        /** GH-378: выделение в момент вставки. Его заменяет файл, но не в преамбуле */
+        selection?: SegmentSelection
     ) => {
         const fileCount = Array.from(items).filter(
             (item) => item.kind === 'file'
@@ -201,6 +204,22 @@ export class ProgramEditorService {
             pastedInto,
             this.repository.projectViewModelRepository.mode()
         );
+        // GH-378: выделенный текст заменяет первый вставленный файл, если за время
+        // загрузки текст не поменялся. Иначе смещения выделения уже врут
+        const selectedText =
+            selection && selection.from < selection.to
+                ? this.programService
+                      .getCurrentProgram()
+                      ?.segments[segmentIndex]?.text.slice(
+                          selection.from,
+                          selection.to
+                      )
+                : undefined;
+        let replaceSelection = selectedText !== undefined;
+        const placeFrom =
+            selectedText !== undefined && selection
+                ? selection.from
+                : cursorPosition;
         // eslint-disable-next-line @typescript-eslint/no-this-alias
         const thisCopy = this;
         let itemIndex = 0;
@@ -303,22 +322,40 @@ export class ProgramEditorService {
                         const segments =
                             thisCopy.programService.getCurrentProgram()
                                 ?.segments ?? [];
-                        // GH-319: картинка в преамбуле роняет сборку, её место после \begin{document}
+                        // GH-319: картинка в преамбуле роняет сборку, её место после \begin{document}.
+                        // GH-378: выделение в преамбуле при этом остаётся: стирать его
+                        // значит ломать преамбулу
                         const bodyStart =
                             kind === 'image' && pastedInto === 'latex'
                                 ? bodyStartIfInPreamble(
                                       segments,
                                       segmentIndex,
-                                      cursorPosition
+                                      placeFrom
                                   )
                                 : null;
                         const targetIndex =
                             bodyStart?.segmentIndex ?? segmentIndex;
+                        let targetText = segments[targetIndex]?.text ?? '';
+                        let at = bodyStart?.cursor ?? cursorPosition;
+                        if (replaceSelection && !bodyStart && selection) {
+                            replaceSelection = false;
+                            if (
+                                targetText.slice(
+                                    selection.from,
+                                    selection.to
+                                ) === selectedText
+                            ) {
+                                targetText =
+                                    targetText.slice(0, selection.from) +
+                                    targetText.slice(selection.to);
+                                at = selection.from;
+                            }
+                        }
                         const inserted = insertSegmentFile(
                             kind,
                             pastedInto,
-                            segments[targetIndex]?.text ?? '',
-                            bodyStart?.cursor ?? cursorPosition,
+                            targetText,
+                            at,
                             // по спеке тело ответа это адрес строкой, а не UploadFileResponse
                             String(res.body),
                             filename

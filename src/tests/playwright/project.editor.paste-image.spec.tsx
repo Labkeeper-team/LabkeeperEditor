@@ -320,3 +320,54 @@ test('pasting-an-image-keeps-the-segments-and-the-scroll', async ({ page }) => {
     const inserted = target.locator('.cm-line', { hasText: STORAGE });
     await expect(inserted).toBeInViewport();
 });
+
+// GH-378: Ctrl+V с картинкой при выделении в преамбуле. CodeMirror вставлял
+// пустой текст и стирал выделенные строки, а картинка уходила за \begin{document}
+test('pasting-an-image-over-a-preamble-selection-keeps-the-preamble', async ({
+    page,
+}) => {
+    const routeSetup = new RouteSetup(page);
+    routeSetup.setupLatexProject();
+    await routeSetup.setupGetUserInfoRequest(true);
+    const preamble = [
+        '\\documentclass{article}',
+        '\\usepackage{amsmath}',
+        '\\usepackage{graphicx}',
+        '\\begin{document}',
+        'Text',
+        '\\end{document}',
+    ];
+    await routeSetup.setupGetProjectRequest(200, 'default', {
+        segments: [
+            {
+                id: 1,
+                type: 'latex',
+                text: preamble.join('\n'),
+                parameters: { visible: true },
+            },
+        ],
+        parameters: { roundStrategy: 'noRound' },
+    });
+    await routeSetup.setupGetAllProjectsRequest();
+    await routeSetup.setupSaveProgramRequest();
+    await setupFileStore(page);
+
+    await page.goto(`/project/${uuid}`);
+    const editor = page.locator('#ide-segment-0 .cm-content');
+    await expect(editor).toBeVisible({ timeout: 30_000 });
+    // выделены обе строки пакетов
+    await editor.locator('.cm-line').nth(1).click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('Shift+End');
+    await dispatchImagePaste(page, RED_4PX, 0);
+
+    await expect(editor).toContainText(STORAGE);
+    await expect(editor.locator('.cm-line')).toHaveText([
+        ...preamble.slice(0, 4),
+        '\\begin{center}',
+        /^\\includegraphics\{/,
+        '\\end{center}',
+        ...preamble.slice(4),
+    ]);
+});
