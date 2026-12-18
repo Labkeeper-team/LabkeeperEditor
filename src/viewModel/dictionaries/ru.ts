@@ -44,6 +44,16 @@ export const ru: Translations = {
         drawio: 'draw.io',
     },
 
+    segment_placeholder: {
+        md: 'Текст в Markdown: # Заголовок, **жирный**, формула $x^2$',
+        computational: 'Вычисления по одному на строку, например a = 2',
+        latex: 'Текст и команды LaTeX, например \\section{Введение}',
+        asciimath: 'Формула, например x^2 + y^2 = r^2',
+        mermaid: 'Код схемы Mermaid, например:\nflowchart LR\n  A --> B',
+        plantuml: 'Код схемы PlantUML, например:\n@startuml\nA -> B\n@enduml',
+        drawio: 'XML схемы draw.io: в diagrams.net выберите «Дополнительно» → «Редактировать диаграмму» и вставьте сюда весь текст',
+    },
+
     diagram: {
         loading: 'Рисуем схему',
         failed: 'Схему не удалось нарисовать',

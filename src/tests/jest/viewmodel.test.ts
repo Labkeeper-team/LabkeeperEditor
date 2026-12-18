@@ -228,13 +228,14 @@ test('add-segment-between-active-index-test', async () => {
     programEditorService.onAddSegmentClicked('md');
     programEditorService.onAddSegmentClicked('md');
 
-    expect(repository.ideViewModelRepository.activeSegmentIndex()).toBe(4);
+    // GH-367: активен последний из четырёх, а не несуществующий пятый
+    expect(repository.ideViewModelRepository.activeSegmentIndex()).toBe(3);
 
     await programEditorService.onSegmentAddedViaDivider('computational', 2);
 
     expect(repository.ideViewModelRepository.activeSegmentIndex()).toBe(3);
     expect(repository.ideViewModelRepository.previousActiveSegmentIndex()).toBe(
-        4
+        3
     );
 
     await programEditorService.onSegmentTextEdited(3, 'text');

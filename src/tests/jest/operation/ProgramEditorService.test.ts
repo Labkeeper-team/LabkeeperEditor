@@ -672,6 +672,75 @@ test('divider-inserts-segment-and-tracks-openpanel-event', async () => {
     );
 });
 
+describe('GH-367: сегмент, добавленный в конец', () => {
+    const segment = (text: string) => ({
+        type: 'md' as const,
+        text,
+        parameters: { visible: true },
+    });
+
+    test('в пустом проекте новый сегмент активен и получает курсор', () => {
+        const { programEditorService, repository } = mockContext();
+
+        programEditorService.onAddSegmentClicked('drawio');
+
+        expect(repository.ideViewModelRepository.activeSegmentIndex()).toBe(0);
+        expect(
+            repository.ideViewModelRepository.editorNavigationTarget()
+        ).toEqual({ segmentIndex: 0, line: 1 });
+    });
+
+    test('в непустом проекте активен последний сегмент, а прежний запомнен', () => {
+        const { programEditorService, programService, repository } =
+            mockContext();
+        programService.setNewProgram({
+            segments: [segment('a'), segment('b')],
+            parameters: { roundStrategy: 'noRound' },
+        });
+        repository.ideViewModelRepository.setActiveSegmentIndex(0);
+
+        programEditorService.onAddSegmentClicked('latex');
+
+        const segments = programService.getCurrentProgram().segments;
+        expect(segments).toHaveLength(3);
+        expect(repository.ideViewModelRepository.activeSegmentIndex()).toBe(
+            segments.length - 1
+        );
+        expect(
+            repository.ideViewModelRepository.previousActiveSegmentIndex()
+        ).toBe(0);
+        expect(
+            repository.ideViewModelRepository.editorNavigationTarget()
+        ).toEqual({ segmentIndex: 2, line: 1 });
+    });
+
+    test('сочетание клавиш тоже ставит курсор в новый сегмент', () => {
+        const { programEditorService, repository } = mockContext();
+
+        programEditorService.onAddSegmentClicked('latex', 'hotkey');
+
+        expect(
+            repository.ideViewModelRepository.editorNavigationTarget()
+        ).toEqual({ segmentIndex: 0, line: 1 });
+    });
+
+    test('сегмент, добавленный правкой, курсор у человека не забирает', () => {
+        const { programEditorService, programService, repository } =
+            mockContext();
+        programService.setNewProgram({
+            segments: [segment('a')],
+            parameters: { roundStrategy: 'noRound' },
+        });
+
+        programEditorService.onAddSegmentClicked('latex', 'latex_boundary');
+
+        expect(repository.ideViewModelRepository.activeSegmentIndex()).toBe(1);
+        expect(
+            repository.ideViewModelRepository.editorNavigationTarget()
+        ).toBeNull();
+    });
+});
+
 /** Буфер обмена глазами обработчика: ему нужны только виды элементов */
 const clipboard = (...kinds: ('string' | 'file')[]) =>
     kinds.map((kind) => ({

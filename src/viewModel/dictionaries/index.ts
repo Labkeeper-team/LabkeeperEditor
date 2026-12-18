@@ -61,6 +61,17 @@ export interface Translations {
         drawio: string;
     };
 
+    /** GH-367: что писать в пустой сегмент, особенно в схему без своего редактора */
+    segment_placeholder: {
+        md: string;
+        computational: string;
+        latex: string;
+        asciimath: string;
+        mermaid: string;
+        plantuml: string;
+        drawio: string;
+    };
+
     /** GH-171: схемы mermaid, plantuml и drawio, которые рисует браузер */
     diagram: {
         loading: string;

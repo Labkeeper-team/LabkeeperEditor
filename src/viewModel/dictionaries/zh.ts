@@ -43,6 +43,19 @@ export const zh: Translations = {
         drawio: 'draw.io',
     },
 
+    segment_placeholder: {
+        md: 'Markdown \u6587\u672C\uFF1A# \u6807\u9898\u3001**\u7C97\u4F53**\u3001\u516C\u5F0F $x^2$',
+        computational:
+            '\u8BA1\u7B97\uFF0C\u6BCF\u884C\u4E00\u4E2A\uFF0C\u4F8B\u5982 a = 2',
+        latex: '\u6B63\u6587\u548C LaTeX \u547D\u4EE4\uFF0C\u4F8B\u5982 \\section{Introduction}',
+        asciimath: '\u516C\u5F0F\uFF0C\u4F8B\u5982 x^2 + y^2 = r^2',
+        mermaid:
+            'Mermaid \u56FE\u8868\u4EE3\u7801\uFF0C\u4F8B\u5982\uFF1A\nflowchart LR\n  A --> B',
+        plantuml:
+            'PlantUML \u56FE\u8868\u4EE3\u7801\uFF0C\u4F8B\u5982\uFF1A\n@startuml\nA -> B\n@enduml',
+        drawio: 'draw.io \u56FE\u8868\u7684 XML\uFF1A\u5728 diagrams.net \u4E2D\u9009\u62E9 Extras \u2192 Edit Diagram\uFF0C\u628A\u5168\u90E8\u6587\u672C\u7C98\u8D34\u5230\u8FD9\u91CC',
+    },
+
     diagram: {
         loading: '\u6B63\u5728\u7ED8\u5236\u56FE\u8868',
         failed: '\u65E0\u6CD5\u7ED8\u5236\u56FE\u8868',
