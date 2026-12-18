@@ -78,10 +78,16 @@ async function setupFileStore(page: Page) {
     return { uploads };
 }
 
-async function pasteImage(page: Page, base64: string) {
-    const editor = page.locator('#ide-segment-0 .cm-content');
+async function pasteImage(page: Page, base64: string, segment = 0) {
+    const editor = page.locator(`#ide-segment-${segment} .cm-content`);
     await editor.click();
     await page.keyboard.press('ControlOrMeta+End');
+    await dispatchImagePaste(page, base64, segment);
+}
+
+/** Ctrl+V с картинкой в буфере в сегмент, где уже стоит курсор */
+async function dispatchImagePaste(page: Page, base64: string, segment = 0) {
+    const editor = page.locator(`#ide-segment-${segment} .cm-content`);
     await editor.evaluate((element, data) => {
         const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
         const clipboardData = new DataTransfer();
@@ -240,4 +246,77 @@ test('tex-file-dropped-into-a-computation-is-refused-with-a-notice', async ({
     ).toBeVisible();
     expect(store.uploads).toEqual([]);
     await expect(page.locator('#ide-segment-0 .cm-line')).toHaveText(['a = 1']);
+});
+
+// GH-351: на время загрузки картинки весь редактор подменялся спиннером,
+// сегменты пересоздавались, и список прыгал к началу и обратно
+test('pasting-an-image-keeps-the-segments-and-the-scroll', async ({ page }) => {
+    const routeSetup = new RouteSetup(page);
+    await routeSetup.setupGetUserInfoRequest(true);
+    const text = Array.from({ length: 8 }, (_, line) => `line ${line}`).join(
+        '\n'
+    );
+    await routeSetup.setupGetProjectRequest(200, 'default', {
+        segments: Array.from({ length: 12 }, (_, index) => ({
+            id: index + 1,
+            type: 'md' as const,
+            text: `# Segment ${index + 1}\n${text}`,
+            parameters: { visible: true },
+        })),
+        parameters: { roundStrategy: 'noRound' },
+    });
+    await routeSetup.setupGetAllProjectsRequest();
+    await routeSetup.setupSaveProgramRequest();
+    await setupFileStore(page);
+    // загрузка идёт заметное время, как с телефона
+    let releaseUpload: () => void = () => {};
+    const uploadHeld = new Promise<void>((done) => (releaseUpload = done));
+    await page.route(
+        (url) => url.pathname === `${FILES_API}/upload`,
+        async (route) => {
+            await uploadHeld;
+            await route.fallback();
+        }
+    );
+
+    await page.goto(`/project/${uuid}`);
+    const editors = page.locator('.segment-editor-container');
+    await expect(editors).toHaveCount(12, { timeout: 30_000 });
+    const target = page.locator('#ide-segment-10 .cm-content');
+    await target.scrollIntoViewIfNeeded();
+    await target.click();
+    await page.keyboard.press('ControlOrMeta+End');
+    const container = page.locator('#segments-container');
+    const scrollBefore = await container.evaluate((node) => node.scrollTop);
+    expect(scrollBefore).toBeGreaterThan(500);
+    // пока идёт загрузка, считаем, сколько редакторов сегментов на странице
+    await page.evaluate(() => {
+        const win = window as unknown as { minSegments: number };
+        win.minSegments = Infinity;
+        const sample = () => {
+            win.minSegments = Math.min(
+                win.minSegments,
+                document.querySelectorAll('.segment-editor-container').length
+            );
+            requestAnimationFrame(sample);
+        };
+        sample();
+    });
+
+    await dispatchImagePaste(page, RED_4PX, 10);
+    await page.waitForTimeout(300);
+    releaseUpload();
+
+    await expect(target).toContainText(STORAGE);
+    expect(
+        await page.evaluate(
+            () => (window as unknown as { minSegments: number }).minSegments
+        )
+    ).toBe(12);
+    // список остался там же, а строка с картинкой видна
+    await expect
+        .poll(() => container.evaluate((node) => node.scrollTop))
+        .toBeGreaterThan(scrollBefore - 50);
+    const inserted = target.locator('.cm-line', { hasText: STORAGE });
+    await expect(inserted).toBeInViewport();
 });
