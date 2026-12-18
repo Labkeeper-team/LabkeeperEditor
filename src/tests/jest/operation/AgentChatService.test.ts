@@ -1117,6 +1117,34 @@ test('unauthorized-run-sends-program-and-applies-result', async () => {
     expect(ctx.repository.ideViewModelRepository.undoEnabled()).toBe(true);
 });
 
+test('GH-363: guest question keeps changes of the previous run', async () => {
+    const ctx = setup(false);
+    const HUNK: Hunk = {
+        id: 'h1',
+        type: 'addLinesToSegment',
+        segmentId: 1,
+        startLine: 1,
+        endLine: 1,
+    };
+    ctx.repository.ideViewModelRepository.setHunks([HUNK]);
+    ctx.repository.persistenceViewModelRepository.setAgentRunMode('ask');
+    ctx.repository.chatViewModelRepository.setInput('что ты поменял?');
+
+    await ctx.agentChatService.onPromptSubmit();
+    await emit(ctx, {
+        kind: 'finished',
+        message: 'добавил строку',
+        stopReason: 'Done',
+        program: emptyProgram,
+        hunks: [],
+    });
+
+    expect(ctx.repository.ideViewModelRepository.hunks()).toEqual([HUNK]);
+    expect(ctx.agentSocketState.started).toEqual(
+        expect.objectContaining({ mode: 'ask' })
+    );
+});
+
 test('unauthorized-redo-returns-agent-result-and-later-edit', async () => {
     const ctx = setup(false);
     const { programEditorService } = ctx;
@@ -4286,6 +4314,122 @@ describe('agent checkpoints', () => {
             entryIds: ['e1'],
             start: { kind: 'request', requestId: 1 },
             requestIds: [1],
+            afterRequestId: null,
+            afterEntryIds: [],
+        });
+    });
+
+    describe('GH-363: запрос в режиме «Вопрос»', () => {
+        const QUESTION = {
+            id: 'q1',
+            request: 'что ты поменял?',
+            response: 'добавил строку',
+            createdAt: '2026-10-21T10:30:00Z',
+        };
+
+        async function askWithEntry(ctx: CheckpointCtx) {
+            const persistence = ctx.repository.persistenceViewModelRepository;
+            persistence.setAgentRunMode('ask');
+            ctx.repository.chatViewModelRepository.setInput(QUESTION.request);
+            await ctx.agentChatService.onPromptSubmit();
+            ctx.server.history.push(QUESTION);
+            await emit(ctx, {
+                kind: 'finished',
+                message: QUESTION.response,
+                stopReason: 'Done',
+            });
+            persistence.setAgentRunMode('agent');
+        }
+
+        const askRequestId = (ctx: CheckpointCtx) =>
+            ctx.repository.chatViewModelRepository
+                .messages()
+                .find((m) => m.kind === 'request' && m.mode === 'ask')?.id;
+
+        test('в редакторе вопрос не цепляет правки прошлого прогона и стоит под рамкой', async () => {
+            const ctx = checkpointSetup(`/project/${PROJECT_ID}`);
+            await runWithEntry(ctx);
+            const baseBefore =
+                ctx.repository.persistenceViewModelRepository.agentCheckpointBase(
+                    PROJECT_ID
+                );
+
+            await askWithEntry(ctx);
+
+            expect(ctx.rpi.deleteHunkRequest).not.toHaveBeenCalled();
+            expect(
+                ctx.repository.chatViewModelRepository.checkpointFromRequestId()
+            ).toBe(1);
+            expect(ctx.agentChatService.checkpointView()).toEqual({
+                entryIds: ['e1'],
+                start: { kind: 'request', requestId: 1 },
+                requestIds: [1],
+                afterRequestId: askRequestId(ctx),
+                afterEntryIds: [],
+            });
+            // запись вопроса запомнена с прежней границей и переживёт перезагрузку
+            expect(
+                ctx.repository.persistenceViewModelRepository.agentCheckpointBase(
+                    PROJECT_ID
+                )
+            ).toEqual({ ...baseBefore, askEntryIds: ['q1'] });
+        });
+
+        test('откат рамки не удаляет вопрос и его ответ', async () => {
+            const ctx = checkpointSetup(`/project/${PROJECT_ID}`);
+            await runWithEntry(ctx);
+            await askWithEntry(ctx);
+            ctx.rpi.listHunksRequest = jest
+                .fn()
+                .mockResolvedValue(okResult({ hunks: [] }));
+
+            await ctx.agentChatService.onCheckpointRevert();
+
+            expect(
+                ctx.rpi.deleteAgentHistoryEntryRequest
+            ).toHaveBeenCalledTimes(1);
+            expect(ctx.rpi.deleteAgentHistoryEntryRequest).toHaveBeenCalledWith(
+                PROJECT_ID,
+                'e1'
+            );
+            expect(ctx.repository.chatViewModelRepository.history()).toEqual([
+                OLD,
+                QUESTION,
+            ]);
+            const requests = ctx.repository.chatViewModelRepository
+                .messages()
+                .filter((m) => m.kind === 'request');
+            expect(requests).toEqual([
+                expect.objectContaining({
+                    text: QUESTION.request,
+                    mode: 'ask',
+                }),
+            ]);
+        });
+
+        test('у вопроса без правок до него отката нет вовсе', async () => {
+            const ctx = checkpointSetup(`/project/${PROJECT_ID}`);
+
+            await askWithEntry(ctx);
+
+            expect(ctx.agentChatService.checkpointView()).toBeNull();
+            expect(
+                ctx.repository.persistenceViewModelRepository.agentCheckpointBase(
+                    PROJECT_ID
+                )
+            ).toBeUndefined();
+        });
+
+        test('в агентском режиме вопрос не принимает правки прошлого прогона', async () => {
+            const ctx = checkpointSetup();
+            await runWithEntry(ctx);
+
+            await askWithEntry(ctx);
+
+            expect(ctx.rpi.deleteHunkRequest).not.toHaveBeenCalled();
+            expect(ctx.agentChatService.checkpointView()?.entryIds).toEqual([
+                'e1',
+            ]);
         });
     });
 

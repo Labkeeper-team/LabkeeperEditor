@@ -122,7 +122,14 @@ export type VoiceInputState =
  * переписывать предыдущий элемент, а при обрыве спиннер остался бы навсегда.
  */
 export type ChatMessage =
-    | { kind: 'request'; id: number; text: string; createdAt: string }
+    | {
+          kind: 'request';
+          id: number;
+          text: string;
+          createdAt: string;
+          /** GH-363: запрос ушёл в режиме «Вопрос» и документ не менял */
+          mode?: 'ask';
+      }
     | {
           kind: 'response';
           id: number;

@@ -21,6 +21,17 @@ const isBase = (value: unknown): value is AgentCheckpointBase => {
     );
 };
 
+/** GH-363: битый список записей «Вопроса» отбрасываем, а саму границу оставляем */
+const withValidAskEntries = (
+    base: AgentCheckpointBase
+): AgentCheckpointBase => {
+    const { askEntryIds, ...rest } = base;
+    return Array.isArray(askEntryIds) &&
+        askEntryIds.every((id) => typeof id === 'string')
+        ? { ...rest, askEntryIds }
+        : rest;
+};
+
 function readAll(): Record<string, AgentCheckpointBase> {
     try {
         const parsed: unknown = JSON.parse(
@@ -30,7 +41,9 @@ function readAll(): Record<string, AgentCheckpointBase> {
             return {};
         }
         return Object.fromEntries(
-            Object.entries(parsed).filter(([, base]) => isBase(base))
+            Object.entries(parsed)
+                .filter(([, base]) => isBase(base))
+                .map(([id, base]) => [id, withValidAskEntries(base)])
         ) as Record<string, AgentCheckpointBase>;
     } catch {
         return {};
