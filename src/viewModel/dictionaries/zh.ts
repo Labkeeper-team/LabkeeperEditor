@@ -305,6 +305,17 @@ export const zh: Translations = {
         fix_open_file: '\u6253\u5F00 {file}',
         unicode_character_unknown:
             '\u6309\u94AE\u4E0D\u8BA4\u8BC6\u5B57\u7B26 {unknown}\uFF0C\u4F1A\u4FDD\u7559\u5B83\u4EEC\uFF1A\u8BF7\u624B\u52A8\u66FF\u6362\uFF0C\u6216\u7528 XeLaTeX \u7F16\u8BD1\u6587\u6863\u3002',
+        unclosed_math:
+            '\u516C\u5F0F\u4EE5 $ \u5F00\u59CB\uFF08{place}\uFF09\uFF0C\u4F46\u5728\u6BB5\u843D\u6216\u73AF\u5883\u7ED3\u675F\u524D\u6CA1\u6709\u95ED\u5408\u3002\u8BF7\u8865\u4E0A\u7ED3\u5C3E\u7684 $\uFF1A\u7F3A\u5C11\u5B83\uFF0C\u4E0B\u9762\u7684\u516C\u5F0F\u4E5F\u4F1A\u51FA\u9519\u3002',
+        unescaped_underscore:
+            'LaTeX \u4F1A\u628A\u666E\u901A\u6587\u672C\u4E2D\u7684 _\uFF08{place}\uFF09\u5F53\u4F5C\u516C\u5F0F\u4E0B\u6807\u3002\u6587\u672C\u4E2D\u8BF7\u5199 \\_\u3002',
+        blank_line_in_math:
+            '\u516C\u5F0F\u5185\u90E8\u7684\u7A7A\u884C\uFF08{place}\uFF09\u4F1A\u628A\u516C\u5F0F\u622A\u65AD\u5E76\u5F15\u53D1\u4E00\u8FDE\u4E32\u9519\u8BEF\u3002\u8BF7\u5220\u9664 equation\u3001align \u7B49\u516C\u5F0F\u4E2D\u7684\u7A7A\u884C\u3002',
+        table_colors_package:
+            '\\rowcolor\u3001\\cellcolor \u548C \\columncolor\uFF08{place}\uFF09\u53EA\u6709\u5728 xcolor \u5E26 table \u9009\u9879\u6216\u52A0\u8F7D colortbl \u5B8F\u5305\u65F6\u624D\u80FD\u4F7F\u7528\u3002',
+        fix_escape_underscore: '\u66FF\u6362\u4E3A \\_',
+        fix_remove_blank_lines_in_math: '\u5220\u9664\u7A7A\u884C',
+        fix_add_xcolor_table: '\u7ED9 xcolor \u6DFB\u52A0 table \u9009\u9879',
     },
     latex_compiler: {
         label: 'LaTeX 编译器',

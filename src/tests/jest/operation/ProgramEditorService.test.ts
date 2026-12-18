@@ -1352,6 +1352,22 @@ describe('latex hint fixes', () => {
         expect(texts(ctx)).toEqual(['Звезда $\\alpha$', 'Готово ']);
     });
 
+    // GH-375: без xcolor в своей преамбуле он подключается с опцией table
+    test('table colors: xcolor with table goes before \\begin{document}', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{article}\n\\begin{document}\n\\rowcolor{red}\n\\end{document}'
+        );
+
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'add_xcolor_table' },
+            ''
+        );
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass{article}\n\\usepackage[table]{xcolor}\n\\begin{document}\n\\rowcolor{red}\n\\end{document}'
+        );
+    });
+
     test('fonts without Cyrillic: a set font is replaced, a missing one is added', async () => {
         const ctx = await latexProject(
             '\\documentclass{article}\n\\usepackage{polyglossia}\n\\setmainfont{Arial}\n\\begin{document}'

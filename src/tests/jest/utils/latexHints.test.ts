@@ -11,8 +11,11 @@ import {
     escapeBracketsAfterBreak,
     fontLines,
     insertBeforeBeginDocument,
+    addTableToXcolor,
+    escapeTextUnderscores,
     LatexHint,
     latexHintDetails,
+    removeBlankLinesInMath,
     LISTINGS_CYRILLIC_LINE,
     missingCyrillicEncodingLines,
     nearestEnvironment,
@@ -1714,5 +1717,163 @@ describe('Greek letters unavailable in T2A', () => {
         expect(replaceUnicodeCharacters('Α и ο', ['Α', 'ο'])).toBe(
             '$\\mathrm{A}$ и $o$'
         );
+    });
+});
+
+// GH-375: четыре частых ошибки без подсказки или с ложной подсказкой
+describe('four frequent errors', () => {
+    test('an unclosed $ is named, the valid formula below is not', () => {
+        const found = hints(
+            latex(
+                [
+                    '\\documentclass{article}',
+                    '\\usepackage{amsmath}',
+                    '\\begin{document}',
+                    'Text $\\gamma_0 text.',
+                    '\\begin{table}',
+                    '\\caption{Value $a^3$}',
+                    '\\begin{tabular}{cc}',
+                    '$b^3$ & $\\rho_0$ \\\\',
+                    '\\end{tabular}',
+                    '\\end{table}',
+                    '\\end{document}',
+                ].join('\n')
+            ),
+            ['Missing $ inserted.', 'Extra }, or forgotten $.']
+        );
+        expect(found).toContainEqual({
+            kind: 'unclosed_math',
+            segment: 1,
+            line: 4,
+        });
+        expect(kinds(found)).not.toContain('math_command_in_text');
+    });
+
+    test('a $ closed on the same paragraph is not unclosed', () => {
+        expect(
+            kinds(
+                hints(latex('Text $a$ and $b\nc$ more.\n\n$d$'), [
+                    'Missing $ inserted.',
+                ])
+            )
+        ).not.toContain('unclosed_math');
+    });
+
+    test('_ in plain text gets a hint and becomes \\_', () => {
+        const text = [
+            '\\documentclass{article}',
+            '\\begin{document}',
+            '\\begin{enumerate}',
+            '  \\item Folders: mix, sp_1, sp_2.',
+            '  \\item Next step.',
+            '\\end{enumerate}',
+            '\\end{document}',
+        ].join('\n');
+        expect(
+            hints(latex(text), [
+                'Missing $ inserted.',
+                'LaTeX Error: Command \\item invalid in math mode.',
+            ])
+        ).toContainEqual({
+            kind: 'unescaped_underscore',
+            fix: 'escape_underscore',
+            segment: 1,
+            line: 4,
+        });
+        expect(escapeTextUnderscores(text)).toContain(
+            '\\item Folders: mix, sp\\_1, sp\\_2.'
+        );
+    });
+
+    test('_ in file names, labels, links and formulas is left alone', () => {
+        const text = [
+            '\\includegraphics[width=5cm]{my_img.png}',
+            '\\label{fig_1} \\ref{fig_1} \\url{http://a.b/c_d}',
+            '\\href{http://a.b/c_d}{link} $x_1$ \\(y_2\\) a\\_b',
+            '\\input{chapter_one}',
+        ].join('\n');
+        expect(escapeTextUnderscores(text)).toBe(text);
+        expect(
+            kinds(hints(latex(text), ['Missing $ inserted.']))
+        ).not.toContain('unescaped_underscore');
+    });
+
+    test('a blank line inside equation gets a hint and is removed', () => {
+        const text = [
+            '\\documentclass{article}',
+            '\\usepackage{amsmath}',
+            '\\begin{document}',
+            '\\begin{equation}',
+            'a = b,',
+            '',
+            'c = d.',
+            '\\end{equation}',
+            '\\end{document}',
+        ].join('\n');
+        expect(
+            hints(latex(text), [
+                'Missing $ inserted.',
+                'Display math should end with $$.',
+            ])
+        ).toContainEqual({
+            kind: 'blank_line_in_math',
+            fix: 'remove_blank_lines_in_math',
+            segment: 1,
+            line: 6,
+        });
+        expect(removeBlankLinesInMath(text)).toContain(
+            '\\begin{equation}\na = b,\nc = d.\n\\end{equation}'
+        );
+        // пустая строка в тексте документа остаётся
+        expect(removeBlankLinesInMath('a\n\nb')).toBe('a\n\nb');
+    });
+
+    test('\\rowcolor without the table option gets a hint, the option is added', () => {
+        const text = [
+            '\\documentclass[a4paper]{article}',
+            '\\usepackage[utf8]{inputenc}',
+            '\\usepackage[T2A]{fontenc}',
+            '\\usepackage[svgnames]{xcolor}',
+            '\\usepackage{array}',
+            '\\definecolor{sepbrown}{RGB}{160, 130, 100}',
+            '\\begin{document}',
+            '\\begin{tabular}{|c|c|}',
+            '  \\hline',
+            '  \\rowcolor{sepbrown!30}',
+            '  A & B \\\\',
+            '  \\hline',
+            '\\end{tabular}',
+            '\\end{document}',
+        ].join('\n');
+        expect(
+            hints(latex(text), ['Undefined control sequence.'])
+        ).toContainEqual({
+            kind: 'table_colors_package',
+            fix: 'add_xcolor_table',
+            segment: 1,
+            line: 10,
+        });
+        expect(addTableToXcolor(text)).toContain(
+            '\\usepackage[svgnames,table]{xcolor}'
+        );
+        expect(addTableToXcolor('\\usepackage{xcolor}')).toBe(
+            '\\usepackage[table]{xcolor}'
+        );
+        expect(addTableToXcolor('\\usepackage{array}')).toBeNull();
+    });
+
+    test('with xcolor[table] or colortbl there is no hint', () => {
+        for (const line of [
+            '\\usepackage[table]{xcolor}',
+            '\\usepackage{colortbl}',
+        ]) {
+            expect(
+                kinds(
+                    hints(latex(`${line}\n\\rowcolor{red}`), [
+                        'Undefined control sequence.',
+                    ])
+                )
+            ).not.toContain('table_colors_package');
+        }
     });
 });
