@@ -5,6 +5,7 @@ import {
     QuotaNotice,
 } from '../../../../viewModel/repository';
 import {
+    EditorConfig,
     LabkeeperFile,
     ProjectExportFormat,
 } from '../../../../model/domain.ts';
@@ -82,6 +83,12 @@ export const settingsSlice = createSlice({
         ) => {
             state.quotaNotice = payload;
         },
+        setEditorConfig: (
+            state,
+            { payload }: PayloadAction<EditorConfig | null>
+        ) => {
+            state.editorConfig = payload;
+        },
         setContactDraft: (
             state,
             { payload }: PayloadAction<{ subject: string; body: string } | null>
@@ -153,6 +160,7 @@ export const {
     setShowShareModal,
     setShowContactModal,
     setQuotaNotice,
+    setEditorConfig,
     setContactDraft,
     setShowPrivacyPolicyAcceptanceModal,
     setShowCrossBorderConsentModal,

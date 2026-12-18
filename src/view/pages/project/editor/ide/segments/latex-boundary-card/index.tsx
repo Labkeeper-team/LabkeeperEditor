@@ -7,10 +7,12 @@ import { useDictionary } from '../../../../../../store/selectors/translations.ts
 import { AppDispatch, StorageState } from '../../../../../../store';
 import { controller } from '../../../../../../../main.tsx';
 import { SegmentDivider } from '../segment-divider';
-import { latexHeaderDisplayFor, latexHeaderFor } from './latexHeader.ts';
+import {
+    latexFooterFor,
+    latexHeaderDisplayFor,
+    latexHeaderFor,
+} from './latexHeader.ts';
 import './style.scss';
-
-const LATEX_FOOTER_TEXT = String.raw`\end{document}`;
 
 interface LatexBoundaryCardBaseProps {
     containerClassName: 'latex-header-segment' | 'latex-footer-segment';
@@ -49,6 +51,9 @@ export const LatexHeaderBoundaryCard = () => {
     const isLatexMode = useSelector(
         (state: StorageState) => state.project.mode === 'latex'
     );
+    const editorConfig = useSelector(
+        (state: StorageState) => state.settings.editorConfig
+    );
     const segments = program?.segments ?? [];
 
     const shouldShow =
@@ -61,7 +66,7 @@ export const LatexHeaderBoundaryCard = () => {
 
     // the header must match the engine, otherwise it switches off the server's XeLaTeX auto-preamble
     const compiler = program?.parameters.latexCompiler;
-    const headerText = latexHeaderFor(compiler);
+    const headerText = latexHeaderFor(compiler, editorConfig);
 
     return (
         <LatexBoundaryCardBase
@@ -94,6 +99,9 @@ export const LatexFooterBoundaryCard = () => {
     const isLatexMode = useSelector(
         (state: StorageState) => state.project.mode === 'latex'
     );
+    const footerText = useSelector((state: StorageState) =>
+        latexFooterFor(state.settings.editorConfig)
+    );
     const segments = program?.segments ?? [];
 
     const shouldShow =
@@ -115,14 +123,14 @@ export const LatexFooterBoundaryCard = () => {
                         ? undefined
                         : dictionary.latex_boundary.insert_hint
                 }
-                content={LATEX_FOOTER_TEXT}
+                content={footerText}
                 onClick={
                     isReadonly
                         ? undefined
                         : () =>
                               dispatch(
                                   controller.onAddLatexBoundarySegmentRequest({
-                                      text: LATEX_FOOTER_TEXT,
+                                      text: footerText,
                                       placement: 'end',
                                   })
                               )

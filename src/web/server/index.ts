@@ -1,6 +1,7 @@
 import {
     CompileErrorResultList,
     CompileSuccessResult,
+    EditorConfig,
     HunkMarks,
     Program,
     Project,
@@ -115,6 +116,7 @@ const RPI_SOURCES: Record<keyof Rpi, string> = {
     acceptPrivacyPolicyRequest: 'user',
     acceptCrossBorderDataTransferPolicyRequest: 'user',
     getBillingPricingRequest: 'billing',
+    getEditorConfigRequest: 'editor',
     recognizeSpeechRequest: 'speech',
     createBillingPurchaseRequest: 'billing',
     listBillingPurchasesRequest: 'billing',
@@ -810,6 +812,14 @@ export class WebRpi implements Rpi {
             'acceptCrossBorderDataTransferPolicyRequest',
             [200, 401],
             () => axios.post(URLS.CrossBorderDataTransferPolicyAcceptance)
+        );
+    }
+
+    async getEditorConfigRequest(): Promise<RequestResult<EditorConfig>> {
+        return this.requestWrapper<EditorConfig>(
+            'getEditorConfigRequest',
+            [200],
+            () => axios.get(URLS.editorConfig)
         );
     }
 

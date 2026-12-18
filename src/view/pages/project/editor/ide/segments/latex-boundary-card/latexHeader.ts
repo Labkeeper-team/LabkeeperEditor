@@ -1,11 +1,31 @@
-import { LatexCompiler } from '../../../../../../../model/domain.ts';
+import {
+    EditorConfig,
+    LatexCompiler,
+} from '../../../../../../../model/domain.ts';
+
+/*
+ * GH-354: преамбулы и концовку отдаёт сервер (GET /public/editor/config),
+ * чтобы карточки вставляли то же, что он подставляет сам. Тексты ниже только
+ * запасные, пока ответ не пришёл или если запрос не удался: это автопреамбулы
+ * сервера на 18.12.2026, уже с float и subcaption
+ */
 
 const PDFLATEX_HEADER_TEXT = String.raw`\documentclass[a4paper,12pt]{article}
-\usepackage{comment,cmap,amsmath,longtable,mathtools}
-\usepackage{booktabs,geometry,graphicx,listings,hyperref,soul}
+\usepackage{comment}
+\usepackage{cmap}
 \usepackage[T2A]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage[english,russian]{babel}
+\usepackage{amsmath}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{soul}
 \geometry{
   a4paper,
   top=3mm,
@@ -14,33 +34,46 @@ const PDFLATEX_HEADER_TEXT = String.raw`\documentclass[a4paper,12pt]{article}
   left=5mm
 }
 \setcounter{secnumdepth}{0}
+\usepackage{mathtools}
 \mathtoolsset{showonlyrefs}
 \newcounter{none}
 \begin{document}
 `;
 
-const PDFLATEX_ENCODING_LINES = String.raw`\usepackage[T2A]{fontenc}
-\usepackage[utf8]{inputenc}
-`;
-
-// Same as the server's XeLaTeX auto-preamble: cmap, fontenc and inputenc are pdfTeX-only,
-// XeLaTeX reads Unicode itself and takes OpenType fonts through fontspec. CMU covers Cyrillic.
-// The math fonts have no Cyrillic, so letters from Ё to ё in formulas (v_{ср}) come from
-// the italic of the main font, as mathtext does for pdfLaTeX.
-const XELATEX_FONT_LINES = String.raw`\usepackage{fontspec}
+// XeLaTeX читает Unicode сам и берёт шрифты через fontspec, CMU с кириллицей.
+// В шрифтах формул кириллицы нет, и буквы от Ё до ё в формулах (v_{ср})
+// берутся из курсива основного шрифта, как mathtext делает для pdfLaTeX
+const XELATEX_HEADER_TEXT = String.raw`\documentclass[a4paper,12pt]{article}
+\usepackage{comment}
+\usepackage{fontspec}
 \setmainfont{CMU Serif}
-\setsansfont{CMU Sans Serif}
-\setmonofont{CMU Typewriter Text}
-\DeclareSymbolFont{cyrletters}{TU}{\rmdefault}{m}{it}
-\count255="0401
-\loop\Umathcode\count255="7 \symcyrletters\count255
-\ifnum\count255<"0451 \advance\count255 1 \repeat
+\setsansfont{CMU Sans Serif}\setmonofont{CMU Typewriter Text}\DeclareSymbolFont{cyrletters}{TU}{\rmdefault}{m}{it}\count255="0401 \loop\Umathcode\count255="7 \symcyrletters\count255 \ifnum\count255<"0451 \advance\count255 1 \repeat
+\usepackage[english,russian]{babel}
+\usepackage{amsmath}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{soul}
+\geometry{
+  a4paper,
+  top=3mm,
+  right=5mm,
+  bottom=3mm,
+  left=5mm
+}
+\setcounter{secnumdepth}{0}
+\usepackage{mathtools}
+\mathtoolsset{showonlyrefs}
+\newcounter{none}
+\begin{document}
 `;
 
-const XELATEX_HEADER_TEXT = PDFLATEX_HEADER_TEXT.replace(
-    '{comment,cmap,',
-    '{comment,'
-).replace(PDFLATEX_ENCODING_LINES, XELATEX_FONT_LINES);
+const LATEX_FOOTER_TEXT = String.raw`\end{document}`;
 
 const PDFLATEX_HEADER_DISPLAY_TEXT = String.raw`\documentclass[a4paper,12pt]{article}
 ...
@@ -57,8 +90,17 @@ const XELATEX_HEADER_DISPLAY_TEXT = String.raw`\documentclass[a4paper,12pt]{arti
 `;
 
 /** Preamble inserted by the header card; a project without a compiler builds with pdfLaTeX. */
-export const latexHeaderFor = (compiler?: LatexCompiler): string =>
-    compiler === 'xelatex' ? XELATEX_HEADER_TEXT : PDFLATEX_HEADER_TEXT;
+export const latexHeaderFor = (
+    compiler?: LatexCompiler,
+    config?: EditorConfig | null
+): string =>
+    compiler === 'xelatex'
+        ? (config?.latex.preamble.xelatex ?? XELATEX_HEADER_TEXT)
+        : (config?.latex.preamble.pdflatex ?? PDFLATEX_HEADER_TEXT);
+
+/** GH-354: концовка документа для карточки «LaTeX футер» */
+export const latexFooterFor = (config?: EditorConfig | null): string =>
+    config?.latex.footer ?? LATEX_FOOTER_TEXT;
 
 /** Short preamble shown on the header card. */
 export const latexHeaderDisplayFor = (compiler?: LatexCompiler): string =>

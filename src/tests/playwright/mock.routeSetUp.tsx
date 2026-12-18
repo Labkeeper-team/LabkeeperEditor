@@ -1085,6 +1085,13 @@ export class RouteSetup {
             }
             await route.abort();
         });
+        // GH-354: старт всегда просит настройки редактора; без ответа карточки берут свои тексты
+        await this.page.route(
+            `**/api/${version}/public/editor/config**`,
+            async (route) => {
+                await route.fulfill({ status: 404, body: '' });
+            }
+        );
         // Allowlist: startup always calls billing/pricing.
         // Registered after the abort route so it takes precedence.
         await this.page.route(

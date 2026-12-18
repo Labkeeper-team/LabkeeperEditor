@@ -984,7 +984,7 @@ export class ProgramEditorService {
             );
             await this.addLatexBoundarySegment(withPackage, 'start');
             if (!hasEnd) {
-                await this.addLatexBoundarySegment(LATEX_DOCUMENT_END, 'end');
+                await this.addLatexBoundarySegment(this.documentEnd(), 'end');
             }
             return true;
         }
@@ -1059,6 +1059,11 @@ export class ProgramEditorService {
         }
         return changed;
     };
+
+    /** GH-354: концовка документа, как у сервера; до ответа настроек своя */
+    private documentEnd = (): string =>
+        this.repository.settingsViewModelRepository.editorConfig()?.latex
+            .footer ?? LATEX_DOCUMENT_END;
 
     addLatexBoundarySegment = async (
         text: string,
@@ -1170,7 +1175,7 @@ export class ProgramEditorService {
             await this.onSegmentTextEdited(1, parts.body);
         }
         if (!hasEnd) {
-            await this.addLatexBoundarySegment(LATEX_DOCUMENT_END, 'end');
+            await this.addLatexBoundarySegment(this.documentEnd(), 'end');
         }
         this.track(Events.EVENT_TEX_DOCUMENT_MOVED_TO_SEGMENTS, {
             preamble_lines: parts.preamble.split('\n').length,

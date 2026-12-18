@@ -54,6 +54,7 @@ export const URLS = {
     Password: `${uri}/api/${version}/public/password`,
     Contact: `${uri}/api/${version}/public/contact`,
     billingPricing: `${uri}/api/${version}/public/billing/pricing`,
+    editorConfig: `${uri}/api/${version}/public/editor/config`,
     speechRecognize: `${uri}/api/${version}/public/speech/recognize`,
     billingPurchases: `${uri}/api/${version}/public/billing/purchases`,
 

@@ -1,7 +1,9 @@
 import {
+    latexFooterFor,
     latexHeaderDisplayFor,
     latexHeaderFor,
 } from '../../../view/pages/project/editor/ide/segments/latex-boundary-card/latexHeader.ts';
+import { EditorConfig } from '../../../model/domain.ts';
 
 describe('latexHeaderFor', () => {
     test('a project without a compiler gets the pdfLaTeX header', () => {
@@ -37,9 +39,15 @@ describe('latexHeaderFor', () => {
                 header.startsWith('\\documentclass[a4paper,12pt]{article}')
             ).toBe(true);
             expect(header).toContain('\\usepackage[english,russian]{babel}');
-            expect(header).toContain(
-                '\\usepackage{booktabs,geometry,graphicx,listings,hyperref,soul}'
-            );
+            for (const name of [
+                'booktabs',
+                'geometry',
+                'graphicx',
+                'listings',
+                'soul',
+            ]) {
+                expect(header).toContain(`\\usepackage{${name}}`);
+            }
             expect(header.endsWith('\\begin{document}\n')).toBe(true);
         }
     });
@@ -47,17 +55,18 @@ describe('latexHeaderFor', () => {
     // GH-327: как в автопреамбуле сервера, иначе \hypersetup после карточки не собирается
     test('both headers load hyperref like the server auto-preamble', () => {
         for (const compiler of ['pdflatex', 'xelatex'] as const) {
-            const packages = latexHeaderFor(compiler).match(
-                /\\usepackage\{booktabs,([^}]*)\}/
-            )![1];
+            expect(latexHeaderFor(compiler)).toContain(
+                '\\usepackage{hyperref}'
+            );
+        }
+    });
 
-            expect(packages.split(',')).toEqual([
-                'geometry',
-                'graphicx',
-                'listings',
-                'hyperref',
-                'soul',
-            ]);
+    // GH-354: [H] и subfigure из готовых фрагментов собираются с карточкой
+    test('both headers load float and subcaption like the server', () => {
+        for (const compiler of ['pdflatex', 'xelatex'] as const) {
+            const header = latexHeaderFor(compiler);
+            expect(header).toContain('\\usepackage{float}');
+            expect(header).toContain('\\usepackage{subcaption}');
         }
     });
 
@@ -67,5 +76,36 @@ describe('latexHeaderFor', () => {
         expect(latexHeaderDisplayFor(undefined)).toBe(
             latexHeaderDisplayFor('pdflatex')
         );
+    });
+});
+
+// GH-354: с сервера приходят свои преамбулы и концовка, и карточки берут их
+describe('editor config from the server', () => {
+    const config: EditorConfig = {
+        latex: {
+            preamble: {
+                pdflatex:
+                    '\\documentclass{article}\n% pdf\n\\begin{document}\n',
+                xelatex: '\\documentclass{article}\n% xe\n\\begin{document}\n',
+            },
+            footer: '% end\n\\end{document}',
+        },
+    };
+
+    test('the header follows the engine', () => {
+        expect(latexHeaderFor(undefined, config)).toBe(
+            config.latex.preamble.pdflatex
+        );
+        expect(latexHeaderFor('pdflatex', config)).toBe(
+            config.latex.preamble.pdflatex
+        );
+        expect(latexHeaderFor('xelatex', config)).toBe(
+            config.latex.preamble.xelatex
+        );
+    });
+
+    test('the footer comes from the server, without it the own one', () => {
+        expect(latexFooterFor(config)).toBe(config.latex.footer);
+        expect(latexFooterFor(null)).toBe('\\end{document}');
     });
 });

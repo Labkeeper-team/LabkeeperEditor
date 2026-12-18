@@ -35,7 +35,7 @@ import {
     UserInfo,
 } from '../../model/domain.ts';
 import { BillingPricingResponse, QuotaViolation } from '../../model/rpi';
-import type { HunkMarks } from '../../model/domain.ts';
+import type { EditorConfig, HunkMarks } from '../../model/domain.ts';
 
 import { Language, Translations } from '../dictionaries';
 
@@ -373,6 +373,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
     let templatesRequestState: TemplatesRequestState = 'unknown';
     let chatProjectBusy = false;
     let quotaNotice: QuotaNotice | null = null;
+    // в замыкании, а не в состоянии: снимки опытов снимают состояние целиком
+    let editorConfig: EditorConfig | null = null;
     let saveProjectQuotas: QuotaViolation[] | null = null;
     let saveTextFileQuotas: QuotaViolation[] | null = null;
     return {
@@ -779,6 +781,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
                 (mockViewModelState.showCrossBorderConsentModal = v),
             quotaNotice: () => quotaNotice,
             setQuotaNotice: (notice) => (quotaNotice = notice),
+            editorConfig: () => editorConfig,
+            setEditorConfig: (config) => (editorConfig = config),
             setCaptchaBypassToken: (token) =>
                 (mockViewModelState.captchaBypassToken = token),
             setShowSearch: (v: boolean) => (mockViewModelState.showSearch = v),
@@ -990,6 +994,9 @@ export interface SettingsViewModelRepository {
     /** GH-322: окно о превышенной квоте, null закрывает его */
     quotaNotice: () => QuotaNotice | null;
     setQuotaNotice: (notice: QuotaNotice | null) => void;
+    /** GH-354: преамбулы и концовка LaTeX с сервера, null пока не пришли */
+    editorConfig: () => EditorConfig | null;
+    setEditorConfig: (config: EditorConfig | null) => void;
     setCaptchaBypassToken: (token?: string) => void;
     setTourVisibility: (visible: boolean) => void;
     setEditModeForFilename: (edit: boolean) => void;

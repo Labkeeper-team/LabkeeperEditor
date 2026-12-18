@@ -1,6 +1,12 @@
 import { LoginRequestState, ViewModelRepository } from '../repository';
 import { Routes } from '../routes.ts';
-import { OpenParams, Program, Project, UserInfo } from '../../model/domain.ts';
+import {
+    EditorConfig,
+    OpenParams,
+    Program,
+    Project,
+    UserInfo,
+} from '../../model/domain.ts';
 import {
     GuestAgentState,
     RequestResult,
@@ -42,6 +48,16 @@ export type StartupQuery = {
 
 /** GH-320: сколько ждёт просьба собрать документ после входа */
 const COMPILE_AFTER_LOGIN_TTL_MS = 30 * 60 * 1000;
+
+/** GH-354: ответ без нужных строк не берём, карточки останутся на запасных текстах */
+const isEditorConfig = (value: unknown): value is EditorConfig => {
+    const latex = (value as Partial<EditorConfig> | undefined)?.latex;
+    return (
+        typeof latex?.preamble?.pdflatex === 'string' &&
+        typeof latex.preamble.xelatex === 'string' &&
+        typeof latex.footer === 'string'
+    );
+};
 
 export class StartupService {
     rpi: Rpi;
@@ -165,6 +181,8 @@ export class StartupService {
             hasExample: Boolean(query.exampleProgram),
         });
         await this.loadBillingPricing();
+        // GH-354: не ждём: до ответа карточки вставляют запасные тексты
+        void this.loadEditorConfig();
 
         const result: RequestResult<UserInfo> =
             await this.rpi.getUserInfoRequest();
@@ -346,6 +364,18 @@ export class StartupService {
         void Promise.resolve(this.observerService.init(userId)).catch((error) =>
             reportToSentry('startup.observerInit', error)
         );
+    };
+
+    /** GH-354: преамбулы и концовка LaTeX с сервера, один раз за сессию */
+    private loadEditorConfig = async (): Promise<void> => {
+        const settings = this.repository.settingsViewModelRepository;
+        if (settings.editorConfig()) {
+            return;
+        }
+        const result = await this.rpi.getEditorConfigRequest();
+        if (result.isOk && isEditorConfig(result.body)) {
+            settings.setEditorConfig(result.body);
+        }
     };
 
     private loadBillingPricing = async (): Promise<void> => {
