@@ -1437,3 +1437,73 @@ describe('whole document in a project file', () => {
         }
     });
 });
+
+// GH-362: \verb|…| и verbatim показывают команды как текст, это не разметка
+describe('verbatim text is not code', () => {
+    test('\\verb|\\end{document}| is not a second document, even after a good build', () => {
+        expect(
+            kinds(
+                hints(
+                    latex(
+                        '\\documentclass{article}\n\\begin{document}\nUse \\verb|\\end{document}| to finish the document.\n\\end{document}'
+                    ),
+                    []
+                )
+            )
+        ).not.toContain('text_after_end_document');
+    });
+
+    test('\\verb+\\begin{enumerate}+ does not open an environment', () => {
+        expect(
+            kinds(
+                hints(
+                    latex(
+                        '\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nUse \\verb+\\begin{enumerate}+ to start a list.\n\\includegraphics{missing.jpg}\n\\end{document}'
+                    ),
+                    ["LaTeX Error: File `missing.jpg' not found."]
+                )
+            )
+        ).not.toContain('unclosed_environment');
+    });
+
+    test('a verbatim block and \\verb* are skipped too, % inside \\verb is not a comment', () => {
+        const found = kinds(
+            hints(
+                latex(
+                    '\\begin{document}\n\\begin{verbatim}\n\\end{document}\n\\begin{itemize}\n\\end{verbatim}\nRate \\verb*|50% \\begin{table}| ok\n\\end{document}'
+                ),
+                ['Undefined control sequence.']
+            )
+        );
+        expect(found).not.toContain('text_after_end_document');
+        expect(found).not.toContain('unclosed_environment');
+    });
+
+    test('a real unclosed environment next to \\verb is still found', () => {
+        expect(
+            kinds(
+                hints(
+                    latex(
+                        '\\begin{document}\n\\verb|x|\n\\begin{itemize}\n\\item a\n\\end{document}'
+                    ),
+                    [
+                        'LaTeX Error: \\begin{itemize} on input line 3 ended by \\end{document}.',
+                    ]
+                )
+            )
+        ).toContain('unclosed_environment');
+    });
+
+    test('\\\\verb is a line break and the word verb, not \\verb', () => {
+        expect(
+            kinds(
+                hints(
+                    latex(
+                        '\\begin{document}\na \\\\verb|x|\n\\end{document}\ntail'
+                    ),
+                    []
+                )
+            )
+        ).toContain('text_after_end_document');
+    });
+});
