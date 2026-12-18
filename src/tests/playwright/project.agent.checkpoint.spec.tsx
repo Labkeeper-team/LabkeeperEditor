@@ -161,7 +161,9 @@ async function openAgentMode(
     return server;
 }
 
-const promptField = (page: Page) => page.getByPlaceholder('Enter your promt');
+// в режиме «Вопрос» у поля своя заглушка
+const promptField = (page: Page) =>
+    page.getByPlaceholder(/^(Enter your promt|Ask about the document)/);
 
 async function submitPrompt(page: Page, text: string) {
     const answers = page.locator('.agent-chat__response-text');
@@ -589,6 +591,80 @@ test('editor-tab-chat-frames-the-run-and-reverts-it', async ({ page }) => {
     await expect(page.locator('.agent-chat__request-text')).toHaveText([
         'старый запрос',
     ]);
+});
+
+// GH-363: вопрос после прогона с правками стоит под рамкой, и откат его не трогает
+test.describe('ask after a run with changes', () => {
+    const runs = [
+        { hunkId: 'h1', entryId: 'e1' },
+        { entryId: 'q1', answer: 'ответ на вопрос' },
+    ];
+
+    async function runThenAsk(page: Page) {
+        await page.getByRole('tab', { name: 'AI agent' }).click();
+        await submitPrompt(page, 'добавь строку');
+        await page.getByRole('button', { name: 'Agent', exact: true }).click();
+        await expect(
+            page.getByRole('button', { name: 'Ask', exact: true })
+        ).toBeVisible();
+        await submitPrompt(page, 'что ты поменял?');
+    }
+
+    test('the question is below the frame and survives the revert', async ({
+        page,
+    }) => {
+        const server = await openAgentMode(page, {
+            runs,
+            path: `/project/${uuid}`,
+        });
+        await runThenAsk(page);
+
+        await expect(
+            checkpoint(page).locator('.agent-chat__request-text')
+        ).toHaveText(['добавь строку']);
+        await expect(revertButton(page)).toHaveText('Revert 1 request');
+        // правки первого прогона не приняты сами
+        expect(server.hunkDeletes).toEqual([]);
+        await expect(page.locator('.agent-chat__request-text')).toHaveText([
+            'старый запрос',
+            'добавь строку',
+            'что ты поменял?',
+        ]);
+
+        await revertButton(page).click();
+        await page
+            .getByRole('dialog', { name: 'Revert the changes?' })
+            .getByRole('button', { name: 'Revert 1 request' })
+            .click();
+
+        await expect(checkpoint(page)).toHaveCount(0);
+        await expect.poll(() => server.entryDeletes).toEqual(['e1']);
+        await page.getByRole('tab', { name: 'AI agent' }).click();
+        await expect(page.locator('.agent-chat__request-text')).toHaveText([
+            'старый запрос',
+            'что ты поменял?',
+        ]);
+    });
+
+    test('after a reload the question is still below the frame', async ({
+        page,
+    }) => {
+        await openAgentMode(page, { runs, path: `/project/${uuid}` });
+        await runThenAsk(page);
+
+        await page.reload();
+        await page.getByRole('tab', { name: 'AI agent' }).click();
+
+        await expect(
+            checkpoint(page).locator('.agent-chat__request-text')
+        ).toHaveText(['добавь строку']);
+        await expect(revertButton(page)).toHaveText('Revert 1 request');
+        await expect(page.locator('.agent-chat__request-text')).toHaveText([
+            'старый запрос',
+            'добавь строку',
+            'что ты поменял?',
+        ]);
+    });
 });
 
 test('checkpoint-mode-survives-a-reload', async ({ page }) => {

@@ -44,8 +44,10 @@ import {
     AgentCheckpointMode,
     AgentCheckpointView,
     agentCheckpointView,
+    askEntryIdsOf,
     checkpointBaseOf,
     linkHistoryToRequests,
+    liveLinks,
     withoutRuns,
 } from '../utils/agentCheckpoint.ts';
 
@@ -144,6 +146,8 @@ export class AgentChatService {
     private programMayBeStale = false;
     /** Текст последнего запроса: слишком длинный вернём в поле, чтобы его сократили */
     private lastPrompt = '';
+    /** GH-363: режим текущего прогона: «Вопрос» документ не меняет */
+    private runModeOfRun: AgentRunMode = 'agent';
     /**
      * GH-189: перечитывание истории идёт одной очередью. Новый прогон его не
      * отменяет, а запуск и откат его дожидаются: иначе граница встала бы по
@@ -519,11 +523,14 @@ export class AgentChatService {
         });
         chat.setRequestState('connecting');
         this.lastPrompt = prompt;
+        const mode = this.runMode();
+        this.runModeOfRun = mode;
         chat.setInput('');
         chat.appendMessage({
             kind: 'request',
             text: prompt,
             createdAt: new Date().toISOString(),
+            ...(mode === 'ask' ? { mode } : {}),
         });
         const messages = chat.messages();
         const requestId = messages[messages.length - 1]?.id ?? null;
@@ -557,7 +564,7 @@ export class AgentChatService {
             return;
         }
 
-        await this.prepareCheckpoint(requestId);
+        await this.prepareCheckpoint(requestId, mode);
         if (token !== this.runToken) {
             return;
         }
@@ -575,7 +582,7 @@ export class AgentChatService {
                 this.repository.persistenceViewModelRepository.agentMaxTokens(),
             compilationAllowed:
                 this.repository.persistenceViewModelRepository.agentCompilationAllowed(),
-            mode: this.runMode(),
+            mode,
         };
         const handlers = {
             onEvent: (event: AgentEvent) => this.onAgentEvent(token, event),
@@ -699,8 +706,15 @@ export class AgentChatService {
      * истории и запрос этой вкладки. Правки остались, значит граница прежняя
      */
     private prepareCheckpoint = async (
-        requestId: number | null
+        requestId: number | null,
+        mode: AgentRunMode
     ): Promise<void> => {
+        // GH-363: «Вопрос» документ не меняет. Принимать перед ним правки
+        // прошлого прогона и сдвигать границу нельзя: откат тогда унёс бы их,
+        // а не ответ на вопрос
+        if (mode === 'ask') {
+            return;
+        }
         if (
             this.repository.persistenceViewModelRepository.agentCheckpointMode() ===
                 'last' &&
@@ -804,7 +818,41 @@ export class AgentChatService {
             )
         );
         chat.setHistoryRequestState('ok');
+        this.rememberAskEntries(project.projectId);
         return true;
+    };
+
+    /**
+     * GH-363: запись прогона «Вопроса» запоминается вместе с границей отката.
+     * Иначе после перезагрузки её не отличить от записей с правками, и откат
+     * снова удалил бы её вместе с ними
+     */
+    private rememberAskEntries = (projectId: string): void => {
+        const chat = this.repository.chatViewModelRepository;
+        const persistence = this.repository.persistenceViewModelRepository;
+        const base = persistence.agentCheckpointBase(projectId);
+        if (!base) {
+            return;
+        }
+        const messages = chat.messages();
+        const ask = askEntryIdsOf(
+            messages,
+            liveLinks(messages, chat.entryIdByRequestId()),
+            base
+        );
+        // удалённые записи не копятся
+        const inHistory = new Set(chat.history().map((entry) => entry.id));
+        const askEntryIds = [...ask].filter((id) => inHistory.has(id));
+        const known = base.askEntryIds ?? [];
+        if (
+            askEntryIds.length === known.length &&
+            askEntryIds.every((id) => known.includes(id))
+        ) {
+            return;
+        }
+        const next = { ...base, askEntryIds };
+        persistence.setAgentCheckpointBase(projectId, next);
+        chat.setCheckpointBase(next);
     };
 
     /** Что откатится сейчас. Тот же расчёт рисует подсветку в ленте */
@@ -1246,8 +1294,12 @@ export class AgentChatService {
         const isError = ERROR_STOP_REASONS.includes(event.stopReason);
 
         // сервер шлёт program при любом stopReason, но при отказе применять её нельзя:
-        // при UnauthorizedLimitExceeded прогона не было, и подменять программу нечем
-        if (event.program && !isError) {
+        // при UnauthorizedLimitExceeded прогона не было, и подменять программу нечем.
+        // GH-363: «Вопрос» гостя ничего не правил, а пустой список правок стёр бы
+        // правки прошлого прогона, которые гость ещё не принял
+        const answeredOnly =
+            this.runModeOfRun === 'ask' && !event.hunks?.length;
+        if (event.program && !isError && !answeredOnly) {
             this.applyUnauthorizedResult(event.program, event.hunks ?? []);
         }
         // замок снимаем после сверки, иначе правка человека ляжет на старую программу

@@ -287,6 +287,8 @@ describe('agentCheckpointView', () => {
             entryIds: [],
             start: { kind: 'request', requestId: 1 },
             requestIds: [1],
+            afterRequestId: null,
+            afterEntryIds: [],
         });
     });
 
@@ -306,6 +308,112 @@ describe('agentCheckpointView', () => {
             entryIds: ['b'],
             start: { kind: 'request', requestId: 1 },
             requestIds: [1],
+            afterRequestId: null,
+            afterEntryIds: [],
         });
+    });
+});
+
+describe('GH-363: прогон в режиме «Вопрос»', () => {
+    const base = { entryId: 'a', createdAt: '2026-10-21T10:01:00Z' };
+    const ask = (id: number, text: string): ChatMessage => ({
+        kind: 'request',
+        id,
+        text,
+        createdAt: '2026-10-21T10:00:00Z',
+        mode: 'ask',
+    });
+
+    test('вопрос после прогона с правками не входит в откат и стоит под рамкой', () => {
+        const view = agentCheckpointView({
+            hunkCount: 2,
+            authenticated: true,
+            history: [entry('a', 1), entry('b', 2), entry('q', 3)],
+            links: { 1: 'b', 3: 'q' },
+            messages: [
+                request(1, 'запрос b'),
+                response(2),
+                ask(3, 'запрос q'),
+                response(4),
+            ],
+            fromRequestId: 1,
+            base,
+        });
+        expect(view).toEqual({
+            entryIds: ['b'],
+            start: { kind: 'request', requestId: 1 },
+            requestIds: [1],
+            afterRequestId: 3,
+            afterEntryIds: [],
+        });
+    });
+
+    test('вопрос между прогонами с правками остаётся в рамке, но откат его не трогает', () => {
+        const view = agentCheckpointView({
+            hunkCount: 2,
+            authenticated: true,
+            history: [
+                entry('a', 1),
+                entry('b', 2),
+                entry('q', 3),
+                entry('c', 4),
+            ],
+            links: { 1: 'b', 3: 'q', 5: 'c' },
+            messages: [
+                request(1, 'запрос b'),
+                ask(3, 'запрос q'),
+                request(5, 'запрос c'),
+            ],
+            fromRequestId: 1,
+            base,
+        });
+        expect(view?.entryIds).toEqual(['b', 'c']);
+        expect(view?.requestIds).toEqual([1, 5]);
+        expect(view?.afterRequestId).toBeNull();
+    });
+
+    test('после перезагрузки запись вопроса узнаётся по границе', () => {
+        const view = agentCheckpointView({
+            hunkCount: 1,
+            authenticated: true,
+            history: [entry('a', 1), entry('b', 2), entry('q', 3)],
+            links: {},
+            messages: [],
+            fromRequestId: null,
+            base: { ...base, askEntryIds: ['q'] },
+        });
+        expect(view).toEqual({
+            entryIds: ['b'],
+            start: { kind: 'entry', entryId: 'b' },
+            requestIds: [],
+            afterRequestId: null,
+            afterEntryIds: ['q'],
+        });
+    });
+
+    test('без известной границы откатывается последняя запись с правками, а не вопрос', () => {
+        expect(
+            checkpointEntryIds(
+                [entry('b', 2), entry('q', 3)],
+                undefined,
+                new Set(['q'])
+            )
+        ).toEqual(['b']);
+    });
+
+    test('только вопросы в ленте: рамка пустая, а вопросы под ней', () => {
+        const view = agentCheckpointView({
+            hunkCount: 1,
+            authenticated: true,
+            history: [entry('a', 1), entry('b', 2), entry('q', 3)],
+            links: { 7: 'q' },
+            messages: [ask(7, 'запрос q'), response(8)],
+            fromRequestId: null,
+            base,
+        });
+        expect(view?.start).toEqual({ kind: 'entry', entryId: 'b' });
+        expect(view?.requestIds).toEqual([]);
+        expect(view?.afterRequestId).toBe(7);
+        expect(view?.entryIds).toEqual(['b']);
     });
 });

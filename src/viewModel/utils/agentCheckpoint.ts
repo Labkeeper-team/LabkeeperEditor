@@ -17,6 +17,12 @@ export const AGENT_DEFAULT_CHECKPOINT_MODE: AgentCheckpointMode = 'last';
 export type AgentCheckpointBase = {
     entryId: string | null;
     createdAt: string | null;
+    /**
+     * GH-363: записи прогонов в режиме «Вопрос» после границы. Документ они не
+     * меняли, и откат их не удаляет. Хранятся с границей: после перезагрузки
+     * по записи истории режим уже не узнать
+     */
+    askEntryIds?: string[];
 };
 
 /** Сколько проектов помнит границу: старые вытесняются, чтобы localStorage не рос без конца */
@@ -62,9 +68,13 @@ export function checkpointBaseOf(
  */
 export function checkpointEntryIds(
     history: AgentHistoryEntry[],
-    base: AgentCheckpointBase | undefined
+    base: AgentCheckpointBase | undefined,
+    /** GH-363: записи прогонов «Вопроса»: правок у них нет, и откат их не трогает */
+    askEntryIds: ReadonlySet<string> = new Set()
 ): string[] {
-    const sorted = chronological(history);
+    const sorted = chronological(history).filter(
+        (entry) => !askEntryIds.has(entry.id)
+    );
     if (!base) {
         const last = sorted[sorted.length - 1];
         return last ? [last.id] : [];
@@ -212,6 +222,10 @@ export function liveLinks(
     return live;
 }
 
+/** GH-363: запрос ленты, отправленный в режиме «Вопрос» */
+export const isAskRequest = (message: ChatMessage): boolean =>
+    message.kind === 'request' && message.mode === 'ask';
+
 /** Что сейчас откатывается и где это видно в ленте. null: правок агента нет, и откатывать нечего */
 export type AgentCheckpointView = {
     /** Записи истории, которые откат удалит на сервере */
@@ -219,7 +233,29 @@ export type AgentCheckpointView = {
     start: CheckpointStart | null;
     /** Прогоны текущей ленты, которые откат уберёт с экрана */
     requestIds: number[];
+    /**
+     * GH-363: прогоны «Вопроса» в конце ленты. Они ничего не правили и стоят
+     * под рамкой отката, а не в ней: с этого запроса лента идёт после рамки
+     */
+    afterRequestId: number | null;
+    /** То же для записей истории, когда в ленте вкладки за ними ничего нет */
+    afterEntryIds: string[];
 };
+
+/** Записи истории прогонов «Вопроса»: запомненные с границей и привязанные к запросам этой ленты */
+export function askEntryIdsOf(
+    messages: ChatMessage[],
+    links: Readonly<Record<number, string>>,
+    base: AgentCheckpointBase | undefined
+): Set<string> {
+    const ask = new Set(base?.askEntryIds ?? []);
+    for (const message of messages) {
+        if (isAskRequest(message) && links[message.id] !== undefined) {
+            ask.add(links[message.id]);
+        }
+    }
+    return ask;
+}
 
 export function agentCheckpointView({
     hunkCount,
@@ -241,14 +277,48 @@ export function agentCheckpointView({
     if (hunkCount === 0) {
         return null;
     }
+    const live = liveLinks(messages, links);
+    const askEntries = askEntryIdsOf(messages, live, base);
     // у гостя истории на сервере нет, и границу задаёт только запрос этой вкладки
-    const entryIds = authenticated ? checkpointEntryIds(history, base) : [];
+    const entryIds = authenticated
+        ? checkpointEntryIds(history, base, askEntries)
+        : [];
     const start = checkpointStart({
         history,
         entryIds,
-        links: liveLinks(messages, links),
+        links: live,
         messages,
         fromRequestId,
     });
-    return { entryIds, start, requestIds: requestIdsFrom(messages, start) };
+    // GH-363: прогон «Вопроса» ничего не правил, откат его из ленты не убирает
+    const requestIds = requestIdsFrom(messages, start).filter(
+        (id) =>
+            !messages.some(
+                (message) => message.id === id && isAskRequest(message)
+            )
+    );
+    // хвост из прогонов «Вопроса» встаёт под рамку: кнопки отката под ним
+    // выглядели бы откатом самого вопроса
+    const requests = messages.filter((message) => message.kind === 'request');
+    let tail = requests.length;
+    while (tail > 0 && isAskRequest(requests[tail - 1])) {
+        tail -= 1;
+    }
+    const afterRequestId =
+        start && tail < requests.length ? requests[tail].id : null;
+    // записи истории рисуются выше ленты: их хвост под рамкой, только если в
+    // рамке после них нет запросов этой вкладки
+    let afterEntryIds: string[] = [];
+    if (start?.kind === 'entry' && tail === 0) {
+        const linked = new Set(Object.values(live));
+        const shown = chronological(history).filter(
+            (entry) => !linked.has(entry.id)
+        );
+        let from = shown.length;
+        while (from > 0 && askEntries.has(shown[from - 1].id)) {
+            from -= 1;
+        }
+        afterEntryIds = shown.slice(from).map((entry) => entry.id);
+    }
+    return { entryIds, start, requestIds, afterRequestId, afterEntryIds };
 }

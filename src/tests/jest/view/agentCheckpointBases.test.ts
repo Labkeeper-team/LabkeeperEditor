@@ -53,3 +53,24 @@ test('broken-storage-gives-no-base', () => {
     window.localStorage.setItem('labkeeper.agentCheckpointBases', '{');
     expect(readAgentCheckpointBase('p2')).toBeUndefined();
 });
+
+// GH-363: записи вопросов хранятся с границей и переживают перезагрузку
+test('ask-entries-are-kept-with-the-base-and-a-broken-list-is-dropped', () => {
+    writeAgentCheckpointBase('p1', { ...BASE, askEntryIds: ['q1'] });
+    window.localStorage.setItem(
+        'labkeeper.agentCheckpointBases',
+        JSON.stringify({
+            ...JSON.parse(
+                window.localStorage.getItem('labkeeper.agentCheckpointBases') ??
+                    '{}'
+            ),
+            p2: { ...BASE, askEntryIds: [1, 'q2'] },
+        })
+    );
+
+    expect(readAgentCheckpointBase('p1')).toEqual({
+        ...BASE,
+        askEntryIds: ['q1'],
+    });
+    expect(readAgentCheckpointBase('p2')).toEqual(BASE);
+});

@@ -601,9 +601,27 @@ export const Transcript = () => {
               : -1;
     const historyBefore =
         historySplit >= 0 ? shownHistory.slice(0, historySplit) : shownHistory;
+    // GH-363: прогоны «Вопроса» в конце ничего не правили и стоят под рамкой
+    const afterEntries = new Set(checkpoint?.afterEntryIds ?? []);
     const historyInside =
-        historySplit >= 0 ? shownHistory.slice(historySplit) : [];
+        historySplit >= 0
+            ? shownHistory
+                  .slice(historySplit)
+                  .filter((entry) => !afterEntries.has(entry.id))
+            : [];
+    const historyAfter =
+        historySplit >= 0
+            ? shownHistory.filter((entry) => afterEntries.has(entry.id))
+            : [];
     const splitAt = messageSplit >= 0 ? messageSplit : messages.length;
+    const afterAt =
+        checkpoint?.afterRequestId != null
+            ? messages.findIndex(
+                  (message) => message.id === checkpoint.afterRequestId
+              )
+            : -1;
+    // хвост начинается не раньше рамки: до неё лента и так идёт своим порядком
+    const frameEnd = afterAt >= splitAt ? afterAt : messages.length;
     const spinner = isRunning && lastMessageIsNotEvent && (
         <div className="agent-chat__event">
             <span className="agent-chat__spinner" aria-hidden />
@@ -619,6 +637,8 @@ export const Transcript = () => {
         </div>
     );
     const hasBlock = historySplit >= 0 || messageSplit >= 0;
+    // спиннер идущего прогона стоит у последнего запроса, а он может быть под рамкой
+    const spinnerInBlock = hasBlock && frameEnd === messages.length;
 
     return (
         <div className="agent-chat__transcript" ref={containerRef}>
@@ -648,15 +668,26 @@ export const Transcript = () => {
                         <HistoryPair key={entry.id} entry={entry} />
                     ))}
                     {messages
-                        .slice(splitAt)
+                        .slice(splitAt, frameEnd)
                         .map((message, offset) =>
                             renderMessage(message, splitAt + offset)
                         )}
-                    {hasBlock && spinner}
-                    {hasBlock && busy}
+                    {spinnerInBlock && spinner}
+                    {spinnerInBlock && busy}
                     <CheckpointBar view={checkpoint} />
                 </div>
             )}
+            {historyAfter.map((entry) => (
+                <HistoryPair key={entry.id} entry={entry} />
+            ))}
+            {checkpoint &&
+                messages
+                    .slice(frameEnd)
+                    .map((message, offset) =>
+                        renderMessage(message, frameEnd + offset)
+                    )}
+            {hasBlock && !spinnerInBlock && spinner}
+            {hasBlock && !spinnerInBlock && busy}
         </div>
     );
 };
