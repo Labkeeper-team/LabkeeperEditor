@@ -463,10 +463,14 @@ export class AgentChatService {
             this.repository.toast(dictionary.errors_prompt_busy, 'info');
             return;
         }
+        const prompt = compileErrorsPrompt(errors, this.repository.dictionary);
         this.track(Events.EVENT_SEND_ERRORS_TO_AGENT, {
             error_count: errors.length,
+            // GH-355: строк в запросе меньше, чем ошибок, повторы схлопнуты
+            prompt_lines: prompt.split('\n').length - 1,
+            prompt_length: prompt.length,
         });
-        chat.setInput(compileErrorsPrompt(errors, this.repository.dictionary));
+        chat.setInput(prompt);
         const settings = this.repository.settingsViewModelRepository;
         settings.setViewerTab('chat');
         // на телефоне чат это отдельный экран

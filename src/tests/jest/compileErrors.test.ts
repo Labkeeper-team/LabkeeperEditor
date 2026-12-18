@@ -186,3 +186,43 @@ test('repeated LaTeX errors of one place collapse into one row with a count', ()
         ]
     );
 });
+
+// GH-355: каскад одинаковых ошибок LaTeX уходил агенту десятками строк
+test('errors-prompt-collapses-repeats-like-the-panel', () => {
+    const undefinedH = (line: number) =>
+        error(CompileError.LATEX_ERROR, {
+            segmentId: 1,
+            line,
+            position: undefined,
+            latexErrorMessage: "LaTeX Error: Unknown float option `H'.",
+        });
+    const prompt = compileErrorsPrompt(
+        [
+            undefinedH(4),
+            undefinedH(2),
+            error(CompileError.LATEX_ERROR, {
+                segmentId: 1,
+                line: 3,
+                position: undefined,
+                latexErrorMessage: 'Environment subfigure undefined.',
+            }),
+            undefinedH(9),
+            ...Array.from({ length: 12 }, (_, index) =>
+                error(CompileError.LATEX_ERROR, {
+                    segmentId: 2,
+                    line: index,
+                    position: undefined,
+                    latexErrorMessage: 'Missing $ inserted.',
+                })
+            ),
+        ],
+        en
+    );
+
+    expect(prompt.split('\n')).toEqual([
+        en.agent_chat.errors_prompt,
+        "- Segment №1, line 3: Latex error: LaTeX Error: Unknown float option `H'. (×3)",
+        '- Segment №1, line 4: Latex error: Environment subfigure undefined.',
+        '- Segment №2, line 1: Latex error: Missing $ inserted. (×12)',
+    ]);
+});
