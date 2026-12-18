@@ -46,6 +46,8 @@ const FIX_LABEL = {
     escape_underscore: 'fix_escape_underscore',
     remove_blank_lines_in_math: 'fix_remove_blank_lines_in_math',
     add_xcolor_table: 'fix_add_xcolor_table',
+    input_braces: 'fix_input_braces',
+    remove_babel_luatex_options: 'fix_remove_babel_luatex_options',
 } as const;
 
 /** Подпись кнопки: в ней бывают окружение, пакет и предложенное имя */

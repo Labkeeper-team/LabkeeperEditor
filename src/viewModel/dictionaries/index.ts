@@ -271,6 +271,13 @@ export interface Translations {
         fix_escape_underscore: string;
         fix_remove_blank_lines_in_math: string;
         fix_add_xcolor_table: string;
+        // GH-379
+        input_parentheses: string;
+        tag_outside_display: string;
+        babel_luatex_options: string;
+        truncated_document: string;
+        fix_input_braces: string;
+        fix_remove_babel_luatex_options: string;
     };
     latex_compiler: {
         label: string;

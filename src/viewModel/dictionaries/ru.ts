@@ -303,6 +303,16 @@ export const ru: Translations = {
         fix_escape_underscore: 'Заменить на \\_',
         fix_remove_blank_lines_in_math: 'Убрать пустые строки',
         fix_add_xcolor_table: 'Добавить опцию table в xcolor',
+        input_parentheses:
+            'У \\input и \\include имя файла пишется в фигурных скобках ({place}): с круглыми TeX ищет файл со скобками в имени и не находит его.',
+        tag_outside_display:
+            '\\tag работает только в выключной формуле ({place}), в строчной $…$ он тоже падает. Оберните строку в \\[…\\] или в \\begin{equation}…\\end{equation}.',
+        babel_luatex_options:
+            'Опции babel bidi=basic и onchar ({place}) есть только в LuaLaTeX, а Labkeeper собирает pdfLaTeX и XeLaTeX. Уберите эти опции: русский и английский работают без них.',
+        truncated_document:
+            'Похоже, код скопирован не полностью ({place}): последняя строка оборвана, и документ кончается раньше \\end{document}. Вставьте код целиком.',
+        fix_input_braces: 'Заменить скобки на {}',
+        fix_remove_babel_luatex_options: 'Убрать опции LuaLaTeX',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',
