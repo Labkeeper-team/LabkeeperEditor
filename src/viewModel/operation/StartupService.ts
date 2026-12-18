@@ -50,12 +50,17 @@ export type StartupQuery = {
 const COMPILE_AFTER_LOGIN_TTL_MS = 30 * 60 * 1000;
 
 /** GH-354: ответ без нужных строк не берём, карточки останутся на запасных текстах */
+/** Преамбула годна, если доходит до \begin{document}: иначе карточка вставила бы обрывок */
+const isPreamble = (value: unknown): boolean =>
+    typeof value === 'string' && /\\begin\s*\{document\}/.test(value);
+
 const isEditorConfig = (value: unknown): value is EditorConfig => {
     const latex = (value as Partial<EditorConfig> | undefined)?.latex;
     return (
-        typeof latex?.preamble?.pdflatex === 'string' &&
-        typeof latex.preamble.xelatex === 'string' &&
-        typeof latex.footer === 'string'
+        isPreamble(latex?.preamble?.pdflatex) &&
+        isPreamble(latex?.preamble?.xelatex) &&
+        typeof latex?.footer === 'string' &&
+        /\\end\s*\{document\}/.test(latex.footer)
     );
 };
 
