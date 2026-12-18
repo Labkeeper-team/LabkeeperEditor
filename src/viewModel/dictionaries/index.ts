@@ -969,6 +969,8 @@ export interface Translations {
     wiki: string;
     readonly_public_project: string;
     clone: string;
+    /** GH-338: гость правит у себя копию публичного проекта без файлов */
+    edit_copy: string;
     /** GH-322: сервер отказал по квоте */
     quota_modal: {
         title: string;

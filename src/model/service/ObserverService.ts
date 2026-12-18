@@ -152,6 +152,8 @@ export const Events = {
     EVENT_PROJECT_VISIBILITY_CHANGED: 'project_visibility_changed',
     EVENT_SHARE_LINK_COPIED: 'share_link_copied',
     EVENT_PROJECT_CLONED: 'project_cloned',
+    // GH-338: гость открыл у себя копию публичного проекта без файлов
+    EVENT_PROJECT_GUEST_COPIED: 'project_guest_copied',
     EVENT_PROJECT_TAGS_CHANGED: 'project_tags_changed',
     // в списке проектов сменили поиск, фильтр или сортировку
     EVENT_PROJECTS_FILTERED: 'projects_filtered',
@@ -306,6 +308,7 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_PROJECT_VISIBILITY_CHANGED]: 'Project visibility changed',
     [Events.EVENT_SHARE_LINK_COPIED]: 'Share link copied',
     [Events.EVENT_PROJECT_CLONED]: 'Project cloned',
+    [Events.EVENT_PROJECT_GUEST_COPIED]: 'Project guest copied',
     [Events.EVENT_PROJECT_TAGS_CHANGED]: 'Project tags changed',
     [Events.EVENT_PROJECTS_FILTERED]: 'Projects filtered',
     [Events.EVENT_TOKEN_PACKAGE_SELECTED]: 'Token package selected',
