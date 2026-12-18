@@ -1662,3 +1662,57 @@ test('hint details for analytics carry the place and counts, not the code', () =
         file_extension: 'tex',
     });
 });
+
+// GH-371: с T2A и tempora греческая буква даёт «Command \textbeta unavailable»
+describe('Greek letters unavailable in T2A', () => {
+    const TEMPORA = [
+        '\\documentclass[12pt]{article}',
+        '\\usepackage[T2A]{fontenc}',
+        '\\usepackage[utf8]{inputenc}',
+        '\\usepackage[russian]{babel}',
+        '\\usepackage{tempora}',
+        '\\begin{document}',
+    ].join('\n');
+
+    test('both characters are found and replaced, the build then has nothing to fail on', () => {
+        const segments = latex(
+            `${TEMPORA}\nПара A⋅B и β-тест.\n\\end{document}`
+        );
+        const found = hints(segments, [
+            'LaTeX Error: Unicode character ⋅ (U+22C5)',
+            'LaTeX Error: Command \\textbeta unavailable in encoding T2A.',
+        ]);
+        const hint = found.find((item) => item.kind === 'unicode_character');
+        expect(hint).toEqual(
+            expect.objectContaining({
+                fix: 'replace_unicode',
+                chars: ['⋅', 'β'],
+                segment: 1,
+                line: 7,
+            })
+        );
+        expect(hint?.unknownChars).toBeUndefined();
+        expect(
+            replaceUnicodeCharacters(segments[0].text, hint?.chars ?? [])
+        ).toContain('Пара A$\\cdot$B и $\\beta$-тест.');
+    });
+
+    test('a lone Greek letter gets the hint too, and it is not taken for Cyrillic', () => {
+        const found = hints(latex(`${TEMPORA}\nβ-тест.\n\\end{document}`), [
+            'LaTeX Error: Command \\textbeta unavailable in encoding T2A.',
+        ]);
+        expect(kinds(found)).toContain('unicode_character');
+        expect(kinds(found)).not.toContain('cyrillic_without_t2a');
+        const inOt1 = hints(latex('Ω'), [
+            'LaTeX Error: Command \\textOmega unavailable in encoding OT1.',
+        ]);
+        expect(kinds(inOt1)).not.toContain('cyrillic_without_t2a');
+        expect(kinds(inOt1)).toContain('unicode_character');
+    });
+
+    test('Latin-looking capitals and omicron become Latin letters', () => {
+        expect(replaceUnicodeCharacters('Α и ο', ['Α', 'ο'])).toBe(
+            '$\\mathrm{A}$ и $o$'
+        );
+    });
+});

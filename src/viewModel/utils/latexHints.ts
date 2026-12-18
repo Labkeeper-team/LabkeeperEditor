@@ -863,7 +863,11 @@ export function detectLatexHints({
     if (
         compiler !== 'xelatex' &&
         (unicode.some((char) => CYRILLIC.test(char)) ||
-            has(messages, /unavailable in encoding OT1/))
+            messages.some(
+                (message) =>
+                    /unavailable in encoding OT1/.test(message) &&
+                    !greekOf(message)
+            ))
     ) {
         hints.push({
             kind: 'cyrillic_without_t2a',
@@ -1510,10 +1514,74 @@ export function wrapMacrosInEnsuremath(
 const UNICODE_CHARACTER = /Unicode character (.+?) \(U\+[0-9A-Fa-f]+\)/;
 const CYRILLIC = /[А-Яа-яЁё]/;
 
-/** Символы из ошибок «Unicode character …» по порядку, без повторов */
+/**
+ * GH-371: греческая буква с T2A и шрифтом вроде tempora даёт не «Unicode
+ * character», а «Command \textbeta unavailable in encoding T2A». Имя команды
+ * LGR даёт саму букву
+ */
+const GREEK_TEXT_COMMAND =
+    /Command \\text([A-Za-z]+) unavailable in encoding (?:T2A|T1|OT1)/;
+const GREEK_BY_NAME: Record<string, string> = {
+    alpha: 'α',
+    beta: 'β',
+    gamma: 'γ',
+    delta: 'δ',
+    epsilon: 'ε',
+    zeta: 'ζ',
+    eta: 'η',
+    theta: 'θ',
+    iota: 'ι',
+    kappa: 'κ',
+    lambda: 'λ',
+    mu: 'μ',
+    nu: 'ν',
+    xi: 'ξ',
+    omicron: 'ο',
+    pi: 'π',
+    rho: 'ρ',
+    sigma: 'σ',
+    varsigma: 'ς',
+    finalsigma: 'ς',
+    tau: 'τ',
+    upsilon: 'υ',
+    phi: 'φ',
+    chi: 'χ',
+    psi: 'ψ',
+    omega: 'ω',
+    Alpha: 'Α',
+    Beta: 'Β',
+    Gamma: 'Γ',
+    Delta: 'Δ',
+    Epsilon: 'Ε',
+    Zeta: 'Ζ',
+    Eta: 'Η',
+    Theta: 'Θ',
+    Iota: 'Ι',
+    Kappa: 'Κ',
+    Lambda: 'Λ',
+    Mu: 'Μ',
+    Nu: 'Ν',
+    Xi: 'Ξ',
+    Omicron: 'Ο',
+    Pi: 'Π',
+    Rho: 'Ρ',
+    Sigma: 'Σ',
+    Tau: 'Τ',
+    Upsilon: 'Υ',
+    Phi: 'Φ',
+    Chi: 'Χ',
+    Psi: 'Ψ',
+    Omega: 'Ω',
+};
+
+/** Греческая буква из ошибки «Command \text… unavailable in encoding …» */
+const greekOf = (message: string): string | undefined =>
+    GREEK_BY_NAME[GREEK_TEXT_COMMAND.exec(message)?.[1] ?? ''];
+
+/** Символы из ошибок «Unicode character …» и GH-371 греческие из T2A по порядку, без повторов */
 function unicodeCharacters(messages: string[]): string[] {
     const chars = messages.flatMap((message) => {
-        const char = UNICODE_CHARACTER.exec(message)?.[1];
+        const char = UNICODE_CHARACTER.exec(message)?.[1] ?? greekOf(message);
         return char ? [char] : [];
     });
     return [...new Set(chars)];
@@ -1596,6 +1664,21 @@ const MATH_SYMBOLS: Record<string, string> = {
     Φ: '\\Phi',
     Ψ: '\\Psi',
     Ω: '\\Omega',
+    // GH-371: заглавные, похожие на латинские, и омикрон пишутся латиницей
+    Α: '\\mathrm{A}',
+    Β: '\\mathrm{B}',
+    Ε: '\\mathrm{E}',
+    Ζ: '\\mathrm{Z}',
+    Η: '\\mathrm{H}',
+    Ι: '\\mathrm{I}',
+    Κ: '\\mathrm{K}',
+    Μ: '\\mathrm{M}',
+    Ν: '\\mathrm{N}',
+    Ο: '\\mathrm{O}',
+    Ρ: '\\mathrm{P}',
+    Τ: '\\mathrm{T}',
+    Χ: '\\mathrm{X}',
+    ο: 'o',
     '×': '\\times',
     '±': '\\pm',
     '≤': '\\leq',
