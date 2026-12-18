@@ -529,6 +529,12 @@ export interface Translations {
         // подсказка на кнопке режима: что делает текущий и как переключить
         mode_agent_hint: string;
         mode_ask_hint: string;
+        /** GH-358: на узком экране подписи режима нет, и «Вопрос» объясняет плашка */
+        ask_banner: string;
+        ask_banner_switch: string;
+        /** GH-358: тот же выбор режима в настройках агента */
+        mode_setting: string;
+        mode_setting_hint: string;
         resize_prompt: string;
         send: string;
         abort: string;

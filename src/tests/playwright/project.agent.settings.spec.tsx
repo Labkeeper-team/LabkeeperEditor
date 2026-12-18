@@ -345,8 +345,11 @@ test('compilation-turned-off-survives-reload-and-reaches-the-agent', async ({
     expect(sent[1]).toMatchObject({ compilationAllowed: true });
 });
 
+// GH-358: такие же кнопки режима есть и в панели настроек, берём кнопку у поля
 const modeButton = (page: Page, name: 'Agent' | 'Ask') =>
-    page.getByRole('button', { name, exact: true });
+    page
+        .getByRole('button', { name, exact: true })
+        .and(page.locator('.agent-chat__mode'));
 
 test('ask-mode-by-button-and-shift-tab-reaches-the-agent-and-survives-reload', async ({
     page,

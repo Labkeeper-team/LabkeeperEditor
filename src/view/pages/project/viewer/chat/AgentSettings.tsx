@@ -110,6 +110,9 @@ export const AgentSettings = ({
     const checkpointMode = useSelector(
         (state: StorageState) => state.persistence.agentCheckpointMode
     );
+    const runMode = useSelector((state: StorageState) =>
+        state.persistence.agentRunMode === 'ask' ? 'ask' : 'agent'
+    );
     const pdfMarksShown = useSelector(
         (state: StorageState) => !state.persistence.agentPdfMarksHidden
     );
@@ -237,6 +240,34 @@ export const AgentSettings = ({
                         </button>
                     </div>
                     <div className="agent-settings__body">
+                        {/* GH-358: режим ищут в настройках, на телефоне у кнопки в поле нет подписи */}
+                        <SettingsSection
+                            title={dictionary.agent_chat.mode_setting}
+                            hint={dictionary.agent_chat.mode_setting_hint}
+                        >
+                            <SegmentedControl<'agent' | 'ask'>
+                                ariaLabel={dictionary.agent_chat.mode_setting}
+                                options={[
+                                    {
+                                        value: 'agent',
+                                        label: dictionary.agent_chat.mode_agent,
+                                    },
+                                    {
+                                        value: 'ask',
+                                        label: dictionary.agent_chat.mode_ask,
+                                    },
+                                ]}
+                                value={runMode}
+                                disabled={isRunning}
+                                onChange={(value) => {
+                                    if (value !== runMode) {
+                                        dispatch(
+                                            controller.onAgentRunModeToggledRequest()
+                                        );
+                                    }
+                                }}
+                            />
+                        </SettingsSection>
                         <SettingsSection
                             title={dictionary.agent_chat.max_iterations}
                             hint={dictionary.agent_chat.max_iterations_hint}

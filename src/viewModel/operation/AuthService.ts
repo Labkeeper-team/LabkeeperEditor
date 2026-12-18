@@ -8,6 +8,7 @@ import {
     ObserverService,
 } from '../../model/service/ObserverService.ts';
 import { trackEvent } from '../utils/observerContext.ts';
+import { resetAgentRunMode } from '../utils/agentRunMode.ts';
 
 /**
  * GH-302: nginx ограничивает частоту входа и регистрации по адресу и сверх
@@ -75,6 +76,7 @@ export class AuthService {
 
         if (response.isOk) {
             this.track(Events.EVENT_LOGIN_SUCCEEDED, { method: 'password' });
+            resetAgentRunMode(this.repository, this.observerService, 'sign_in');
             this.repository.authViewModelRepository.setCurrentView('closed');
             // GH-224: причина, по которой окно открылось само, со входом закрыта
             this.repository.authViewModelRepository.setLoginReason(null);

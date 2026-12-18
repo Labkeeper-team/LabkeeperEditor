@@ -286,3 +286,51 @@ test('429 on setting the password says to wait', async () => {
         expect.objectContaining({ endpoint: 'password' })
     );
 });
+
+// GH-358: гость случайно включил «Вопрос», и после входа агент молча не правил
+test('form-login-returns-the-agent-mode', async () => {
+    const { authService, repository, rpi, startupService, observerService } =
+        mockContext();
+    const onEvent = jest.spyOn(observerService, 'onEvent');
+    repository.persistenceViewModelRepository.setAgentRunMode('ask');
+    rpi.formLoginRequest = jest.fn().mockResolvedValue({
+        code: 200,
+        body: {},
+        isOk: true,
+        isUnauth: false,
+        isForbidden: false,
+    });
+    startupService.onAppStartup = jest.fn(() => Promise.resolve());
+
+    await authService.onFormLoginClicked('a@gmail.com', 'password', 'token');
+
+    expect(repository.persistenceViewModelRepository.agentRunMode()).toBe(
+        'agent'
+    );
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AGENT_SETTINGS_CHANGED,
+        expect.objectContaining({
+            setting: 'mode',
+            value: 'agent',
+            source: 'sign_in',
+        })
+    );
+});
+
+test('failed-login-keeps-the-mode', async () => {
+    const { authService, repository, rpi } = mockContext();
+    repository.persistenceViewModelRepository.setAgentRunMode('ask');
+    rpi.formLoginRequest = jest.fn().mockResolvedValue({
+        code: 401,
+        body: {},
+        isOk: false,
+        isUnauth: true,
+        isForbidden: false,
+    });
+
+    await authService.onFormLoginClicked('a@gmail.com', 'wrong', 'token');
+
+    expect(repository.persistenceViewModelRepository.agentRunMode()).toBe(
+        'ask'
+    );
+});

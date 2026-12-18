@@ -147,6 +147,22 @@ export const PromptField = ({ isEmpty }: { isEmpty: boolean }) => {
                     })}
                 />
             )}
+            {/* GH-358: на узком экране у кнопки режима нет подписи, и забытый «Вопрос» не виден */}
+            {isAsk && (
+                <div className="agent-chat__ask-banner" role="status">
+                    <span className="agent-chat__ask-banner-text">
+                        {dictionary.agent_chat.ask_banner}
+                    </span>
+                    <button
+                        type="button"
+                        className="agent-chat__ask-banner-switch"
+                        disabled={isRunning}
+                        onClick={toggleMode}
+                    >
+                        {dictionary.agent_chat.ask_banner_switch}
+                    </button>
+                </div>
+            )}
             <CodeMirror
                 className="agent-chat__input"
                 placeholder={placeholder}

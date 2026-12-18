@@ -25,6 +25,7 @@ import { reportToSentry } from '../utils/reportUnexpectedError.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 import { AGENT_MODE_SUFFIX } from '../utils/agentModePath.ts';
 import type { Language } from '../dictionaries';
+import { resetAgentRunMode } from '../utils/agentRunMode.ts';
 
 /** Server error code for a Yandex ID account without any email */
 export const OAUTH_NO_EMAIL_ERROR = 'oauth_no_email';
@@ -124,6 +125,7 @@ export class StartupService {
             this.repository.authViewModelRepository.setLoginRequest(state);
         } else {
             this.track(Events.EVENT_LOGIN_SUCCEEDED, { method: 'oauth' });
+            resetAgentRunMode(this.repository, this.observerService, 'sign_in');
         }
 
         await this.onAppStartup();

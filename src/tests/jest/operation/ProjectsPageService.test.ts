@@ -578,6 +578,30 @@ describe('GH-231 сборка проекта из шаблона', () => {
         expect(repository.location()).toBe('/project/copy');
     });
 
+    // GH-358: забытый «Вопрос» в новом проекте для агента молча отвечал бы без правок
+    test.each([
+        [true, 'agent'],
+        [false, 'ask'],
+    ])(
+        'проект для агента (%s) возвращает режим «Агент»',
+        async (agentMode, expected) => {
+            const { projectsPageService, repository, rpi } = signedIn();
+            repository.persistenceViewModelRepository.setAgentRunMode('ask');
+            rpi.createProjectRequest = jest
+                .fn()
+                .mockResolvedValue(ok(clonedProject('new', 'Отчёт'), 201));
+
+            await projectsPageService.onProjectCreate(
+                { projectName: 'Отчёт', projectType: 'latex', agentMode },
+                () => {}
+            );
+
+            expect(
+                repository.persistenceViewModelRepository.agentRunMode()
+            ).toBe(expected);
+        }
+    );
+
     test('пустой проект не собирается', async () => {
         const { projectsPageService, rpi } = signedIn();
         rpi.createProjectRequest = jest

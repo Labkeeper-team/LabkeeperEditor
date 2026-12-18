@@ -209,3 +209,24 @@ test('oauth-code-page-opens-the-default-project-when-the-old-one-is-gone', async
     expect(rpi.getDefaultProjectRequest).toHaveBeenCalled();
     expect(repository.location()).not.toBe('/oauth2/code');
 });
+
+// GH-358: после входа через Яндекс тоже режим «Агент», а не забытый «Вопрос»
+test('oauth-login-returns-the-agent-mode', async () => {
+    const { repository, rpi, startupService } = mockContext();
+    repository.persistenceViewModelRepository.setAgentRunMode('ask');
+    rpi.oauthCodeRequest = jest.fn().mockResolvedValue({
+        code: 200,
+        body: {},
+        isOk: true,
+        isUnauth: false,
+        isForbidden: false,
+    });
+    mockUserInfoForUnauthorized(rpi);
+    startupService.onAppStartup = jest.fn().mockResolvedValue(undefined);
+
+    await startupService.onAppEnterWithOauthCode('code', 'state');
+
+    expect(repository.persistenceViewModelRepository.agentRunMode()).toBe(
+        'agent'
+    );
+});
