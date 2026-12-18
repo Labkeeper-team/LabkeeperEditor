@@ -67,17 +67,18 @@ export class FileManagerService {
 
     onFolderButtonClicked = async () => {
         const project = this.repository.projectViewModelRepository.project();
-        if (
-            project &&
-            this.repository.userViewModelRepository.isAuthenticated()
-        ) {
+        // GH-365: вошедший, нажавший «Файлы», пока проект грузится, видит
+        // менеджер файлов, а не окно входа: файлы загрузит открытие проекта
+        if (this.repository.userViewModelRepository.isAuthenticated()) {
             this.repository.settingsViewModelRepository.setShowFileManager(
                 true
             );
             this.track(Events.EVENT_FILE_MANAGER_OPENED, {
                 source: 'header',
             });
-            await this.loaderService.loadFiles(project.projectId);
+            if (project) {
+                await this.loaderService.loadFiles(project.projectId);
+            }
         } else {
             openLoginWithReason(
                 this.observerService,
