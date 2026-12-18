@@ -138,19 +138,65 @@ function commentStart(line: string): number {
     return -1;
 }
 
+/** Пробелы вместо куска строки: смещения остаются прежними */
+const blank = (text: string, from: number, to: number) =>
+    `${text.slice(0, from)}${' '.repeat(to - from)}${text.slice(to)}`;
+
+/** GH-362: \verb|…|, \verb*|…| и \lstinline|…|: между разделителями текст, а не команды */
+const INLINE_VERB = /\\(?:verb\*?|lstinline)(?![A-Za-z@*])([^A-Za-z\s{[*])/g;
+
+function withoutInlineVerb(line: string): string {
+    let result = line;
+    for (const match of line.matchAll(INLINE_VERB)) {
+        // \\verb это перенос строки и слово verb
+        if (!isLineBreakAt(line, match.index)) {
+            continue;
+        }
+        const from = match.index + match[0].length;
+        const to = line.indexOf(match[1], from);
+        if (to > from) {
+            result = blank(result, from, to);
+        }
+    }
+    return result;
+}
+
+/** GH-362: тела verbatim и похожих окружений; \begin и \end остаются, по ним считают окружения */
+const VERBATIM_BODY =
+    /(\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted|comment)\}(?:\[[^\]\n]*\])?)([\s\S]*?)(\\end\s*\{\2\})/g;
+
+function withoutVerbatimBodies(code: string): string {
+    let result = code;
+    for (const match of code.matchAll(VERBATIM_BODY)) {
+        const from = match.index + match[1].length;
+        const body = match[3];
+        result =
+            result.slice(0, from) +
+            body.replace(/[^\n]/g, ' ') +
+            result.slice(from + body.length);
+    }
+    return result;
+}
+
 /**
  * Код сегмента без комментариев. Комментарий заменяется пробелами той же
  * длины: строки и смещения совпадают с исходным текстом, и правку, найденную
- * в коде, можно класть прямо в текст
+ * в коде, можно класть прямо в текст. GH-362: так же гаснут \verb|…| и тела
+ * verbatim: \verb|\end{document}| не конец документа, а % внутри не комментарий
  */
 export function latexCode(text: string): string {
-    return text
-        .split('\n')
-        .map((line) => {
-            const at = commentStart(line);
-            return at < 0 ? line : line.slice(0, at).padEnd(line.length, ' ');
-        })
-        .join('\n');
+    return withoutVerbatimBodies(
+        text
+            .split('\n')
+            .map((line) => {
+                const code = withoutInlineVerb(line);
+                const at = commentStart(code);
+                return at < 0
+                    ? code
+                    : code.slice(0, at).padEnd(line.length, ' ');
+            })
+            .join('\n')
+    );
 }
 
 function lineStartsOf(text: string): number[] {
