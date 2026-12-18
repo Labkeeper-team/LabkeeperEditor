@@ -14,10 +14,11 @@ const isBase = (value: unknown): value is AgentCheckpointBase => {
     if (!value || typeof value !== 'object') {
         return false;
     }
-    const { entryId, createdAt } = value as Record<string, unknown>;
+    const { entryId, createdAt, unknown } = value as Record<string, unknown>;
     return (
         (entryId === null || typeof entryId === 'string') &&
-        (createdAt === null || typeof createdAt === 'string')
+        (createdAt === null || typeof createdAt === 'string') &&
+        (unknown === undefined || unknown === true)
     );
 };
 

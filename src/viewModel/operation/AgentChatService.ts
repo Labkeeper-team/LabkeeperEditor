@@ -47,6 +47,7 @@ import {
     AgentCheckpointView,
     agentCheckpointView,
     askEntryIdsOf,
+    UNKNOWN_CHECKPOINT_BASE,
     checkpointBaseOf,
     linkHistoryToRequests,
     liveLinks,
@@ -843,15 +844,15 @@ export class AgentChatService {
     /**
      * GH-363: запись прогона «Вопроса» запоминается вместе с границей отката.
      * Иначе после перезагрузки её не отличить от записей с правками, и откат
-     * снова удалил бы её вместе с ними
+     * снова удалил бы её вместе с ними. В истории сервера режима нет, поэтому
+     * без известной границы вопросы хранятся с пометкой «граница неизвестна»
      */
     private rememberAskEntries = (projectId: string): void => {
         const chat = this.repository.chatViewModelRepository;
         const persistence = this.repository.persistenceViewModelRepository;
-        const base = persistence.agentCheckpointBase(projectId);
-        if (!base) {
-            return;
-        }
+        const base =
+            persistence.agentCheckpointBase(projectId) ??
+            UNKNOWN_CHECKPOINT_BASE;
         const messages = chat.messages();
         const ask = askEntryIdsOf(
             messages,

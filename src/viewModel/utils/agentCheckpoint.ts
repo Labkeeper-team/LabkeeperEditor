@@ -18,11 +18,24 @@ export type AgentCheckpointBase = {
     entryId: string | null;
     createdAt: string | null;
     /**
+     * GH-363: границу узнать не удалось (прогон шёл на другом устройстве,
+     * история не загрузилась). Запись хранит только вопросы, а откат, как
+     * без границы, берёт одну последнюю запись
+     */
+    unknown?: true;
+    /**
      * GH-363: записи прогонов в режиме «Вопрос» после границы. Документ они не
      * меняли, и откат их не удаляет. Хранятся с границей: после перезагрузки
      * по записи истории режим уже не узнать
      */
     askEntryIds?: string[];
+};
+
+/** Граница неизвестна, а вопросы запомнить нужно */
+export const UNKNOWN_CHECKPOINT_BASE: AgentCheckpointBase = {
+    entryId: null,
+    createdAt: null,
+    unknown: true,
 };
 
 /** Сколько проектов помнит границу: старые вытесняются, чтобы localStorage не рос без конца */
@@ -75,7 +88,7 @@ export function checkpointEntryIds(
     const sorted = chronological(history).filter(
         (entry) => !askEntryIds.has(entry.id)
     );
-    if (!base) {
+    if (!base || base.unknown) {
         const last = sorted[sorted.length - 1];
         return last ? [last.id] : [];
     }

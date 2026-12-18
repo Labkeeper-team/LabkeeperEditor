@@ -25,6 +25,30 @@ test('base-lives-in-its-own-key-and-other-projects-survive', () => {
     ).toEqual([]);
 });
 
+// GH-363: граница неизвестна, а вопросы помнятся; чужое значение пометки отбрасывается
+test('a base with unknown boundary is kept, a broken mark is dropped', () => {
+    const unknown = {
+        entryId: null,
+        createdAt: null,
+        unknown: true as const,
+        askEntryIds: ['q1'],
+    };
+    writeAgentCheckpointBase('p1', unknown);
+    window.localStorage.setItem(
+        'labkeeper.agentCheckpointBases',
+        JSON.stringify({
+            ...JSON.parse(
+                window.localStorage.getItem('labkeeper.agentCheckpointBases') ??
+                    '{}'
+            ),
+            p2: { entryId: null, createdAt: null, unknown: 'yes' },
+        })
+    );
+
+    expect(readAgentCheckpointBase('p1')).toEqual(unknown);
+    expect(readAgentCheckpointBase('p2')).toBeUndefined();
+});
+
 test('undefined-forgets-the-base', () => {
     writeAgentCheckpointBase('p1', BASE);
     writeAgentCheckpointBase('p1', undefined);
