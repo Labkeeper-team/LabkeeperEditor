@@ -29,6 +29,24 @@ test('file-manager-test-onFolderButtonClicked-authorized', async () => {
     matchRepositorySnapshot(repository);
 });
 
+// GH-365: вошедший нажал «Файлы», пока проект ещё грузится: окна входа нет
+test('file-manager-test-onFolderButtonClicked-authorized-before-the-project', async () => {
+    const { fileManagerService, repository } = mockContext();
+    repository.userViewModelRepository.setUserInfo({
+        isAuthenticated: true,
+        email: 'a@b.c',
+        id: 1,
+        privacyPolicyAccepted: true,
+        crossBorderDataTransferPolicyAccepted: true,
+        tokenBalance: 0,
+    });
+
+    await fileManagerService.onFolderButtonClicked();
+
+    expect(repository.settingsViewModelRepository.showFileManager()).toBe(true);
+    expect(repository.authViewModelRepository.currentView()).not.toBe('login');
+});
+
 /*
 Сценарий:
 1. Заходим на сайт как инкогнито

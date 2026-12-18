@@ -39,13 +39,15 @@ const HELD = {
     'сам проект': '/get',
     'список файлов': '/file/list',
     'правки агента': '/hunk',
-    'ответ о пользователе': '/user-info',
 } as const;
+
+/** GH-365: ответ о пользователе приходит раньше проекта, его придерживает опыт «Files» */
+const HELD_USER_INFO = { 'ответ о пользователе': '/user-info' } as const;
 
 async function openWhileLoading(
     page: Page,
     compiled: boolean,
-    held: keyof typeof HELD,
+    held: keyof typeof HELD | keyof typeof HELD_USER_INFO,
     path = `/project/${uuid}`
 ) {
     const routeSetup = new RouteSetup(page);
@@ -67,7 +69,9 @@ async function openWhileLoading(
 
     let release: () => void = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
-    const suffix = path.endsWith('/default') ? '/default' : HELD[held];
+    const suffix = path.endsWith('/default')
+        ? '/default'
+        : { ...HELD, ...HELD_USER_INFO }[held];
     const isHeld = (url: URL) =>
         url.pathname.startsWith('/api/') && url.pathname.endsWith(suffix);
     // только запрос API: адрес самой страницы /project/default тоже кончается на /default
@@ -150,8 +154,8 @@ test.describe('телефон', () => {
         await expectStays(page, 'Files');
     });
 
-    // GH-365: до ответа о пользователе isAuthenticated ложно и у вошедшего, и выбор
-    // «Files» уходил в ветку гостя: окно входа, а экран прежний
+    // GH-365: до ответа о пользователе isAuthenticated ложно и у вошедшего. Выбор
+    // «Files» ждёт ответа: вошедшему файлы без окна входа
     test('вошедший, выбравший Files до ответа о себе, попадает в файлы', async ({
         page,
     }) => {
@@ -160,11 +164,13 @@ test.describe('телефон', () => {
             true,
             'ответ о пользователе'
         );
-        await choose(page, 'Files');
+        await page.locator('.mobile-view-switcher-bar__toggle').click();
+        await page.getByRole('option', { name: 'Files', exact: true }).click();
 
         await finishLoading();
 
         await expectStays(page, 'Files');
+        await expect(page.locator('.auth-modal')).toHaveCount(0);
     });
 
     for (const { compiled, view } of [
@@ -265,5 +271,35 @@ test.describe('guest taps Files on a phone', () => {
         await expect(toggle).toHaveText('Editor');
         // у гостя пустая программа: на экране редактора кнопки добавления
         await expect(page.locator('.ide-container')).toBeVisible();
+    });
+
+    test('before the server says it is a guest, Files still ends in the login', async ({
+        page,
+    }) => {
+        const routeSetup = new RouteSetup(page);
+        await routeSetup.setupGetUserInfoRequest(false);
+        await page.route('**/public/project/default**', (route) =>
+            route.fulfill({ json: project(false) })
+        );
+        let release: () => void = () => {};
+        const released = new Promise<void>((resolve) => (release = resolve));
+        const asked = page.waitForRequest('**/public/user-info**');
+        await page.route('**/public/user-info**', async (route) => {
+            await released;
+            await route.fallback();
+        });
+        await page.goto('/project/default');
+        await asked;
+        const toggle = page.locator('.mobile-view-switcher-bar__toggle');
+        await toggle.click();
+        await page.getByRole('option', { name: 'Files' }).click();
+
+        release();
+
+        const modal = page.locator('.auth-modal');
+        await expect(modal).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(modal).toHaveCount(0);
+        await expect(toggle).not.toHaveText('Files');
     });
 });

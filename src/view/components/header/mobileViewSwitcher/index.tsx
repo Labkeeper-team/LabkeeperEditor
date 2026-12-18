@@ -17,20 +17,65 @@ import { useIsMobile } from '../../../hooks/useMobile';
 
 import './style.scss';
 
+/** Показать экран: событие, вкладка общей колонки чата и PDF и сам экран */
+function showView(dispatch: AppDispatch, id: MobileView, from: MobileView) {
+    if (id !== from) {
+        controller.trackUiEvent(Events.EVENT_MOBILE_VIEW_CHANGED, {
+            from,
+            to: id,
+            is_mobile: true,
+        });
+    }
+    if (id === 'files') {
+        dispatch(controller.onFolderButtonClickedRequest());
+    }
+    // чат и результат делят одну колонку, поэтому синхронизируем таб внутри неё
+    if (id === 'chat' || id === 'pdf') {
+        dispatch(setViewerTab(id === 'chat' ? 'chat' : 'pdf'));
+    }
+    dispatch(setMobileView(id));
+}
+
+/**
+ * GH-365: гостю файлы недоступны. Окно входа открывается, а экран остаётся
+ * прежним: пустой менеджер файлов под окном был тупиком
+ */
+function showFiles(
+    dispatch: AppDispatch,
+    authenticated: boolean,
+    from: MobileView
+) {
+    if (authenticated) {
+        showView(dispatch, 'files', from);
+    } else {
+        dispatch(controller.onFolderButtonClickedRequest());
+    }
+}
+
 export const MobileViewSwitcher = () => {
     const dispatch = useDispatch<AppDispatch>();
     const location = useLocation();
     const dictionary = useSelector(useDictionary);
     const mobileView = useSelector(useMobileView);
     const isReadonly = useSelector(useIsProjectReadonly);
-    // гость только тот, о ком сервер уже ответил: выбрать экран вошедший
-    // успевает и раньше, пока isAuthenticated ещё ложно
-    const isGuest = useSelector(
-        (state: StorageState) => state.user.known && !state.user.isAuthenticated
+    const userKnown = useSelector((state: StorageState) => state.user.known);
+    const isAuthenticated = useSelector(
+        (state: StorageState) => state.user.isAuthenticated
     );
     const isMobile = useIsMobile();
     const [open, setOpen] = useState(false);
     const barRef = useRef<HTMLDivElement>(null);
+    // GH-365: «Файлы», выбранные до ответа сервера о пользователе. Гость это
+    // или вошедший, ещё неизвестно, и выбор выполняется, когда ответ придёт
+    const filesPending = useRef(false);
+
+    useEffect(() => {
+        if (!userKnown || !filesPending.current) {
+            return;
+        }
+        filesPending.current = false;
+        showFiles(dispatch, isAuthenticated, mobileView);
+    }, [userKnown, isAuthenticated, mobileView, dispatch]);
 
     const isProjectPage = location.pathname.startsWith('/project/');
 
@@ -69,29 +114,16 @@ export const MobileViewSwitcher = () => {
     const currentView = views.find((view) => view.id === mobileView);
 
     const onSelectView = (id: MobileView) => {
-        // GH-365: гостю файлы недоступны. Окно входа открывается, а экран
-        // остаётся прежним: пустой менеджер файлов под окном был тупиком
-        if (id === 'files' && isGuest) {
-            dispatch(controller.onFolderButtonClickedRequest());
-            setOpen(false);
+        setOpen(false);
+        filesPending.current = id === 'files' && !userKnown;
+        if (filesPending.current) {
             return;
         }
-        if (id !== mobileView) {
-            controller.trackUiEvent(Events.EVENT_MOBILE_VIEW_CHANGED, {
-                from: mobileView,
-                to: id,
-                is_mobile: true,
-            });
-        }
         if (id === 'files') {
-            dispatch(controller.onFolderButtonClickedRequest());
+            showFiles(dispatch, isAuthenticated, mobileView);
+            return;
         }
-        // чат и результат делят одну колонку, поэтому синхронизируем таб внутри неё
-        if (id === 'chat' || id === 'pdf') {
-            dispatch(setViewerTab(id === 'chat' ? 'chat' : 'pdf'));
-        }
-        dispatch(setMobileView(id));
-        setOpen(false);
+        showView(dispatch, id, mobileView);
     };
 
     return (
