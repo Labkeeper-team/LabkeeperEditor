@@ -127,6 +127,8 @@ export interface LatexHint {
     fonts?: FontFamily[];
     /** GH-340: пакет, который нужно подключить */
     package?: string;
+    /** GH-375: строки, где кнопка меняет _ на \_: только там, где TeX нашёл ошибку */
+    lines?: { segment: number; line: number }[];
 }
 
 /** GH-328: семейство шрифта, у которого нет кириллицы */
@@ -387,7 +389,7 @@ const ASBUK_DEFINED = /\\AddEnumerateCounter\s*\{\\(asbuk|Asbuk)\}/;
 const CYRILLIC_INDEX = /([_^])\s*([А-Яа-яЁё]+)/g;
 
 const MATH_ENVIRONMENT =
-    /^\\begin\s*\{((?:equation|align|gather|multline|eqnarray|math|displaymath|flalign|alignat)\*?)\}/;
+    /^\\begin\s*\{((?:equation|align|gather|multline|eqnarray|math|displaymath|flalign|alignat|xalignat|xxalignat|dmath|dseries|dgroup|darray|IEEEeqnarray|IEEEeqnarraybox|empheq)\*?)\}/;
 
 /**
  * Где в коде формулы: $…$, $$…$$, \(…\), \[…\] и окружения формул. Индекс
@@ -1461,12 +1463,10 @@ export function detectLatexHints({
     if (misplacedTag) {
         hints.push({ kind: 'tag_outside_display', ...misplacedTag });
     }
-    if (
-        !openDollar &&
-        !misplacedTag &&
-        has(messages, /Missing \$ inserted|invalid in math mode/)
-    ) {
-        const found = mathInText(sources) ?? underscoreInText(sources);
+    if (!openDollar && !misplacedTag && has(messages, MATH_MODE_ERROR)) {
+        const found =
+            mathInText(sources) ??
+            underscoreInText(sources, mathModeErrorLines(errors));
         if (found) {
             hints.push(found);
         }
@@ -1835,10 +1835,21 @@ function unclosedDollar(
 
 /**
  * Команды, в аргументе которых _ это часть имени файла, метки или адреса,
- * а не индекс: \includegraphics{my_img.png}, \label{fig_1}
+ * а не индекс: \includegraphics{my_img.png}, \label{fig_1}. В \ce{H_2O}
+ * пакета mhchem _ это индекс, который \ce ставит сам
  */
 const NAME_ARGUMENT =
-    /\\(?:includegraphics|includepdf|includesvg|includestandalone|label|ref|eqref|pageref|autoref|cref|Cref|url|href|input|include|includeonly|subfile|cite|citep|citet|nocite|citeauthor|citeyear|parencite|textcite|autocite|footcite|fullcite|cites|Cite|bibitem|bibliography|bibliographystyle|addbibresource|usepackage|RequirePackage|documentclass|usetikzlibrary|hyperref|nameref|path|newcommand|renewcommand|providecommand|newenvironment|renewenvironment|DeclareMathOperator|definecolor|color|textcolor|colorbox|fcolorbox|pagecolor|ensuremath|lstinline|lstinputlisting|inputminted|graphicspath)\*?\s*(?:\[[^\]]*\]\s*)?\{/g;
+    /\\(ce|pu|vref|Vref|vpageref|cpageref|Cpageref|labelcref|crefrange|Crefrange|hyperlink|hypertarget|nolinkurl|import|subimport|includefrom|inputfrom|subincludefrom|subinputfrom|pgfplotstableread|pgfplotstabletypeset|verbatiminput|VerbatimInput|externaldocument|includegraphics|includepdf|includesvg|includestandalone|label|ref|eqref|pageref|autoref|cref|Cref|url|href|input|include|includeonly|subfile|cite|citep|citet|nocite|citeauthor|citeyear|parencite|textcite|autocite|footcite|fullcite|cites|Cite|bibitem|bibliography|bibliographystyle|addbibresource|usepackage|RequirePackage|documentclass|usetikzlibrary|hyperref|nameref|path|newcommand|renewcommand|providecommand|newenvironment|renewenvironment|DeclareMathOperator|definecolor|color|textcolor|colorbox|fcolorbox|pagecolor|ensuremath|lstinline|lstinputlisting|inputminted|graphicspath)\*?\s*(?:\[[^\]]*\]\s*)?\{/g;
+
+/** \import{папка/}{файл}: имя и во втором аргументе */
+const TWO_NAME_ARGUMENTS = new Set([
+    'import',
+    'subimport',
+    'includefrom',
+    'inputfrom',
+    'subincludefrom',
+    'subinputfrom',
+]);
 
 /** Определения команд и окружений: в их теле _ это индекс будущей формулы */
 const DEFINITION =
@@ -1885,7 +1896,14 @@ function nameRanges(code: string): [number, number][] {
             code.matchAll(NAME_ARGUMENT),
             (match): [number, number] => {
                 const open = match.index + match[0].length - 1;
-                const close = groupEnd(code, open);
+                let close = groupEnd(code, open);
+                if (close >= 0 && TWO_NAME_ARGUMENTS.has(match[1])) {
+                    const second = /\s*\{/y;
+                    second.lastIndex = close + 1;
+                    if (second.test(code)) {
+                        close = groupEnd(code, second.lastIndex - 1);
+                    }
+                }
                 return [match.index, close < 0 ? code.length : close + 1];
             }
         ),
@@ -1908,30 +1926,111 @@ function textUnderscores(code: string): number[] {
         .filter((at) => isLineBreakAt(code, at) && !skipped(at));
 }
 
+/** Ошибки, которые даёт _ в тексте: TeX открывает формулу, и команды текста в ней не работают */
+const MATH_MODE_ERROR = /Missing \$ inserted|invalid in math mode/;
+
 /**
- * GH-375: «Missing $ inserted» от _ в обычном тексте (имена папок и
- * переменных sp_1). Подсказка про команды формул его не видела
+ * GH-375: где TeX нашёл такие ошибки: строки по номеру сегмента, с единицы,
+ * как у подсказок (сервер считает строки сегмента с нуля). Ошибки в файлах
+ * проекта и без места не в счёт: _ тогда не в сегментах
  */
-function underscoreInText(sources: LatexSource[]): LatexHint | null {
-    for (const source of sources) {
-        const [first] = textUnderscores(source.text);
-        if (first !== undefined) {
-            return {
-                kind: 'unescaped_underscore',
-                fix: 'escape_underscore',
-                ...placeOf(source, first),
-            };
+function mathModeErrorLines(
+    errors: CompileErrorResult[]
+): Map<number, number[]> {
+    const lines = new Map<number, number[]>();
+    for (const error of errors) {
+        const { segmentId, line, latexFile } = error.payload;
+        const message =
+            (error.payload as unknown as Partial<LatexErrorPayload>)
+                .latexErrorMessage ?? '';
+        if (
+            error.code !== CompileError.LATEX_ERROR ||
+            latexFile ||
+            segmentId == null ||
+            line == null ||
+            !Number.isFinite(+line) ||
+            !MATH_MODE_ERROR.test(message)
+        ) {
+            continue;
         }
+        lines.set(segmentId, [...(lines.get(segmentId) ?? []), +line + 1]);
     }
-    return null;
+    return lines;
 }
 
-/** Исправление GH-375: голый _ в тексте становится \_ */
-export const escapeTextUnderscores = (text: string): string =>
-    insertAt(
+/**
+ * Строки от начала абзаца до строки ошибки. TeX читает аргумент команды до
+ * конца: об _ из \textbf{data_1, перенесённого на другую строку}, он говорит
+ * на строке с }, а о конце формулы, которую открыл _, на пустой строке после
+ * абзаца. Строка из одного комментария абзац не кончает, поэтому пустые
+ * строки ищем в тексте как есть
+ */
+function paragraphUpTo(rawLines: string[], line: number): [number, number] {
+    const blank = (at: number) => /^[ \t]*$/.test(rawLines[at - 1] ?? '');
+    let start = line;
+    while (start > 1 && !blank(start - 1)) {
+        start--;
+    }
+    return [start, line];
+}
+
+/**
+ * GH-375: «Missing $ inserted» от _ в обычном тексте (имена папок и
+ * переменных sp_1). Подсказка про команды формул его не видела. Ищем _ только
+ * в абзацах с ошибкой: верный _ в другом месте документа кнопка не тронет
+ */
+function underscoreInText(
+    sources: LatexSource[],
+    errorLines: Map<number, number[]>
+): LatexHint | null {
+    const places: { segment: number; line: number }[] = [];
+    for (const source of sources) {
+        const lines = errorLines.get(source.index + 1);
+        if (!lines) {
+            continue;
+        }
+        const rawLines = source.raw.split('\n');
+        const spans = lines.map((line) => paragraphUpTo(rawLines, line));
+        const taken = new Set<number>();
+        for (const at of textUnderscores(source.text)) {
+            const place = placeOf(source, at);
+            if (
+                !taken.has(place.line) &&
+                spans.some(
+                    ([from, to]) => place.line >= from && place.line <= to
+                )
+            ) {
+                taken.add(place.line);
+                places.push(place);
+            }
+        }
+    }
+    return places.length > 0
+        ? {
+              kind: 'unescaped_underscore',
+              fix: 'escape_underscore',
+              ...places[0],
+              lines: places,
+          }
+        : null;
+}
+
+/**
+ * Исправление GH-375: голый _ в тексте становится \_. lines: строки с
+ * единицы, где его менять, без них во всём тексте
+ */
+export function escapeTextUnderscores(
+    text: string,
+    lines?: readonly number[]
+): string {
+    const source = sourceOf(0, text);
+    return insertAt(
         text,
-        textUnderscores(latexCode(text)).map((at) => ({ at, text: '\\' }))
+        textUnderscores(source.text)
+            .filter((at) => !lines || lines.includes(lineAt(source, at)))
+            .map((at) => ({ at, text: '\\' }))
     );
+}
 
 /** Окружения формул, где пустая строка ломает сборку */
 const DISPLAY_MATH_ENVIRONMENT =
