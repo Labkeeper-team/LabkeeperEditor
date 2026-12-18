@@ -945,6 +945,43 @@ body.agent-chat-resizing {
     }
 }
 
+// GH-358: видна только в узкой колонке, где у кнопки режима нет подписи
+.agent-chat__ask-banner {
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 6px 10px;
+    border: 1px solid $green;
+    border-radius: 8px;
+    background: rgba(28, 168, 82, 0.1);
+    color: $button-action-green;
+    font-size: 13px;
+    line-height: 16px;
+
+    &-text {
+        flex: 1 1 160px;
+    }
+
+    &-switch {
+        flex-shrink: 0;
+        height: 28px;
+        padding: 0 12px;
+        border: none;
+        border-radius: 14px;
+        background: $button-action-green;
+        color: $white;
+        font-size: 13px;
+        white-space: nowrap;
+        cursor: pointer;
+
+        &:disabled {
+            cursor: default;
+            opacity: 0.6;
+        }
+    }
+}
+
 // режим, настройки и отправка прижаты вправо, размер контекста остаётся слева
 .agent-chat__mode {
     margin-left: auto;
@@ -1251,6 +1288,13 @@ body.agent-chat-resizing {
 // в ряд полностью. Так на телефоне и, GH-281, в колонке уже 520px на любом
 // экране: в 768–1023px режим наезжал на размер контекста
 @mixin narrow-prompt-controls {
+    // GH-358: подписи режима нет, и «Вопрос» объясняет плашка над полем.
+    // Справа место под микрофон в углу поля
+    .agent-chat__ask-banner {
+        display: flex;
+        margin-right: 40px;
+    }
+
     .agent-chat__controls {
         flex-wrap: wrap;
         gap: 8px;

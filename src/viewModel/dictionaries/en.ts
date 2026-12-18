@@ -560,6 +560,12 @@ export const en: Translations = {
         mode_ask: 'Ask',
         mode_agent_hint:
             'Agent mode: the agent edits the document. Click or press Shift+Tab to only ask a question',
+        ask_banner:
+            'Ask mode: the agent only answers and does not change the project',
+        ask_banner_switch: 'Switch to Agent',
+        mode_setting: 'Mode',
+        mode_setting_hint:
+            'In Agent mode the agent edits the document. In Ask mode it only reads and answers, so you can ask without changing anything',
         mode_ask_hint:
             'Ask mode: the agent only reads the document and answers without changing anything. Click or press Shift+Tab to allow edits again',
         resize_prompt: 'Prompt field height',

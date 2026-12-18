@@ -33,6 +33,7 @@ import {
     ProjectListWrites,
 } from '../domain/ProjectListWrites.ts';
 import { exportFileName } from './ProjectPageService.ts';
+import { resetAgentRunMode } from '../utils/agentRunMode.ts';
 
 // с запасом: каталог обычно приходит одним запросом
 const TEMPLATES_PAGE_SIZE = 100;
@@ -931,6 +932,13 @@ export class ProjectsPageService {
         build: boolean
     ) => {
         const route = agentMode ? Routes.ProjectAgent : Routes.Project;
+        if (agentMode) {
+            resetAgentRunMode(
+                this.repository,
+                this.observerService,
+                'new_project'
+            );
+        }
         const projects = this.repository.projectViewModelRepository;
         this.resetService.resetProject();
         this.repository.setLocation(route.replace(':id', project.projectId));
