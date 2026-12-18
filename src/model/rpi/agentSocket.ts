@@ -21,6 +21,13 @@ export const AGENT_ITERATION_OPTIONS = [200, 500, 1000];
 /** Значения по умолчанию тоже от заказчика. Сохранённые раньше переписывает миграция persistence */
 export const AGENT_DEFAULT_MAX_TOKENS = 100000;
 export const AGENT_DEFAULT_ITERATIONS = 500;
+/**
+ * GH-348: гостю сервер своих чисел не берёт и останавливает прогон по
+ * своим лимитам, на проде 10 итераций и 20 000 токенов (LabkeeperServer#792).
+ * Гостю показываем и отправляем их, а не лимиты вошедшего
+ */
+export const GUEST_AGENT_ITERATIONS = 10;
+export const GUEST_AGENT_MAX_TOKENS = 20000;
 
 /**
  * Режим прогона, поле mode из StartAgentSpec. В ask агент только читает

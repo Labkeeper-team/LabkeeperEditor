@@ -1004,20 +1004,21 @@ const closeAuthModal = (page: Page) =>
         })
         .getByRole('button', { name: 'Close' });
 
+// GH-348: у гостя одно значение, его лимит на сервере. Нажатие предлагает войти
 test('agent-settings-offer-login-to-a-guest', async ({ page }) => {
     await openGuestChat(page);
 
     await page
         .getByRole('group', { name: 'Context Size' })
-        .getByRole('button', { name: '200k' })
+        .getByRole('button', { name: '20k' })
         .click();
 
     await expect(authModal(page)).toBeVisible();
-    // кнопка кликабельна, но значение не переключилось: задизейбленная клик бы не пропустила
+    // кнопка кликабельна, а значение то же: задизейбленная клик бы не пропустила
     await expect(
         page
             .getByRole('group', { name: 'Context Size' })
-            .getByRole('button', { name: '100k' })
+            .getByRole('button', { name: '20k' })
     ).toHaveAttribute('aria-pressed', 'true');
 
     await closeAuthModal(page).click();
@@ -1026,14 +1027,14 @@ test('agent-settings-offer-login-to-a-guest', async ({ page }) => {
     await openAgentSettings(page);
     await page
         .getByRole('group', { name: 'Max Iterations' })
-        .getByRole('button', { name: '1000' })
+        .getByRole('button', { name: '10', exact: true })
         .click();
 
     await expect(authModal(page)).toBeVisible();
     await expect(
         page
             .getByRole('group', { name: 'Max Iterations' })
-            .getByRole('button', { name: '500' })
+            .getByRole('button', { name: '10', exact: true })
     ).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -1045,7 +1046,7 @@ test('guest-agent-run-survives-a-swallowed-settings-click', async ({
     await openAgentSettings(page);
     await page
         .getByRole('group', { name: 'Max Iterations' })
-        .getByRole('button', { name: '1000' })
+        .getByRole('button', { name: '10', exact: true })
         .click();
     await expect(authModal(page)).toBeVisible();
     await closeAuthModal(page).click();
@@ -1055,9 +1056,9 @@ test('guest-agent-run-survives-a-swallowed-settings-click', async ({
 
     await expect.poll(() => sent.length).toBe(1);
     const frame = sent[0] as { type: string; numberIterations: number };
-    // отправка гостю осталась, а настройка ушла прежняя, потому что клик по ней проглочен
+    // отправка гостю осталась, и ушёл его лимит: GH-348, сервер другой не примет
     expect(frame.type).toBe('startAgentUnauthorized');
-    expect(frame.numberIterations).toBe(500);
+    expect(frame.numberIterations).toBe(10);
 });
 
 const loginOffer = (page: Page) =>

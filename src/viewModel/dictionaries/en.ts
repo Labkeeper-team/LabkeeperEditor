@@ -595,6 +595,8 @@ export const en: Translations = {
             'How many tokens the agent may spend on a single model call. A larger context gives a better answer and costs more',
         max_iterations_hint:
             'How many steps the agent takes before it stops. More steps handle harder tasks and cost more',
+        guest_limits_hint:
+            'Without signing in, the agent gets {iterations} iterations and {tokens} of context per run. After signing in the limits are higher: up to {maxIterations} iterations and {maxTokens} of context, and registration is free',
         compilation: 'Compilation',
         compilation_allowed: 'Allow the agent to compile',
         compilation_allowed_hint:

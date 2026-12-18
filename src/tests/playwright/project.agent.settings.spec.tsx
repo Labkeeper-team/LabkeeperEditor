@@ -226,13 +226,29 @@ test('guest-agent-start-sends-default-settings', async ({ page }) => {
     await submitPrompt(page, 'поправь введение');
 
     await expect.poll(() => sent.length).toBe(1);
+    // GH-348: у гостя лимиты сервера, а не 500 итераций и 100 000 токенов
     expect(sent[0]).toMatchObject({
         type: 'startAgentUnauthorized',
-        numberIterations: 500,
-        maxTokens: 100000,
+        numberIterations: 10,
+        maxTokens: 20000,
         compilationAllowed: true,
         mode: 'agent',
     });
+});
+
+// GH-348: гость видел 500 итераций и 100k, а сервер останавливал его на своих лимитах
+test('guest-sees-the-limits-the-server-applies', async ({ page }) => {
+    await openGuestChat(page);
+
+    await expect(contextSize(page).getByRole('button')).toHaveText(['20k']);
+    await expect(
+        contextSize(page).getByRole('button', { name: '20k' })
+    ).toHaveAttribute('aria-pressed', 'true');
+    await openSettings(page);
+    await expect(iterations(page).getByRole('button')).toHaveText(['10']);
+    await expect(panel(page)).toContainText(
+        'Without signing in, the agent gets 10 iterations and 20k of context per run. After signing in the limits are higher: up to 1000 iterations and 300k of context'
+    );
 });
 
 test('settings-offer-the-values-set-by-the-customer', async ({ page }) => {
@@ -537,12 +553,15 @@ for (const size of [
             await openSettings(page);
 
             await iterations(page)
-                .getByRole('button', { name: '1000' })
+                .getByRole('button', { name: '10', exact: true })
                 .click();
 
             await expect(authModal(page)).toBeVisible();
             await expect(
-                iterations(page).getByRole('button', { name: '500' })
+                iterations(page).getByRole('button', {
+                    name: '10',
+                    exact: true,
+                })
             ).toHaveAttribute('aria-pressed', 'true');
             // окно входа лежит поверх панели: в центре панели клик достанется накладке окна
             const onTop = await page.evaluate(() => {
