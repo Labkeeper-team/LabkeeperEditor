@@ -90,6 +90,8 @@ export const en: Translations = {
             'This file is a whole document: it already has {class} and its own preamble. It cannot be included with {input}: the server wraps the segments in its own preamble, and the build fails. Better move the whole file into the segments: the preamble becomes the first segment and the text goes after it.',
         full_document_conflict:
             'This file is a whole document: it already has {class} and its own preamble. It cannot be included with {input}, and the segments already have their own {begin}, so a second document cannot go into the same PDF. Move only what you need into the segments: packages and commands into the preamble, text after {begin}.',
+        full_document_preamble:
+            'This file has {class} but no {begin}: it is a preamble without text. It cannot be included with {input}: the server wraps the segments in its own preamble, and a second {class} breaks the build. Click the "LaTeX heading" card above the segments and move the packages and commands you need from this file into it.',
         move: 'Move into segments',
         move_hint:
             'The preamble becomes the first segment, the text the second, and the {input} lines are removed',

@@ -190,3 +190,23 @@ test('tex-entry-note-explains-why-a-whole-document-cannot-join-own-preamble', as
     );
     await expect(note(page).getByRole('button')).toHaveCount(0);
 });
+
+// GH-343: в файле одна преамбула без \begin{document}, а у сегментов своего документа нет
+test('tex-entry-note-explains-a-preamble-without-begin-document', async ({
+    page,
+}) => {
+    const PREAMBLE = { fileName: 'preamble.tex', url: '/files/preamble.tex' };
+    await openProject(page, 'Введение\n\\input{preamble.tex}', [PREAMBLE], {
+        [PREAMBLE.fileName]: '\\documentclass{article}\n\\usepackage{amsmath}',
+    });
+    await page
+        .locator('.tree-row-label')
+        .getByText(PREAMBLE.fileName, { exact: true })
+        .click();
+
+    await expect(note(page)).toContainText(
+        'This file has \\documentclass but no \\begin{document}: it is a preamble without text.'
+    );
+    await expect(note(page)).not.toContainText('already have their own');
+    await expect(note(page).getByRole('button')).toHaveCount(0);
+});

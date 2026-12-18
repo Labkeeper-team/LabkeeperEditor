@@ -71,13 +71,17 @@ export const TexEntryNote = ({ file }: { file: string }) => {
     );
     // GH-319: перенести документ можно, только если у сегментов нет своей преамбулы.
     // GH-343: и если в файле есть, что переносить: с одним \documentclass без
-    // \begin{document} тела нет
-    const canMove = useMemo(
-        () =>
-            !segmentsHaveOwnDocument(program?.segments ?? []) &&
-            splitTexDocument(fileText) !== null,
-        [program, fileText]
+    // \begin{document} тела нет. Такому файлу свой текст: своего \begin{document}
+    // у сегментов может и не быть
+    const ownDocument = useMemo(
+        () => segmentsHaveOwnDocument(program?.segments ?? []),
+        [program]
     );
+    const hasBody = useMemo(
+        () => splitTexDocument(fileText) !== null,
+        [fileText]
+    );
+    const canMove = !ownDocument && hasBody;
 
     // в проекте Markdown LaTeX не компилируется, сегментам там нечего подключать
     if (!isLatexMode || !kind) {
@@ -103,7 +107,9 @@ export const TexEntryNote = ({ file }: { file: string }) => {
                       ? withCode(
                             canMove
                                 ? texts.full_document
-                                : texts.full_document_conflict,
+                                : ownDocument
+                                  ? texts.full_document_conflict
+                                  : texts.full_document_preamble,
                             input
                         )
                       : withCode(texts.not_included, input)}
