@@ -4431,11 +4431,24 @@ describe('agent checkpoints', () => {
             await askWithEntry(ctx);
 
             expect(ctx.agentChatService.checkpointView()).toBeNull();
+        });
+
+        // прогон шёл на другом устройстве: границы нет, а вопрос всё равно запоминается
+        test('без известной границы вопрос запоминается с пометкой', async () => {
+            const ctx = checkpointSetup(`/project/${PROJECT_ID}`);
+
+            await askWithEntry(ctx);
+
             expect(
                 ctx.repository.persistenceViewModelRepository.agentCheckpointBase(
                     PROJECT_ID
                 )
-            ).toBeUndefined();
+            ).toEqual({
+                entryId: null,
+                createdAt: null,
+                unknown: true,
+                askEntryIds: ['q1'],
+            });
         });
 
         test('в агентском режиме вопрос не принимает правки прошлого прогона', async () => {

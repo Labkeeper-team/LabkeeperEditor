@@ -4,6 +4,7 @@ import {
     agentCheckpointView,
     checkpointBaseOf,
     checkpointEntryIds,
+    UNKNOWN_CHECKPOINT_BASE,
     checkpointStart,
     linkHistoryToRequests,
     liveLinks,
@@ -85,6 +86,17 @@ describe('checkpointEntryIds', () => {
     test('unknown-base-takes-only-the-last-entry', () => {
         expect(checkpointEntryIds(history, undefined)).toEqual(['c']);
         expect(checkpointEntryIds([], undefined)).toEqual([]);
+    });
+
+    // GH-363: границы нет, а вопрос запомнен: откат берёт последнюю запись перед ним
+    test('a base that only remembers questions skips them and takes the last entry', () => {
+        expect(
+            checkpointEntryIds(
+                history,
+                { ...UNKNOWN_CHECKPOINT_BASE, askEntryIds: ['c'] },
+                new Set(['c'])
+            )
+        ).toEqual(['b']);
     });
 });
 
