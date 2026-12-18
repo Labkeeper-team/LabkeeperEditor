@@ -13,6 +13,8 @@ import {
     insertBeforeBeginDocument,
     addTableToXcolor,
     escapeTextUnderscores,
+    parenthesesToBraces,
+    removeBabelLuatexOptions,
     LatexHint,
     latexHintDetails,
     removeBlankLinesInMath,
@@ -1875,5 +1877,120 @@ describe('four frequent errors', () => {
                 )
             ).not.toContain('table_colors_package');
         }
+    });
+});
+
+// GH-379: ещё четыре частых ошибки
+describe('four more frequent errors', () => {
+    test('\\input(...) gets a hint and becomes \\input{...}', () => {
+        const text =
+            '\\documentclass{article}\n\\begin{document}\n\\input(chapter.tex)\n\\end{document}';
+        const found = hints(latex(text), [
+            "I can't find file `(chapter.tex)'.",
+            'Emergency stop.',
+        ]);
+        expect(found).toContainEqual({
+            kind: 'input_parentheses',
+            fix: 'input_braces',
+            segment: 1,
+            line: 3,
+        });
+        expect(kinds(found)).not.toContain('file_not_found');
+        expect(parenthesesToBraces(text)).toContain('\\input{chapter.tex}');
+        expect(parenthesesToBraces('% \\input(a.tex)\n\\include(b)')).toBe(
+            '% \\input(a.tex)\n\\include{b}'
+        );
+    });
+
+    test("TeX's «I can't find file» is a missing file too", () => {
+        expect(
+            detectLatexHints({
+                segments: latex('\\input{chapter.tex}'),
+                errors: [error("I can't find file `chapter.tex'.")],
+                files: ['Chapter.tex'],
+            })
+        ).toContainEqual(
+            expect.objectContaining({
+                kind: 'file_not_found',
+                file: 'chapter.tex',
+                fix: 'replace_file_name',
+                suggestion: 'Chapter.tex',
+            })
+        );
+    });
+
+    test('\\tag outside a display formula is not told to go into $…$', () => {
+        const found = hints(
+            latex(
+                '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\alpha = \\frac{a}{b}. \\tag{1}\n\\end{document}'
+            ),
+            [
+                'Missing $ inserted.',
+                'Package amsmath Error: \\tag not allowed here.',
+            ]
+        );
+        expect(found).toContainEqual({
+            kind: 'tag_outside_display',
+            segment: 1,
+            line: 4,
+        });
+        expect(kinds(found)).not.toContain('math_command_in_text');
+    });
+
+    test('LuaTeX options of babel get a hint and are removed, the rest stays', () => {
+        const text =
+            '\\documentclass{article}\n\\usepackage{fontspec}\n\\usepackage[russian, english, bidi=basic, provide=*]{babel}\n\\begin{document}\nExample\n\\end{document}';
+        expect(
+            hints(
+                latex(text),
+                [
+                    "Package babel Error: The option `bidi=basic' is only available in LuaTeX.",
+                ],
+                'xelatex'
+            )
+        ).toContainEqual({
+            kind: 'babel_luatex_options',
+            fix: 'remove_babel_luatex_options',
+            segment: 1,
+            line: 3,
+        });
+        expect(removeBabelLuatexOptions(text)).toContain(
+            '\\usepackage[russian, english, provide=*]{babel}'
+        );
+        expect(
+            removeBabelLuatexOptions(
+                '\\usepackage[onchar=ids fonts, bidi=basic-r]{babel}'
+            )
+        ).toBe('\\usepackage{babel}');
+        // без ошибок сборки подсказки нет
+        expect(kinds(hints(latex(text), [], 'xelatex'))).not.toContain(
+            'babel_luatex_options'
+        );
+    });
+
+    test('code cut off in the document body without an inner environment', () => {
+        const found = hints(
+            latex(
+                '\\documentclass{article}\n\\begin{document}\nText \\texttt{\\textbacksl'
+            ),
+            ['File ended while scanning use of \\texttt.', 'Emergency stop.']
+        );
+        expect(found).toContainEqual({
+            kind: 'truncated_document',
+            segment: 1,
+            line: 3,
+        });
+        expect(kinds(found)).not.toContain('unbalanced_braces');
+    });
+
+    test('a whole document with an unbalanced brace is not called cut off', () => {
+        const found = hints(
+            latex(
+                '\\documentclass{article}\n\\begin{document}\nText \\textbf{a\n\\end{document}'
+            ),
+            ['File ended while scanning use of \\textbf.']
+        );
+        expect(kinds(found)).not.toContain('truncated_document');
+        expect(kinds(found)).toContain('unbalanced_braces');
     });
 });

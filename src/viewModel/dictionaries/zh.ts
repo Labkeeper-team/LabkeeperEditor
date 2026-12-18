@@ -316,6 +316,16 @@ export const zh: Translations = {
         fix_escape_underscore: '\u66FF\u6362\u4E3A \\_',
         fix_remove_blank_lines_in_math: '\u5220\u9664\u7A7A\u884C',
         fix_add_xcolor_table: '\u7ED9 xcolor \u6DFB\u52A0 table \u9009\u9879',
+        input_parentheses:
+            '\\input \u548C \\include \u7684\u6587\u4EF6\u540D\u8981\u5199\u5728\u82B1\u62EC\u53F7\u4E2D\uFF08{place}\uFF09\uFF1A\u7528\u5706\u62EC\u53F7\u65F6 TeX \u4F1A\u67E5\u627E\u540D\u5B57\u5E26\u62EC\u53F7\u7684\u6587\u4EF6\uFF0C\u7ED3\u679C\u627E\u4E0D\u5230\u3002',
+        tag_outside_display:
+            '\\tag \u53EA\u80FD\u7528\u4E8E\u884C\u95F4\u516C\u5F0F\uFF08{place}\uFF09\uFF0C\u653E\u5728\u884C\u5185 $\u2026$ \u4E2D\u540C\u6837\u4F1A\u51FA\u9519\u3002\u8BF7\u628A\u8FD9\u4E00\u884C\u653E\u8FDB \\[\u2026\\] \u6216 \\begin{equation}\u2026\\end{equation}\u3002',
+        babel_luatex_options:
+            'babel \u7684 bidi=basic \u548C onchar \u9009\u9879\uFF08{place}\uFF09\u53EA\u5B58\u5728\u4E8E LuaLaTeX\uFF0C\u800C Labkeeper \u4F7F\u7528 pdfLaTeX \u548C XeLaTeX \u7F16\u8BD1\u3002\u8BF7\u5220\u9664\u8FD9\u4E9B\u9009\u9879\uFF1A\u4FC4\u8BED\u548C\u82F1\u8BED\u4E0D\u9700\u8981\u5B83\u4EEC\u3002',
+        truncated_document:
+            '\u4EE3\u7801\u4F3C\u4E4E\u6CA1\u6709\u590D\u5236\u5B8C\u6574\uFF08{place}\uFF09\uFF1A\u6700\u540E\u4E00\u884C\u88AB\u622A\u65AD\uFF0C\u6587\u6863\u5728 \\end{document} \u4E4B\u524D\u5C31\u7ED3\u675F\u4E86\u3002\u8BF7\u7C98\u8D34\u5B8C\u6574\u4EE3\u7801\u3002',
+        fix_input_braces: '\u628A\u62EC\u53F7\u6362\u6210 {}',
+        fix_remove_babel_luatex_options: '\u5220\u9664 LuaLaTeX \u9009\u9879',
     },
     latex_compiler: {
         label: 'LaTeX 编译器',

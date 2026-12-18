@@ -59,7 +59,12 @@ export type LatexHintKind =
     | 'unclosed_math'
     | 'unescaped_underscore'
     | 'blank_line_in_math'
-    | 'table_colors_package';
+    | 'table_colors_package'
+    // GH-379
+    | 'input_parentheses'
+    | 'tag_outside_display'
+    | 'babel_luatex_options'
+    | 'truncated_document';
 
 /** Что умеет починить кнопка подсказки */
 export type LatexHintFix =
@@ -92,7 +97,10 @@ export type LatexHintFix =
     // GH-375
     | 'escape_underscore'
     | 'remove_blank_lines_in_math'
-    | 'add_xcolor_table';
+    | 'add_xcolor_table'
+    // GH-379
+    | 'input_braces'
+    | 'remove_babel_luatex_options';
 
 export interface LatexHint {
     kind: LatexHintKind;
@@ -669,6 +677,99 @@ export function closeUnclosedEnvironment(
     };
 }
 
+/** Оборвана ли последняя строка куска кода: незакрытая скобка, команда без аргументов, хвостом запятая */
+function endsCut(tail: string, tikz: boolean): boolean {
+    const lastLine = tail.slice(tail.lastIndexOf('\n') + 1);
+    // фигурные скобки по всему куску. Квадратные считаем только у
+    // параметров команды: в тексте бывают интервалы вроде [0, 1)
+    let braces = 0;
+    for (let at = 0; at < tail.length; at++) {
+        if (tail[at] === '\\') {
+            at++;
+            continue;
+        }
+        braces += tail[at] === '{' ? 1 : tail[at] === '}' ? -1 : 0;
+    }
+    const tikzPath =
+        tikz &&
+        /\\(draw|filldraw|fill|path|node|coordinate|shade)\b/.test(lastLine) &&
+        !/[;}]\s*$/.test(lastLine);
+    return (
+        braces > 0 ||
+        // параметры команды не закрыты: \draw[red, very
+        /\\[A-Za-z@]+\*?\s*\[[^\]]*$/.test(lastLine) ||
+        // команда без аргументов, в том числе с одними [параметрами]: \draw[red]
+        /\\[A-Za-z@]+\*?\s*(\[[^\]]*\]\s*)?$/.test(lastLine) ||
+        /[,=+(-]$/.test(lastLine) ||
+        tikzPath
+    );
+}
+
+/**
+ * GH-379: документ оборван прямо в теле, без вложенного окружения: «File
+ * ended while scanning use of», а \end{document} в сегментах нет. Место
+ * оборванной последней строки последнего LaTeX-сегмента
+ */
+function truncatedDocumentTail(
+    sources: LatexSource[]
+): { segment: number; line: number } | null {
+    if (sources.some((source) => /\\end\s*\{document\}/.test(source.text))) {
+        return null;
+    }
+    const source = sources[sources.length - 1];
+    if (!source) {
+        return null;
+    }
+    const begin = /\\begin\s*\{document\}/.exec(source.text);
+    const from = begin ? begin.index + begin[0].length : 0;
+    const tail = source.text.slice(from).trimEnd();
+    if (!tail.trim() || !endsCut(tail, false)) {
+        return null;
+    }
+    return placeOf(source, from + tail.lastIndexOf('\n') + 1);
+}
+
+/** GH-379: \input( и \include( вместо фигурных скобок */
+const INPUT_PARENTHESES = /\\(?:input|include)\s*\(([^()\n]*)\)/g;
+
+/** Исправление GH-379: \input(x) становится \input{x} */
+export const parenthesesToBraces = (text: string): string => {
+    const code = latexCode(text);
+    return [...code.matchAll(INPUT_PARENTHESES)]
+        .reverse()
+        .reduce((result, match) => {
+            const open = match.index + match[0].indexOf('(');
+            const close = match.index + match[0].length - 1;
+            return `${result.slice(0, open)}{${result.slice(open + 1, close)}}${result.slice(close + 1)}`;
+        }, text);
+};
+
+/** GH-379: опции babel, которые есть только в LuaTeX */
+const BABEL_LUATEX_OPTION =
+    /\\usepackage\s*\[[^\]]*\b(?:bidi\s*=\s*basic(?:-r)?|onchar\s*=)[^\]]*\]\s*\{babel\}/;
+
+/** Исправление GH-379: из опций babel уходят bidi=basic и onchar=… */
+export function removeBabelLuatexOptions(text: string): string {
+    const code = latexCode(text);
+    const found = new RegExp(BABEL_LUATEX_OPTION.source, 'g');
+    return [...code.matchAll(found)].reverse().reduce((result, match) => {
+        const line = result.slice(match.index, match.index + match[0].length);
+        const fixed = line.replace(/\[([^\]]*)\]/, (_, options: string) => {
+            const kept = options
+                .split(',')
+                .map((option) => option.trim())
+                .filter(
+                    (option) =>
+                        option &&
+                        !/^bidi\s*=\s*basic(?:-r)?$/.test(option) &&
+                        !/^onchar\s*=/.test(option)
+                );
+            return kept.length ? `[${kept.join(', ')}]` : '';
+        });
+        return `${result.slice(0, match.index)}${fixed}${result.slice(match.index + match[0].length)}`;
+    }, text);
+}
+
 /**
  * GH-342: код из чата с нейросетью часто вставлен не целиком. Окружение
  * осталось открытым, а последняя строка оборвана: команда без аргументов,
@@ -689,29 +790,7 @@ function truncatedCode(
         return null;
     }
     const lastLine = tail.slice(tail.lastIndexOf('\n') + 1);
-    // фигурные скобки по всему окружению. Квадратные считаем только у
-    // параметров команды: в тексте бывают интервалы вроде [0, 1)
-    let braces = 0;
-    for (let at = 0; at < tail.length; at++) {
-        if (tail[at] === '\\') {
-            at++;
-            continue;
-        }
-        braces += tail[at] === '{' ? 1 : tail[at] === '}' ? -1 : 0;
-    }
-    const tikzPath =
-        unclosed.environment === 'tikzpicture' &&
-        /\\(draw|filldraw|fill|path|node|coordinate|shade)\b/.test(lastLine) &&
-        !/[;}]\s*$/.test(lastLine);
-    const cut =
-        braces > 0 ||
-        // параметры команды не закрыты: \draw[red, very
-        /\\[A-Za-z@]+\*?\s*\[[^\]]*$/.test(lastLine) ||
-        // команда без аргументов, в том числе с одними [параметрами]: \draw[red]
-        /\\[A-Za-z@]+\*?\s*(\[[^\]]*\]\s*)?$/.test(lastLine) ||
-        /[,=+(-]$/.test(lastLine) ||
-        tikzPath;
-    return cut
+    return endsCut(tail, unclosed.environment === 'tikzpicture')
         ? placeOf(source, unclosed.offset + tail.length - lastLine.length)
         : null;
 }
@@ -942,13 +1021,22 @@ export function detectLatexHints({
 
     // GH-342: код вставлен не целиком, и советы про пакет и \end не помогут
     const unclosed = failed ? unclosedEnvironment(sources) : null;
-    const truncated = unclosed ? truncatedCode(sources, unclosed) : null;
+    // GH-379: оборвана команда прямо в теле документа, без вложенного окружения
+    const truncatedBody =
+        !unclosed && has(messages, /File ended while scanning use of/)
+            ? truncatedDocumentTail(sources)
+            : null;
+    const truncated = unclosed
+        ? truncatedCode(sources, unclosed)
+        : truncatedBody;
     if (unclosed && truncated) {
         hints.push({
             kind: 'truncated_code',
             environment: unclosed.environment,
             ...truncated,
         });
+    } else if (truncatedBody) {
+        hints.push({ kind: 'truncated_document', ...truncatedBody });
     }
 
     const tikzUsed = sources.some((source) => TIKZ_USED.test(source.text));
@@ -1049,8 +1137,16 @@ export function detectLatexHints({
         }
     }
 
+    // GH-379: \input(chapter.tex) вместо \input{chapter.tex}: TeX ищет файл «(chapter.tex)»
+    const parenthesized = firstMatch(sources, INPUT_PARENTHESES);
     const missingFile = messages.map(missingFileOf).find(Boolean);
-    if (missingFile) {
+    if (parenthesized && (failed || missingFile)) {
+        hints.push({
+            kind: 'input_parentheses',
+            fix: 'input_braces',
+            ...parenthesized,
+        });
+    } else if (missingFile) {
         const name = missingFile.replace(/\.(cls|sty|tex)$/, '');
         // GH-340: рядом лежит тот же файл с другим расширением или регистром
         const similar = similarProjectFile(missingFile, files);
@@ -1129,6 +1225,7 @@ export function detectLatexHints({
 
     // GH-340: лишняя } или незакрытая {, часто после комментария через %
     if (
+        !truncatedBody &&
         has(
             messages,
             /Too many \}'s|Paragraph ended before \\[A-Za-z@]+ was complete|File ended while scanning use of|Runaway argument/
@@ -1185,6 +1282,18 @@ export function detectLatexHints({
         }
     }
 
+    // GH-379: опции babel только для LuaTeX, а на сервере его нет
+    if (failed) {
+        const luatexOptions = firstMatch(sources, BABEL_LUATEX_OPTION);
+        if (luatexOptions) {
+            hints.push({
+                kind: 'babel_luatex_options',
+                fix: 'remove_babel_luatex_options',
+                ...luatexOptions,
+            });
+        }
+    }
+
     if (
         compiler !== 'xelatex' &&
         requiresXelatex(errors) &&
@@ -1228,8 +1337,16 @@ export function detectLatexHints({
     if (openDollar) {
         hints.push({ kind: 'unclosed_math', ...openDollar });
     }
+    // GH-379: \tag работает только в выключной формуле, и совет обернуть в $…$ не помогал
+    const misplacedTag = has(messages, /\\tag not allowed here/)
+        ? (firstMatch(sources, /\\tag\*?\s*\{/) ?? {})
+        : null;
+    if (misplacedTag) {
+        hints.push({ kind: 'tag_outside_display', ...misplacedTag });
+    }
     if (
         !openDollar &&
+        !misplacedTag &&
         has(messages, /Missing \$ inserted|invalid in math mode/)
     ) {
         const found = mathInText(sources) ?? underscoreInText(sources);
@@ -2263,6 +2380,8 @@ export const needsListingsCyrillic = (segments: Segment[]): boolean => {
 const FILE_NOT_FOUND = [
     /File [`']([^`']+)' not found/,
     /Unable to load picture or PDF file '([^']+)'/,
+    // GH-379: так TeX говорит о файле из \input без LaTeX-обёртки
+    /I can't find file [`']([^`']+)'/,
 ];
 
 const missingFileOf = (message: string): string | undefined =>

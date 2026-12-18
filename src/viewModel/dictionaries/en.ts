@@ -299,6 +299,16 @@ export const en: Translations = {
         fix_escape_underscore: 'Replace with \\_',
         fix_remove_blank_lines_in_math: 'Remove blank lines',
         fix_add_xcolor_table: 'Add the table option to xcolor',
+        input_parentheses:
+            '\\input and \\include take the file name in curly braces ({place}): with round brackets TeX looks for a file with brackets in its name and does not find it.',
+        tag_outside_display:
+            '\\tag works only in a display formula ({place}); inside inline $…$ it fails too. Wrap the line in \\[…\\] or in \\begin{equation}…\\end{equation}.',
+        babel_luatex_options:
+            'The babel options bidi=basic and onchar ({place}) exist only in LuaLaTeX, and Labkeeper builds with pdfLaTeX and XeLaTeX. Remove these options: Russian and English work without them.',
+        truncated_document:
+            'The code seems to be copied only in part ({place}): the last line is cut off and the document ends before \\end{document}. Paste the whole code.',
+        fix_input_braces: 'Replace the brackets with {}',
+        fix_remove_babel_luatex_options: 'Remove LuaLaTeX options',
     },
     latex_compiler: {
         label: 'LaTeX compiler',

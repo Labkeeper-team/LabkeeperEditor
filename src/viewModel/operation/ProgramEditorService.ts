@@ -83,6 +83,8 @@ import {
     escapeTextUnderscores,
     removeBlankLinesInMath,
     XCOLOR_TABLE_LINE,
+    parenthesesToBraces,
+    removeBabelLuatexOptions,
 } from '../utils/latexHints.ts';
 
 /** Вставок в сегмент в аналитике не больше трёх в минуту: зажатый Ctrl+V залил бы ленту событий */
@@ -1039,6 +1041,9 @@ export class ProgramEditorService {
             // GH-375
             escape_underscore: escapeTextUnderscores,
             remove_blank_lines_in_math: removeBlankLinesInMath,
+            // GH-379
+            input_braces: parenthesesToBraces,
+            remove_babel_luatex_options: removeBabelLuatexOptions,
             replace_file_name: (text) =>
                 hint.file && hint.suggestion
                     ? replaceFileReferences(text, {
