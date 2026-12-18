@@ -12,18 +12,24 @@ import {
 import { InfoIcon, WarningIcon } from '../../../../icons';
 import {
     segmentsHaveOwnDocument,
+    splitTexDocument,
     texEntryNoteKind,
     texIncludeLine,
 } from '../../../../../viewModel/utils/texEntryPoint.ts';
 
 const BEGIN_DOCUMENT = '\\begin{document}';
+const DOCUMENT_CLASS = '\\documentclass';
 
-/** Текст словаря, где {input} и {begin} показываются кодом */
+/** Текст словаря, где {input}, {begin} и {class} показываются кодом */
 const withCode = (text: string, input: string) =>
-    text.split(/(\{input\}|\{begin\})/).map((part, index) =>
-        part === '{input}' || part === '{begin}' ? (
+    text.split(/(\{input\}|\{begin\}|\{class\})/).map((part, index) =>
+        part === '{input}' || part === '{begin}' || part === '{class}' ? (
             <code key={index} className="tex-entry-note__code">
-                {part === '{input}' ? input : BEGIN_DOCUMENT}
+                {part === '{input}'
+                    ? input
+                    : part === '{begin}'
+                      ? BEGIN_DOCUMENT
+                      : DOCUMENT_CLASS}
             </code>
         ) : (
             <Fragment key={index}>{part}</Fragment>
@@ -63,10 +69,14 @@ export const TexEntryNote = ({ file }: { file: string }) => {
             ),
         [program, files, file, fileText]
     );
-    // GH-319: перенести документ можно, только если у сегментов нет своей преамбулы
+    // GH-319: перенести документ можно, только если у сегментов нет своей преамбулы.
+    // GH-343: и если в файле есть, что переносить: с одним \documentclass без
+    // \begin{document} тела нет
     const canMove = useMemo(
-        () => !segmentsHaveOwnDocument(program?.segments ?? []),
-        [program]
+        () =>
+            !segmentsHaveOwnDocument(program?.segments ?? []) &&
+            splitTexDocument(fileText) !== null,
+        [program, fileText]
     );
 
     // в проекте Markdown LaTeX не компилируется, сегментам там нечего подключать

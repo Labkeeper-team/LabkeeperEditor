@@ -1333,3 +1333,107 @@ describe('GH-349: русская буква в label=', () => {
         });
     });
 });
+
+// GH-343: целый документ, подключённый файлом, и пустые сегменты рядом с .tex
+describe('whole document in a project file', () => {
+    const MAIN = [
+        '\\documentclass{article}',
+        '\\begin{document}',
+        'Main text',
+        '\\input{final.tex}',
+        '\\end{document}',
+    ].join('\n');
+    const preambleError = (latexFile?: string) =>
+        ({
+            code: 700,
+            payload: {
+                segmentId: latexFile ? null : 1,
+                line: 1,
+                latexErrorMessage: 'LaTeX Error: Can be used only in preamble.',
+                ...(latexFile ? { latexFile } : {}),
+            },
+        }) as unknown as CompileErrorResult;
+
+    test('the hint names the included file, not the segment', () => {
+        const found = detectLatexHints({
+            segments: latex(MAIN),
+            errors: [preambleError('final.tex')],
+            files: ['final.tex', 'fig.png'],
+        });
+
+        expect(found).toContainEqual(
+            expect.objectContaining({
+                kind: 'full_document_input',
+                fix: 'open_file',
+                file: 'final.tex',
+                segment: 1,
+                line: 4,
+            })
+        );
+        expect(kinds(found)).not.toContain('preamble_in_body');
+    });
+
+    test('without a file in the error the only included project file is named', () => {
+        const found = detectLatexHints({
+            segments: latex(MAIN.replace('final.tex', 'final')),
+            errors: [preambleError()],
+            files: ['final.tex'],
+        });
+
+        expect(found).toContainEqual(
+            expect.objectContaining({
+                kind: 'full_document_input',
+                file: 'final.tex',
+            })
+        );
+    });
+
+    test('a preamble written in the segment body is still about the segment', () => {
+        const found = detectLatexHints({
+            segments: latex(
+                '\\documentclass{article}\n\\begin{document}\n\\usepackage{x}\n\\end{document}'
+            ),
+            errors: [preambleError()],
+            files: ['final.tex'],
+        });
+
+        expect(kinds(found)).toContain('preamble_in_body');
+        expect(kinds(found)).not.toContain('full_document_input');
+    });
+
+    test('empty segments beside a .tex file warn about a blank document', () => {
+        for (const segments of [[], latex(''), latex('% only a comment\n')]) {
+            expect(
+                detectLatexHints({
+                    segments,
+                    errors: [],
+                    files: ['thesis.tex', 'fig.png'],
+                })
+            ).toEqual([
+                {
+                    kind: 'empty_document',
+                    fix: 'open_file',
+                    file: 'thesis.tex',
+                },
+            ]);
+        }
+    });
+
+    test('no warning with text in the segments, without .tex or with main.tex', () => {
+        for (const [segments, files] of [
+            [latex('Text'), ['thesis.tex']],
+            [latex(''), ['fig.png']],
+            [latex(''), ['main.tex', 'part.tex']],
+        ] as const) {
+            expect(
+                kinds(
+                    detectLatexHints({
+                        segments: [...segments],
+                        errors: [],
+                        files: [...files],
+                    })
+                )
+            ).not.toContain('empty_document');
+        }
+    });
+});

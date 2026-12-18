@@ -57,10 +57,17 @@ const withoutComment = (line: string): string =>
 
 const BEGIN_DOCUMENT = /\\begin\s*\{document\}/;
 const END_DOCUMENT = /\\end\s*\{document\}/;
+const DOCUMENT_CLASS = /\\documentclass(?![A-Za-z@])/;
 
-/** GH-319: целый документ, а не часть: в нём есть \begin{document} */
-export const isFullTexDocument = (text: string): boolean =>
-    BEGIN_DOCUMENT.test(latexCode(text));
+/**
+ * GH-319: целый документ, а не часть: в нём есть \begin{document}. GH-343:
+ * или свой \documentclass: такой файл тоже ни вставить в сегмент, ни
+ * подключить через \input
+ */
+export const isFullTexDocument = (text: string): boolean => {
+    const code = latexCode(text);
+    return BEGIN_DOCUMENT.test(code) || DOCUMENT_CLASS.test(code);
+};
 
 /** Есть ли у сегментов своя преамбула с \begin{document} */
 export const segmentsHaveOwnDocument = (

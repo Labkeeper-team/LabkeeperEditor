@@ -147,7 +147,7 @@ test('tex-entry-note-moves-a-whole-document-into-the-segments', async ({
         .click();
 
     await expect(note(page)).toContainText(
-        'This file is a whole document: it has \\begin{document}.'
+        'This file is a whole document: it already has \\documentclass and its own preamble.'
     );
     await expect(
         note(page).getByRole('button', { name: 'Include' })
