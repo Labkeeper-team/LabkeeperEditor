@@ -26,6 +26,7 @@ const createRpi = () => {
 jest.mock('../../../constants.ts', () => ({
     URLS: {
         compile: '/api/v4/public/compile',
+        editorConfig: '/api/v4/public/editor/config',
         compilePdf: '/api/v4/public/compile/pdf',
         compileProject: '/api/v4/public/project/{id}/compile',
         compileProjectPdf: '/api/v4/public/project/{id}/compile/pdf',
@@ -404,6 +405,13 @@ const RPI_CASES: RpiCase[] = [
         scoped: false,
         expects423: false,
         call: (rpi) => rpi.recognizeSpeechRequest(PCM_RECORDING, 'ru-RU'),
+    },
+    {
+        method: 'getEditorConfigRequest',
+        source: 'editor',
+        scoped: false,
+        expects423: false,
+        call: (rpi) => rpi.getEditorConfigRequest(),
     },
     {
         method: 'getBillingPricingRequest',

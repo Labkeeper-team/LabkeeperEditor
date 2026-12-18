@@ -16,6 +16,7 @@ import {
     ProjectTemplate,
     ProjectType,
     UserInfo,
+    EditorConfig,
 } from '../../../model/domain.ts';
 
 import { Language } from '../../../viewModel/dictionaries';
@@ -83,6 +84,8 @@ interface SettingsState {
     showContactModal: boolean;
     /** GH-322: окно о превышенной квоте */
     quotaNotice: QuotaNotice | null;
+    /** GH-354: преамбулы и концовка LaTeX с сервера, пока не пришли null */
+    editorConfig: EditorConfig | null;
     /** GH-322: письмо в поддержку, которое окно квоты кладёт в форму связи */
     contactDraft: { subject: string; body: string } | null;
     showPrivacyPolicyAcceptanceModal: boolean;
@@ -396,6 +399,7 @@ export const settingsInitialState: SettingsState = {
     showHotkeysHelp: false,
     showContactModal: false,
     quotaNotice: null,
+    editorConfig: null,
     contactDraft: null,
     showPrivacyPolicyAcceptanceModal: false,
     showCrossBorderConsentModal: false,

@@ -343,7 +343,9 @@ test('фильтр показывает только темы каталога, 
 
 /** Где элемент внутри страницы, без учёта прокрутки: клик сам докручивает до карточки */
 const offsetInPage = (page: Page, selector: string) =>
-    page.evaluate((target) => {
+    page.evaluate(async (target) => {
+        // со шрифтом-заменой строки на 1-2 px ниже ростом: замер до загрузки шрифта расходился с замером после
+        await document.fonts.ready;
         const content = document.querySelector('.new-project__content')!;
         return Math.round(
             document.querySelector(target)!.getBoundingClientRect().top -

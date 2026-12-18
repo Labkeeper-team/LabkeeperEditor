@@ -148,6 +148,38 @@ test('header card follows the selected LaTeX engine', async ({ page }) => {
     await expect(header).not.toContainText('T2A');
 });
 
+// GH-354: карточки вставляют преамбулу и концовку, которые отдал сервер
+test('header and footer cards insert what the server config gives', async ({
+    page,
+}) => {
+    await page.route('**/api/v4/public/editor/config', (route) =>
+        route.fulfill({
+            json: {
+                latex: {
+                    preamble: {
+                        pdflatex:
+                            '\\documentclass{article}\n% server pdflatex\n\\usepackage{float}\n\\begin{document}\n',
+                        xelatex:
+                            '\\documentclass{article}\n% server xelatex\n\\begin{document}\n',
+                    },
+                    footer: '% server footer\n\\end{document}',
+                },
+            },
+        })
+    );
+    await openProject(page, 'latex', undefined, BODY_ONLY_PROGRAM);
+    const footerCard = page.locator('.latex-footer-segment');
+    await expect(footerCard).toContainText('% server footer');
+
+    await page.locator('.latex-header-segment').click();
+    const editors = page.locator('.segment-editor-container .cm-content');
+    await expect(editors.first()).toContainText('% server pdflatex');
+    await expect(editors.first()).toContainText('\\usepackage{float}');
+
+    await footerCard.click();
+    await expect(editors.last()).toContainText('% server footer');
+});
+
 test('в markdown-проекте выбора движка нет', async ({ page }) => {
     await openProject(page, 'markdown');
     await openSettings(page);

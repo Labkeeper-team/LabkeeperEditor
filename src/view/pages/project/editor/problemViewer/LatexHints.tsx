@@ -69,6 +69,9 @@ export const LatexHints = () => {
     const isCompiling = useSelector(
         (state: StorageState) => state.settings.isCompiling
     );
+    const editorConfig = useSelector(
+        (state: StorageState) => state.settings.editorConfig
+    );
 
     const files = useSelector(useFileInFileManager);
     // GH-340: похожий файл ищется среди файлов человека, системные не в счёт
@@ -145,7 +148,8 @@ export const LatexHints = () => {
                                               hint,
                                               header: latexHeaderFor(
                                                   program?.parameters
-                                                      .latexCompiler
+                                                      .latexCompiler,
+                                                  editorConfig
                                               ),
                                           })
                                       )

@@ -244,6 +244,18 @@ export const PROJECT_TAG_MAX_LENGTH = 32;
 export const PROJECT_TAGS_MAX_COUNT = 10;
 
 /**
+ * GH-354: настройки редактора с сервера: автопреамбулы LaTeX под оба
+ * движка и концовка документа. Так карточки «LaTeX заголовок» и «LaTeX
+ * футер» вставляют то же, что сервер подставляет сам
+ */
+export interface EditorConfig {
+    latex: {
+        preamble: { pdflatex: string; xelatex: string };
+        footer: string;
+    };
+}
+
+/**
  * Проект в списке, без программы. Поля после lastModified сервер присылает
  * всегда, но старые ответы и моки их не знают, поэтому они необязательны
  */

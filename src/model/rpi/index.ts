@@ -12,6 +12,7 @@ import {
     ProjectTemplate,
     ProjectType,
     UserInfo,
+    EditorConfig,
 } from '../domain.ts';
 import { VoiceRecording } from '../voice.ts';
 
@@ -402,6 +403,8 @@ export interface Rpi {
     setProjectLockedListener(listener: ProjectLockedListener | null): void;
 
     getBillingPricingRequest(): Promise<RequestResult<BillingPricingResponse>>;
+    /** GH-354: преамбулы и концовка LaTeX, как их подставляет сервер */
+    getEditorConfigRequest(): Promise<RequestResult<EditorConfig>>;
 
     createBillingPurchaseRequest(
         tokenPriceId: string
@@ -503,6 +506,15 @@ export const mockRpi = (): Rpi => {
         acceptCrossBorderDataTransferPolicyRequest: () => {
             throw new Error('Not implemented');
         },
+        // в опытах сервер настроек не отдаёт: карточки берут запасные тексты
+        getEditorConfigRequest: () =>
+            Promise.resolve({
+                code: 404,
+                body: undefined as unknown as EditorConfig,
+                isOk: false,
+                isUnauth: false,
+                isForbidden: false,
+            }),
         getBillingPricingRequest: () =>
             Promise.resolve({
                 code: 200,

@@ -152,6 +152,7 @@ import {
     setShowPrivacyPolicyAcceptanceModal,
     setShowCrossBorderConsentModal,
     setQuotaNotice,
+    setEditorConfig,
     setShowSearch,
     setTourVisibility,
     setCurrentFolderPath,
@@ -564,6 +565,9 @@ export const createViewModelStateFromStore = (
             setShowCrossBorderConsentModal: (v) =>
                 store.dispatch(setShowCrossBorderConsentModal(v)),
             quotaNotice: () => store.getState().settings.quotaNotice,
+            editorConfig: () => store.getState().settings.editorConfig,
+            setEditorConfig: (config) =>
+                store.dispatch(setEditorConfig(config)),
             setQuotaNotice: (notice) => store.dispatch(setQuotaNotice(notice)),
             setCaptchaBypassToken: (token) =>
                 store.dispatch(setCaptchaBypassToken(token)),
