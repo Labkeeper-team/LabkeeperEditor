@@ -30,7 +30,11 @@ import { SearchService } from '../domain/SearchService.ts';
 import { HunkService } from './HunkService.ts';
 import { EditingLockService } from '../domain/EditingLockService.ts';
 import { segmentCreateEvent, trackEvent } from '../utils/observerContext.ts';
-import { LatexHint, latexHintDetails } from '../utils/latexHints.ts';
+import {
+    cyrillicFontsForXelatex,
+    LatexHint,
+    latexHintDetails,
+} from '../utils/latexHints.ts';
 import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
 import { ProjectListWrites } from '../domain/ProjectListWrites.ts';
 import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
@@ -586,11 +590,23 @@ export class ProjectPageService {
         if (this.editingLock.rejectEdit()) {
             return;
         }
+        this.programService.changeLatexCompiler('xelatex');
+        // своя преамбула с fontspec без шрифта: шрифт по умолчанию без
+        // кириллицы, и без этого сборка упала бы на вторую подсказку
+        const fonts = cyrillicFontsForXelatex(
+            this.programService.getCurrentProgram().segments
+        );
+        if (fonts) {
+            this.programService.changeSegmentTextByPositionIndex(
+                fonts.index,
+                fonts.text
+            );
+        }
         this.track(Events.EVENT_LATEX_COMPILER_CHANGED, {
             compiler: 'xelatex',
             source: 'error_hint',
+            cyrillic_fonts_added: fonts !== null,
         });
-        this.programService.changeLatexCompiler('xelatex');
         this.hunkService.acceptProjectParameterHunks();
         this.repository.ideViewModelRepository.markProgramChanged();
         this.ideService.onProgramUpdated();

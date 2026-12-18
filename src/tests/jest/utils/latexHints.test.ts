@@ -7,6 +7,7 @@ import {
     addArraybackslash,
     asbukCounterLines,
     closeUnclosedEnvironment,
+    cyrillicFontsForXelatex,
     describeLatexHint,
     detectLatexHints,
     escapeBracketsAfterBreak,
@@ -1997,6 +1998,42 @@ describe('four more frequent errors', () => {
         );
         expect(kinds(found)).not.toContain('truncated_document');
         expect(kinds(found)).toContain('unbalanced_braces');
+    });
+});
+
+// Переход на XeLaTeX кнопкой: своя преамбула с fontspec получает шрифт с кириллицей
+describe('cyrillic fonts on the switch to XeLaTeX', () => {
+    const preamble = (lines: string) =>
+        `\\documentclass{article}\n${lines}\n\\begin{document}\nПривет\n\\end{document}`;
+
+    test('fontspec without a font gets the CMU fonts of the server header', () => {
+        const fonts = cyrillicFontsForXelatex(
+            latex(
+                preamble('\\usepackage[T2A]{fontenc}\n\\usepackage{fontspec}')
+            )
+        );
+        expect(fonts).toEqual({
+            index: 0,
+            text: preamble(
+                '\\usepackage[T2A]{fontenc}\n\\usepackage{fontspec}\n\\setmainfont{CMU Serif}\n\\setsansfont{CMU Sans Serif}\n\\setmonofont{CMU Typewriter Text}'
+            ),
+        });
+    });
+
+    test('nothing to add with a font set, without Cyrillic or without own preamble', () => {
+        expect(
+            cyrillicFontsForXelatex(
+                latex(preamble('\\usepackage{fontspec}\n\\setmainfont{Arial}'))
+            )
+        ).toBeNull();
+        expect(
+            cyrillicFontsForXelatex(
+                latex(
+                    '\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}\nHello\n\\end{document}'
+                )
+            )
+        ).toBeNull();
+        expect(cyrillicFontsForXelatex(latex('Привет'))).toBeNull();
     });
 });
 

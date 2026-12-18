@@ -126,6 +126,11 @@ test('после ошибки fontspec кнопка переключает пр�
     expect(
         saved.some((body) => body.includes('"latexCompiler":"xelatex"'))
     ).toBe(true);
+    // своя преамбула с fontspec без шрифта: шрифт с кириллицей ставится сразу,
+    // и вторая сборка обходится без подсказки о шрифтах
+    expect(
+        saved.some((body) => body.includes('\\\\setmainfont{CMU Serif}'))
+    ).toBe(true);
     await expect(hint(page)).toHaveCount(0);
     await expect(page.locator('.header-problem-title')).toHaveText(
         'Problems(0)'
