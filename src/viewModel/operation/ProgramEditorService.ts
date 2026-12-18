@@ -268,19 +268,16 @@ export class ProgramEditorService {
                     thisCopy.repository.settingsViewModelRepository.setShowFileManager(
                         true
                     );
+                    // загрузку показывает менеджер файлов. GH-351: редактор на это
+                    // время не подменяется спиннером, иначе сегменты пересоздаются и
+                    // список прыгает к началу и обратно
                     thisCopy.repository.ideViewModelRepository.setGetFilesRequestState(
-                        'loading'
-                    );
-                    thisCopy.repository.ideViewModelRepository.setGetProjectRequestState(
                         'loading'
                     );
                     const res = await thisCopy.rpi.uploadFileRequest(
                         formData,
                         project.projectId,
                         name
-                    );
-                    thisCopy.repository.ideViewModelRepository.setGetProjectRequestState(
-                        'ok'
                     );
 
                     if (res.isOk && kind === 'project_file') {
