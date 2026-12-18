@@ -243,20 +243,25 @@ export const collapseRepeatedErrors = (
     return rows;
 };
 
-/** Текст для поля запроса агента: по строке на ошибку, с местом */
+/**
+ * Текст для поля запроса агента: по строке на ошибку, с местом. GH-355:
+ * повторы схлопываются, как в панели: одна строка на месте первой и число
+ * повторов. Каскад из десятков одинаковых ошибок раздувал запрос и его цену
+ */
 export const compileErrorsPrompt = (
     errors: CompileErrorResult[],
     dictionary: Translations
 ): string => {
     const lines = groupCompileErrors(errors).flatMap((group) =>
-        group.errors.map((error) => {
+        collapseRepeatedErrors(group.errors).map(({ error, count }) => {
             const place = [
                 describeErrorGroup(group, dictionary),
                 describeErrorLine(error.payload, dictionary),
             ]
                 .filter(Boolean)
                 .join(', ');
-            return `- ${place}: ${describeCompileError(error, dictionary)}`;
+            const repeats = count > 1 ? ` (×${count})` : '';
+            return `- ${place}: ${describeCompileError(error, dictionary)}${repeats}`;
         })
     );
     return [dictionary.agent_chat.errors_prompt, ...lines].join('\n');
