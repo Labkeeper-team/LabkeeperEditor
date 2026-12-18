@@ -14,7 +14,12 @@ import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch, StorageState } from '../../../../store';
 import { useDictionary } from '../../../../store/selectors/translations';
 import { controller } from '../../../../../main.tsx';
-import { AGENT_ITERATION_OPTIONS } from '../../../../../model/rpi/agentSocket.ts';
+import {
+    AGENT_ITERATION_OPTIONS,
+    AGENT_TOKEN_OPTIONS,
+    GUEST_AGENT_ITERATIONS,
+    GUEST_AGENT_MAX_TOKENS,
+} from '../../../../../model/rpi/agentSocket.ts';
 import { SegmentedControl } from '../../../../components/segmentedControl';
 import { CloseIcon, CodeSettingsIcon } from '../../../../icons';
 import { setSkipCheckpointRevertConfirm } from '../../../../store/slices/persistence';
@@ -101,9 +106,33 @@ export const AgentSettings = ({
 }) => {
     const dispatch = useDispatch<AppDispatch>();
     const dictionary = useSelector(useDictionary);
-    const iterations = useSelector(
+    const savedIterations = useSelector(
         (state: StorageState) => state.persistence.agentIterations
     );
+    // GH-348: гостю сервер даёт свои лимиты, их и показываем, а большие после входа
+    const isAuthenticated = useSelector(
+        (state: StorageState) => state.user.isAuthenticated
+    );
+    const iterations = isAuthenticated
+        ? savedIterations
+        : GUEST_AGENT_ITERATIONS;
+    const iterationOptions = isAuthenticated
+        ? AGENT_ITERATION_OPTIONS
+        : [GUEST_AGENT_ITERATIONS];
+    const formatTokens = (value: number) => `${Math.round(value / 1000)}k`;
+    const iterationsHint = isAuthenticated
+        ? dictionary.agent_chat.max_iterations_hint
+        : dictionary.agent_chat.guest_limits_hint
+              .replace('{iterations}', String(GUEST_AGENT_ITERATIONS))
+              .replace('{tokens}', formatTokens(GUEST_AGENT_MAX_TOKENS))
+              .replace(
+                  '{maxIterations}',
+                  String(Math.max(...AGENT_ITERATION_OPTIONS))
+              )
+              .replace(
+                  '{maxTokens}',
+                  formatTokens(Math.max(...AGENT_TOKEN_OPTIONS))
+              );
     const compilationAllowed = useSelector(
         (state: StorageState) => state.persistence.agentCompilationAllowed
     );
@@ -270,16 +299,14 @@ export const AgentSettings = ({
                         </SettingsSection>
                         <SettingsSection
                             title={dictionary.agent_chat.max_iterations}
-                            hint={dictionary.agent_chat.max_iterations_hint}
+                            hint={iterationsHint}
                         >
                             <SegmentedControl
                                 ariaLabel={dictionary.agent_chat.max_iterations}
-                                options={AGENT_ITERATION_OPTIONS.map(
-                                    (value) => ({
-                                        value,
-                                        label: String(value),
-                                    })
-                                )}
+                                options={iterationOptions.map((value) => ({
+                                    value,
+                                    label: String(value),
+                                }))}
                                 value={iterations}
                                 disabled={isRunning}
                                 onChange={(value) =>

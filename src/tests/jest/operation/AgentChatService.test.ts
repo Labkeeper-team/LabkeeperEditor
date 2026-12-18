@@ -226,6 +226,24 @@ test('guest-agent-start-sends-the-saved-compilation-setting', async () => {
     });
 });
 
+// GH-348: гостю сервер своих 500 итераций и 100 000 токенов не даёт
+test('guest-agent-start-sends-the-guest-limits-not-the-saved-ones', async () => {
+    const ctx = setup(false);
+    const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+    ctx.repository.chatViewModelRepository.setInput('сделай');
+
+    await ctx.agentChatService.onPromptSubmit();
+
+    expect(ctx.agentSocketState.started).toMatchObject({
+        numberIterations: 10,
+        maxTokens: 20000,
+    });
+    expect(onEvent).toHaveBeenCalledWith(
+        Events.EVENT_AGENT_STARTED,
+        expect.objectContaining({ iterations: 10, max_tokens: 20000 })
+    );
+});
+
 test('agent-run-mode-toggle-sends-ask-and-back', async () => {
     const ctx = setup();
     const onEvent = jest.spyOn(ctx.observerService, 'onEvent');

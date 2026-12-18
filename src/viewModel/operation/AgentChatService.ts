@@ -7,6 +7,8 @@ import {
     AgentSession,
     AgentSocket,
     AgentStopReason,
+    GUEST_AGENT_ITERATIONS,
+    GUEST_AGENT_MAX_TOKENS,
 } from '../../model/rpi/agentSocket.ts';
 import {
     Events,
@@ -193,12 +195,25 @@ export class AgentChatService {
         return false;
     };
 
+    /** GH-348: у гостя лимиты сервера, а не сохранённые для вошедшего */
+    private runLimits(): { iterations: number; maxTokens: number } {
+        const persistence = this.repository.persistenceViewModelRepository;
+        return this.repository.userViewModelRepository.isAuthenticated()
+            ? {
+                  iterations: persistence.agentIterations(),
+                  maxTokens: persistence.agentMaxTokens(),
+              }
+            : {
+                  iterations: GUEST_AGENT_ITERATIONS,
+                  maxTokens: GUEST_AGENT_MAX_TOKENS,
+              };
+    }
+
     private agentSettings() {
+        const limits = this.runLimits();
         return {
-            max_tokens:
-                this.repository.persistenceViewModelRepository.agentMaxTokens(),
-            iterations:
-                this.repository.persistenceViewModelRepository.agentIterations(),
+            max_tokens: limits.maxTokens,
+            iterations: limits.iterations,
             compilation_allowed:
                 this.repository.persistenceViewModelRepository.agentCompilationAllowed(),
             mode: this.runMode(),
@@ -578,12 +593,11 @@ export class AgentChatService {
         this.runStartHunks = this.knownHunks;
         this.track(Events.EVENT_AGENT_STARTED, this.agentSettings());
 
+        const limits = this.runLimits();
         const params = {
             prompt,
-            numberIterations:
-                this.repository.persistenceViewModelRepository.agentIterations(),
-            maxTokens:
-                this.repository.persistenceViewModelRepository.agentMaxTokens(),
+            numberIterations: limits.iterations,
+            maxTokens: limits.maxTokens,
             compilationAllowed:
                 this.repository.persistenceViewModelRepository.agentCompilationAllowed(),
             mode,

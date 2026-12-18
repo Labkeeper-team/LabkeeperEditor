@@ -557,6 +557,8 @@ export interface Translations {
         max_iterations: string;
         context_size_hint: string;
         max_iterations_hint: string;
+        /** GH-348: у гостя свои лимиты сервера, после входа они выше */
+        guest_limits_hint: string;
         compilation: string;
         compilation_allowed: string;
         compilation_allowed_hint: string;

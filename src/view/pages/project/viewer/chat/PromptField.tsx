@@ -6,7 +6,10 @@ import classNames from 'classnames';
 import { AppDispatch, StorageState } from '../../../../store';
 import { useDictionary } from '../../../../store/selectors/translations';
 import { controller } from '../../../../../main.tsx';
-import { AGENT_TOKEN_OPTIONS } from '../../../../../model/rpi/agentSocket.ts';
+import {
+    AGENT_TOKEN_OPTIONS,
+    GUEST_AGENT_MAX_TOKENS,
+} from '../../../../../model/rpi/agentSocket.ts';
 import { SegmentedControl } from '../../../../components/segmentedControl';
 import { promptEditorExtensions } from './promptEditorExtensions.ts';
 import { useIsMobile } from '../../../../hooks/useMobile';
@@ -64,9 +67,17 @@ export const PromptField = ({ isEmpty }: { isEmpty: boolean }) => {
     const requestState = useSelector(
         (state: StorageState) => state.chat.requestState
     );
-    const maxTokens = useSelector(
+    const savedMaxTokens = useSelector(
         (state: StorageState) => state.persistence.agentMaxTokens
     );
+    // GH-348: гостю сервер даёт свой контекст, его и показываем
+    const isAuthenticated = useSelector(
+        (state: StorageState) => state.user.isAuthenticated
+    );
+    const maxTokens = isAuthenticated ? savedMaxTokens : GUEST_AGENT_MAX_TOKENS;
+    const tokenOptions = isAuthenticated
+        ? AGENT_TOKEN_OPTIONS
+        : [GUEST_AGENT_MAX_TOKENS];
     const runMode = useSelector(
         (state: StorageState) => state.persistence.agentRunMode
     );
@@ -188,7 +199,7 @@ export const PromptField = ({ isEmpty }: { isEmpty: boolean }) => {
                     </span>
                     <SegmentedControl
                         ariaLabel={dictionary.agent_chat.context_size}
-                        options={AGENT_TOKEN_OPTIONS.map((value) => ({
+                        options={tokenOptions.map((value) => ({
                             value,
                             label: formatTokens(value),
                         }))}
