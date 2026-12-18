@@ -91,6 +91,9 @@ export type AgentPdfScrollResult =
 
 const LATEX_DOCUMENT_END = '\\end{document}';
 
+/** Сегмент в конец добавил сам человек кнопкой или сочетанием: он ждёт курсор в новом сегменте */
+const SEGMENT_ADDED_BY_PERSON = ['add_block', 'hotkey'];
+
 export class ProgramEditorService {
     repository: ViewModelRepository;
     rpi: Rpi;
@@ -1605,10 +1608,21 @@ export class ProgramEditorService {
         this.trackSegmentAdded(type, source);
         this.programService.addSegmentToLastPosition(type);
         this.repository.ideViewModelRepository.markProgramChanged();
-        this.repository.ideViewModelRepository.setActiveSegmentIndex(
-            this.programService.getCurrentProgram().segments.length
-        );
+        // GH-367: новый сегмент последний. Раньше активным ставился несуществующий
+        // за ним, и пустой сегмент оставался без курсора
+        const added =
+            this.programService.getCurrentProgram().segments.length - 1;
+        this.ideService.setActiveSegmentIndexAndPreviousSegmentIndex(added);
         this.ideService.onProgramUpdated();
+        if (SEGMENT_ADDED_BY_PERSON.includes(source)) {
+            // курсор в новый сегмент, как у кнопки между сегментами: прокрутку к нему ведёт фокус
+            this.repository.ideViewModelRepository.setEditorNavigationTarget({
+                segmentIndex: added,
+                line: 1,
+            });
+            return;
+        }
+        // сегмент добавила правка, а человек остаётся там, где работал
         this.repository.scrollEditorToBottom();
     };
 }

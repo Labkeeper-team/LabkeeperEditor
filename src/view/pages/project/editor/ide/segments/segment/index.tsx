@@ -109,6 +109,18 @@ const SEGMENT_CM_SPELLCHECK_OFF = EditorView.contentAttributes.of({
 
 const setDecorationsEffect = StateEffect.define<DecorationSet>();
 
+/**
+ * GH-367: подсказка пустого сегмента. Рисует её CSS из атрибута, а не виджет
+ * в строке, как placeholder CodeMirror: тот попадал бы в текст сегмента, и его
+ * читали бы опыты и копирование
+ */
+const emptySegmentPlaceholder = (text: string) =>
+    EditorView.contentAttributes.of((view) =>
+        view.state.doc.length === 0
+            ? { 'data-placeholder': text, 'aria-placeholder': text }
+            : null
+    );
+
 const NO_SEGMENTS: Segment[] = [];
 
 // своя поправка тоже идёт с ExternalChange, и без метки защита отвечала бы сама себе
@@ -880,6 +892,22 @@ export const SegmentEditor = memo(
             }
         }, [segmentType]);
 
+        // GH-367: пустой сегмент подсказывает, что в него писать. У схем своего
+        // редактора нет, и без подсказки не понять, что сюда вставлять
+        const placeholderText =
+            segmentType && segmentType in dictionary.segment_placeholder
+                ? dictionary.segment_placeholder[
+                      segmentType as keyof typeof dictionary.segment_placeholder
+                  ]
+                : undefined;
+        const placeholderExtension = useMemo(
+            () =>
+                placeholderText && !projectIsReadonly
+                    ? emptySegmentPlaceholder(placeholderText)
+                    : null,
+            [placeholderText, projectIsReadonly]
+        );
+
         const contentAttrsExtension = useMemo(
             () =>
                 segment?.type === 'md' ||
@@ -931,6 +959,7 @@ export const SegmentEditor = memo(
                 segmentSelectionGutterFix,
                 latexPasteFilter,
                 wrongTypePasteWatcher,
+                placeholderExtension,
                 // Держим contentAttributes последним, чтобы не дать языковым
                 // extension'ам (например TeX) переопределить spellcheck.
                 contentAttrsExtension,
@@ -950,6 +979,7 @@ export const SegmentEditor = memo(
             segmentSelectionGutterFix,
             latexPasteFilter,
             wrongTypePasteWatcher,
+            placeholderExtension,
             contentAttrsExtension,
         ]);
 

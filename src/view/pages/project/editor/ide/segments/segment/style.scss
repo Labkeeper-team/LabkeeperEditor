@@ -398,3 +398,21 @@ $segment-editor-min-height: 80px;
         color: $blue-10;
     }
 }
+
+// GH-367: подсказка пустого сегмента из атрибута: в текст сегмента она не
+// попадает и вёрстку строки не сдвигает
+.segment-editor-container .cm-content[data-placeholder] {
+    position: relative;
+
+    &::before {
+        content: attr(data-placeholder);
+        position: absolute;
+        left: 0;
+        // справа значок типа сегмента и меню, текст подсказки под них не заходит
+        right: 150px;
+        padding: 0 2px 0 6px;
+        color: #9aa0a6;
+        white-space: pre-wrap;
+        pointer-events: none;
+    }
+}

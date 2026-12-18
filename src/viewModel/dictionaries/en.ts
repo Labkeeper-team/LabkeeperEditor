@@ -41,6 +41,17 @@ export const en: Translations = {
         drawio: 'draw.io',
     },
 
+    segment_placeholder: {
+        md: 'Markdown text: # Heading, **bold**, formula $x^2$',
+        computational: 'Calculations, one per line, for example a = 2',
+        latex: 'Text and LaTeX commands, for example \\section{Introduction}',
+        asciimath: 'A formula, for example x^2 + y^2 = r^2',
+        mermaid: 'Mermaid diagram code, for example:\nflowchart LR\n  A --> B',
+        plantuml:
+            'PlantUML diagram code, for example:\n@startuml\nA -> B\n@enduml',
+        drawio: 'draw.io diagram XML: in diagrams.net choose Extras → Edit Diagram and paste the whole text here',
+    },
+
     diagram: {
         loading: 'Drawing the diagram',
         failed: 'The diagram could not be drawn',
