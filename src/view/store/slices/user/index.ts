@@ -19,6 +19,7 @@ export const userSlice = createSlice({
             state.crossBorderDataTransferPolicyAccepted =
                 payload.crossBorderDataTransferPolicyAccepted;
             state.tokenBalance = payload.tokenBalance ?? 0;
+            state.known = true;
         },
     },
 });
