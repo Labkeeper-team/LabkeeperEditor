@@ -2974,6 +2974,28 @@ export function fontLines(segments: Segment[], fonts: FontFamily[]): string {
         .join('\n');
 }
 
+/**
+ * Шрифты с кириллицей при переходе на XeLaTeX. Своя преамбула с fontspec, но
+ * без \setmainfont берёт шрифт по умолчанию без кириллицы, и сборка сразу
+ * давала бы вторую подсказку, о шрифтах. Ставятся те же CMU, что в шапке
+ * сервера для XeLaTeX. null, если ставить нечего, в том числе без своей
+ * преамбулы: тогда шрифты задаёт шапка сервера
+ */
+export function cyrillicFontsForXelatex(
+    segments: Segment[]
+): { index: number; text: string } | null {
+    const sources = latexSources(segments);
+    if (
+        !sources.some((source) => CYRILLIC.test(source.text)) ||
+        !sources.some((source) => FONTSPEC_USED.test(source.text)) ||
+        sources.some((source) => /\\setmainfont\b/.test(source.text))
+    ) {
+        return null;
+    }
+    const lines = fontLines(segments, ['main', 'sans', 'mono']);
+    return lines ? insertBeforeBeginDocument(segments, lines) : null;
+}
+
 /** Преамбула для pdfLaTeX: кириллица через T2A или inputenc */
 const PDFLATEX_ENCODING =
     /\\usepackage\s*\[[^\]]*\bT2A\b[^\]]*\]\s*\{fontenc\}|\\usepackage\s*(\[[^\]]*\])?\s*\{inputenc\}/;
