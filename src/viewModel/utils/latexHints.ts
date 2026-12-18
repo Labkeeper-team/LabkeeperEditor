@@ -1065,12 +1065,15 @@ export function detectLatexHints({
     errors,
     compiler,
     files = [],
+    header,
 }: {
     segments: Segment[];
     errors: CompileErrorResult[];
     compiler?: LatexCompiler;
     /** GH-340: пути файлов человека в проекте, чтобы предложить похожий вместо ненайденного */
     files?: readonly string[];
+    /** GH-354: автопреамбула сервера для движка проекта: ею он оборачивает сегменты без своей */
+    header?: string;
 }): LatexHint[] {
     const sources = latexSources(segments);
     // GH-343: в сегментах ничего нет, а текст лежит файлом .tex: PDF выйдет пустым
@@ -1498,10 +1501,12 @@ export function detectLatexHints({
     }
 
     // GH-364: кириллица в скобках индекса ошибки не даёт, а из PDF пропадает,
-    // поэтому её ищем и по коду, если только mathtext не печатает её в формулах
+    // поэтому её ищем и по коду, если только преамбула не печатает её в формулах
     if (compiler !== 'xelatex') {
         const bare = has(messages, /Missing [{}] inserted/);
-        const braced = !usesPackage(sources, 'mathtext');
+        const braced = !(hasOwnPreamble(segments)
+            ? sources.some((source) => printsCyrillicInMath(source.text))
+            : header !== undefined && printsCyrillicInMath(header));
         for (const source of sources) {
             const places = [
                 ...(bare
@@ -1612,6 +1617,16 @@ const usesPackage = (sources: LatexSource[], name: string) =>
         new RegExp(
             String.raw`\\usepackage\s*(\[[^\]]*\])?\s*\{[^}]*\b${name}\b[^}]*\}`
         ).test(source.text)
+    );
+
+/**
+ * GH-364: преамбула печатает кириллицу в формулах. mathtext делает это для
+ * pdfLaTeX, а шрифт формул cyrletters стоит в автопреамбуле XeLaTeX и может
+ * появиться в любой другой
+ */
+const printsCyrillicInMath = (preamble: string): boolean =>
+    /\\usepackage\s*(\[[^\]]*\])?\s*\{[^}]*\bmathtext\b[^}]*\}|\\DeclareSymbolFont\s*\{\s*cyrletters\s*\}/.test(
+        preamble
     );
 
 const AMSSYMB_PACKAGE =

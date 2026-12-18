@@ -99,9 +99,13 @@ export const LatexHints = () => {
                       errors: errors ?? [],
                       compiler: program.parameters.latexCompiler,
                       files: userFiles,
+                      header: latexHeaderFor(
+                          program.parameters.latexCompiler,
+                          editorConfig
+                      ),
                   })
                 : [],
-        [isLatex, program, errors, userFiles]
+        [isLatex, program, errors, userFiles, editorConfig]
     );
 
     // в аналитику каждая подсказка один раз на сборку, а не на каждую букву

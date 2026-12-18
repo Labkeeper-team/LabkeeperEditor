@@ -1587,6 +1587,40 @@ describe('fixes keep formulas and units', () => {
         ).not.toContain('cyrillic_index');
     });
 
+    test('a cyrletters math font prints Cyrillic too: in its own preamble or in the server one', () => {
+        const CYRLETTERS = '\\DeclareSymbolFont{cyrletters}{T2A}{cmr}{m}{it}';
+        const found = (segments: Segment[], header?: string) =>
+            kinds(
+                detectLatexHints({
+                    segments,
+                    errors: [],
+                    compiler: 'pdflatex',
+                    header,
+                })
+            );
+        expect(
+            found(
+                latex(
+                    `${PDFLATEX.replace('\\begin{document}', `${CYRLETTERS}\n\\begin{document}`)}\n$v_{ср}$\n\\end{document}`
+                )
+            )
+        ).not.toContain('cyrillic_index');
+        // без своей преамбулы сегменты оборачивает автопреамбула сервера
+        expect(
+            found(latex('$v_{ср}$'), `\\documentclass{article}\n${CYRLETTERS}`)
+        ).not.toContain('cyrillic_index');
+        expect(found(latex('$v_{ср}$'), '\\documentclass{article}')).toContain(
+            'cyrillic_index'
+        );
+        // своя преамбула заменяет серверную целиком
+        expect(
+            found(
+                latex(`${PDFLATEX}\n$v_{ср}$\n\\end{document}`),
+                `\\documentclass{article}\n${CYRLETTERS}`
+            )
+        ).toContain('cyrillic_index');
+    });
+
     test('a superscript minus and digits become one power, not a lost sign', () => {
         expect(
             replaceUnicodeCharacters('Плотность: $n$ (см⁻³), м² и H₂O', [
