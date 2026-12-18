@@ -39,6 +39,7 @@ const HELD = {
     'сам проект': '/get',
     'список файлов': '/file/list',
     'правки агента': '/hunk',
+    'ответ о пользователе': '/user-info',
 } as const;
 
 async function openWhileLoading(
@@ -67,17 +68,16 @@ async function openWhileLoading(
     let release: () => void = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
     const suffix = path.endsWith('/default') ? '/default' : HELD[held];
+    const isHeld = (url: URL) =>
+        url.pathname.startsWith('/api/') && url.pathname.endsWith(suffix);
+    // только запрос API: адрес самой страницы /project/default тоже кончается на /default
     const asked = page.waitForRequest((request) =>
-        new URL(request.url()).pathname.endsWith(suffix)
+        isHeld(new URL(request.url()))
     );
-    await page.route(
-        (url) =>
-            url.pathname.startsWith('/api/') && url.pathname.endsWith(suffix),
-        async (route) => {
-            await released;
-            await route.fallback();
-        }
-    );
+    await page.route(isHeld, async (route) => {
+        await released;
+        await route.fallback();
+    });
     // после правок агента приложение спрашивает список проектов: экран уже выбран
     const opened = page.waitForResponse('**/public/project/all**');
     await page.goto(path);
@@ -150,6 +150,23 @@ test.describe('телефон', () => {
         await expectStays(page, 'Files');
     });
 
+    // GH-365: до ответа о пользователе isAuthenticated ложно и у вошедшего, и выбор
+    // «Files» уходил в ветку гостя: окно входа, а экран прежний
+    test('вошедший, выбравший Files до ответа о себе, попадает в файлы', async ({
+        page,
+    }) => {
+        const finishLoading = await openWhileLoading(
+            page,
+            true,
+            'ответ о пользователе'
+        );
+        await choose(page, 'Files');
+
+        await finishLoading();
+
+        await expectStays(page, 'Files');
+    });
+
     for (const { compiled, view } of [
         { compiled: false, view: 'AI agent' },
         { compiled: true, view: 'PDF' },
@@ -218,4 +235,35 @@ test('на компьютере остаётся вкладка, выбранн�
 
     await page.waitForTimeout(500);
     await expect(documentTab).toHaveAttribute('aria-selected', 'true');
+});
+
+// GH-365: «Файлы» у гостя открывали окно входа и всё равно уводили на пустой экран файлов
+test.describe('guest taps Files on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test('the login opens and the screen stays where it was', async ({
+        page,
+    }) => {
+        const routeSetup = new RouteSetup(page);
+        await routeSetup.setupGetUserInfoRequest(false);
+        await page.route('**/public/project/default**', (route) =>
+            route.fulfill({ json: project(false) })
+        );
+        await page.goto('/project/default');
+        const toggle = page.locator('.mobile-view-switcher-bar__toggle');
+        await toggle.click();
+        await page.getByRole('option', { name: 'Editor' }).click();
+        await expect(toggle).toHaveText('Editor');
+
+        await toggle.click();
+        await page.getByRole('option', { name: 'Files' }).click();
+
+        const modal = page.locator('.auth-modal');
+        await expect(modal).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(modal).toHaveCount(0);
+        await expect(toggle).toHaveText('Editor');
+        // у гостя пустая программа: на экране редактора кнопки добавления
+        await expect(page.locator('.ide-container')).toBeVisible();
+    });
 });

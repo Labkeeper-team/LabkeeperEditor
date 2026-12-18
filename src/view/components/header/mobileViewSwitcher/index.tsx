@@ -8,7 +8,7 @@ import {
     useIsProjectReadonly,
     useMobileView,
 } from '../../../store/selectors/program';
-import { AppDispatch } from '../../../store';
+import { AppDispatch, StorageState } from '../../../store';
 import { setMobileView, setViewerTab } from '../../../store/slices/settings';
 import { MobileView } from '../../../store/slices';
 import { controller } from '../../../../main.tsx';
@@ -23,6 +23,11 @@ export const MobileViewSwitcher = () => {
     const dictionary = useSelector(useDictionary);
     const mobileView = useSelector(useMobileView);
     const isReadonly = useSelector(useIsProjectReadonly);
+    // гость только тот, о ком сервер уже ответил: выбрать экран вошедший
+    // успевает и раньше, пока isAuthenticated ещё ложно
+    const isGuest = useSelector(
+        (state: StorageState) => state.user.known && !state.user.isAuthenticated
+    );
     const isMobile = useIsMobile();
     const [open, setOpen] = useState(false);
     const barRef = useRef<HTMLDivElement>(null);
@@ -64,6 +69,13 @@ export const MobileViewSwitcher = () => {
     const currentView = views.find((view) => view.id === mobileView);
 
     const onSelectView = (id: MobileView) => {
+        // GH-365: гостю файлы недоступны. Окно входа открывается, а экран
+        // остаётся прежним: пустой менеджер файлов под окном был тупиком
+        if (id === 'files' && isGuest) {
+            dispatch(controller.onFolderButtonClickedRequest());
+            setOpen(false);
+            return;
+        }
         if (id !== mobileView) {
             controller.trackUiEvent(Events.EVENT_MOBILE_VIEW_CHANGED, {
                 from: mobileView,

@@ -410,7 +410,11 @@ export const settingsInitialState: SettingsState = {
     viewerTabChosen: false,
 };
 
-export const userInitialState: UserInfo = {
+/** known: сервер уже ответил, кто это. До ответа isAuthenticated ложно и у вошедшего */
+export type UserState = UserInfo & { known: boolean };
+
+export const userInitialState: UserState = {
+    known: false,
     isAuthenticated: false,
     email: '',
     id: 0,
