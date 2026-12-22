@@ -15,6 +15,7 @@ import {
     AgentStopReason,
     AGENT_STOP_REASONS,
     AGENT_TIMEOUT_MS,
+    GuestAgentSessionParams,
 } from '../../model/rpi/agentSocket.ts';
 import { Hunk } from '../../model/domain.ts';
 import { wsUrl, WS_URLS } from '../../constants.ts';
@@ -408,7 +409,7 @@ export class WebAgentSocket implements AgentSocket {
     }
 
     startAgentUnauthorized(
-        params: AgentSessionParams & { program: Program },
+        params: GuestAgentSessionParams,
         handlers: AgentHandlers
     ): AgentSession {
         return openSession(

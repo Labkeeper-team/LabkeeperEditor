@@ -139,6 +139,7 @@ type StartFrame = {
     compilationAllowed: boolean;
     mode: string;
     program?: Program;
+    history?: unknown;
 };
 
 const parseStartFrame = (socket: FakeWebSocket): StartFrame =>
@@ -248,8 +249,16 @@ test('start-frame-is-sent-only-after-the-socket-opens', () => {
 });
 
 test('unauthorized-start-frame-carries-the-program-with-segment-ids', () => {
+    const history = [
+        {
+            id: '2cd18704-6c3f-48cb-96f1-9a923930f8cb',
+            request: 'Напиши статью',
+            response: 'О чём статья?',
+            createdAt: '2026-12-22T00:00:00Z',
+        },
+    ];
     new WebAgentSocket().startAgentUnauthorized(
-        { ...PARAMS, program: PROGRAM },
+        { ...PARAMS, program: PROGRAM, history },
         makeHandlers()
     );
     const socket = lastSocket();
@@ -266,6 +275,8 @@ test('unauthorized-start-frame-carries-the-program-with-segment-ids', () => {
     expect(frame.program?.segments.map((segment) => segment.id)).toEqual([
         1, 2,
     ]);
+    // GH-388: прошлые пары гостя уходят своим полем
+    expect(frame.history).toEqual(history);
 });
 
 test('server-frames-reach-on-event-parsed', async () => {

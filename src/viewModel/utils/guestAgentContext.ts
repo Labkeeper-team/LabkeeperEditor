@@ -1,70 +1,67 @@
+import type { AgentHistoryEntry } from '../../model/domain';
 import type { ChatMessage } from '../repository';
 
-/** Сколько прошлых пар «запрос — ответ» уходит с запросом гостя */
-export const GUEST_CONTEXT_PAIRS = 3;
-/** Длинный ответ режется: контекст гостя мал, а сервер отказывает слишком длинному запросу */
-const REQUEST_LIMIT = 1000;
-const RESPONSE_LIMIT = 1500;
+/**
+ * Пределы поля history из спеки StartAgentUnauthorizedSpec. Лишнее сервер
+ * отбросит сам, но кадр длиннее 256 КБ он не примет вовсе, поэтому длинную
+ * ленту режем до отправки
+ */
+export const GUEST_CONTEXT_ENTRIES = 10;
+export const GUEST_CONTEXT_CHARS = 20000;
 
-export interface ConversationPair {
-    request: string;
-    response: string;
+/**
+ * Место отдаётся новым записям. Не поместившаяся режется: ответу остаётся не
+ * меньше половины места, иначе длинный вставленный текст вытеснил бы вопрос
+ * агента, на который гость сейчас отвечает
+ */
+function fitToLimit(entries: AgentHistoryEntry[]): AgentHistoryEntry[] {
+    const kept: AgentHistoryEntry[] = [];
+    let left = GUEST_CONTEXT_CHARS;
+    for (const entry of [...entries].reverse()) {
+        const request = entry.request.slice(
+            0,
+            Math.max(left - entry.response.length, Math.floor(left / 2))
+        );
+        const response = entry.response.slice(0, left - request.length);
+        // запись с пустой стороной сервер всё равно отбросит
+        if (!request.trim() || !response.trim()) {
+            break;
+        }
+        kept.unshift({ ...entry, request, response });
+        left -= request.length + response.length;
+    }
+    return kept;
 }
 
 /**
- * Прошлые пары идут в одном тексте с новым запросом, и без оговорки модель
- * может снова выполнить старую просьбу, например ещё раз переписать документ
+ * GH-388: агент гостя не помнил прошлых сообщений, и ответ на его же
+ * уточняющий вопрос терял смысл. Сервер разговор гостя не хранит, поэтому
+ * последние пары ленты уходят с запуском, старые первыми. Запрос без ответа
+ * (ошибка, прерванный прогон) пары не даёт: модели нечего из него помнить
  */
-const EARLIER_MESSAGES_HEADER =
-    'Earlier messages of this chat, oldest first. They are context only: ' +
-    'do not carry out the earlier requests again, answer the current request.';
-
-const clip = (text: string, limit: number): string =>
-    text.length > limit ? `${text.slice(0, limit).trimEnd()}…` : text;
-
-/**
- * Последние пары из ленты чата, старые первыми. Запрос без ответа (ошибка,
- * прерванный прогон) пары не даёт: модели нечего из него помнить
- */
-export function conversationPairs(
-    messages: readonly ChatMessage[],
-    limit = GUEST_CONTEXT_PAIRS
-): ConversationPair[] {
-    const pairs: ConversationPair[] = [];
-    let request: string | null = null;
+export function guestConversation(
+    messages: readonly ChatMessage[]
+): AgentHistoryEntry[] {
+    const entries: AgentHistoryEntry[] = [];
+    let request: Extract<ChatMessage, { kind: 'request' }> | null = null;
     for (const message of messages) {
         if (message.kind === 'request') {
-            request = message.text;
+            request = message;
         } else if (
             message.kind === 'response' &&
             request !== null &&
             message.text.trim()
         ) {
-            pairs.push({ request, response: message.text });
+            entries.push({
+                // сервер читает только request и response, но запись без id и
+                // createdAt не проходит по схеме
+                id: crypto.randomUUID(),
+                request: request.text,
+                response: message.text,
+                createdAt: request.createdAt,
+            });
             request = null;
         }
     }
-    return pairs.slice(-limit);
-}
-
-/**
- * GH-388: агент гостя не помнил прошлых сообщений, и ответ на его же
- * уточняющий вопрос терял смысл. У гостевого запуска в спеке нет поля для
- * истории (серверная задача LabkeeperServer#808), поэтому прошлые пары идут
- * в тексте запроса. В ленте и в истории остаётся запрос как его набрали
- */
-export function promptWithConversation(
-    prompt: string,
-    pairs: readonly ConversationPair[]
-): string {
-    if (pairs.length === 0) {
-        return prompt;
-    }
-    const earlier = pairs
-        .map(
-            (pair) =>
-                `User: ${clip(pair.request, REQUEST_LIMIT)}\nAssistant: ${clip(pair.response, RESPONSE_LIMIT)}`
-        )
-        .join('\n\n');
-    return `${EARLIER_MESSAGES_HEADER}\n\n${earlier}\n\nCurrent request:\n${prompt}`;
+    return fitToLimit(entries.slice(-GUEST_CONTEXT_ENTRIES));
 }

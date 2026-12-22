@@ -40,10 +40,7 @@ import {
 } from '../utils/reportUnexpectedError.ts';
 import { logBreadcrumb } from '../utils/logBreadcrumb.ts';
 import { compileErrorsPrompt } from '../utils/compileErrors.ts';
-import {
-    conversationPairs,
-    promptWithConversation,
-} from '../utils/guestAgentContext.ts';
+import { guestConversation } from '../utils/guestAgentContext.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 import { isAgentModePath } from '../utils/agentModePath.ts';
 import {
@@ -609,10 +606,10 @@ export class AgentChatService {
         });
         const messages = chat.messages();
         const requestId = messages[messages.length - 1]?.id ?? null;
-        // GH-388: агент гостя без истории на сервере: прошлые пары ленты идут с запросом
-        const guestContext = authenticated
+        // GH-388: сервер разговор гостя не хранит, прошлые пары ленты идут с запуском
+        const guestHistory = authenticated
             ? []
-            : conversationPairs(messages.slice(0, -1));
+            : guestConversation(messages.slice(0, -1));
 
         // старую программу нельзя сохранять перед запуском: она затрёт правку прошлого прогона
         const synced = await this.resyncProgram(token);
@@ -653,7 +650,7 @@ export class AgentChatService {
         this.runStartHunks = this.knownHunks;
         this.track(Events.EVENT_AGENT_STARTED, {
             ...this.agentSettings(),
-            ...(authenticated ? {} : { context_pairs: guestContext.length }),
+            ...(authenticated ? {} : { context_pairs: guestHistory.length }),
         });
 
         const limits = this.runLimits();
@@ -684,9 +681,10 @@ export class AgentChatService {
         this.session = this.agentSocket.startAgentUnauthorized(
             {
                 ...params,
-                prompt: promptWithConversation(prompt, guestContext),
                 program:
                     this.repository.projectViewModelRepository.currentProgram(),
+                // без поля сервер начинает новый разговор
+                ...(guestHistory.length > 0 ? { history: guestHistory } : {}),
             },
             handlers
         );
