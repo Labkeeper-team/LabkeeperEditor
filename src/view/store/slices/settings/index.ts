@@ -3,6 +3,7 @@ import { MobileView, settingsInitialState, ViewerTab } from '../index.ts';
 import {
     FilesToDeleteReason,
     QuotaNotice,
+    StartupFailure,
 } from '../../../../viewModel/repository';
 import {
     EditorConfig,
@@ -140,6 +141,12 @@ export const settingsSlice = createSlice({
         showViewerTab: (state, { payload }: PayloadAction<ViewerTab>) => {
             state.viewerTab = payload;
         },
+        setStartupFailure: (
+            state,
+            { payload }: PayloadAction<StartupFailure | null>
+        ) => {
+            state.startupFailure = payload;
+        },
         forgetViewChoice: (state) => {
             state.mobileViewChosen = false;
             state.viewerTabChosen = false;
@@ -147,6 +154,7 @@ export const settingsSlice = createSlice({
     },
 });
 export const {
+    setStartupFailure,
     setEditModeForProjectTitle,
     setIsCompiling,
     setExportingProject,

@@ -60,6 +60,7 @@ import {
     FilesToDeleteReason,
     MobileView,
     SearchCurrentMatch,
+    StartupFailure,
     ViewerTab,
 } from '../../../viewModel/repository';
 
@@ -101,6 +102,8 @@ interface SettingsState {
     /** Экран и вкладку выбрал человек: начальный выбор при открытии проекта их не меняет */
     mobileViewChosen: boolean;
     viewerTabChosen: boolean;
+    /** GH-398: старт не получил данные пользователя, вместо страницы «Повторить» */
+    startupFailure: StartupFailure | null;
 }
 
 interface ProjectsState {
@@ -415,6 +418,7 @@ export const settingsInitialState: SettingsState = {
     viewerTab: 'pdf',
     mobileViewChosen: false,
     viewerTabChosen: false,
+    startupFailure: null,
 };
 
 /** known: сервер уже ответил, кто это. До ответа isAuthenticated ложно и у вошедшего */

@@ -5,7 +5,8 @@ import { InterfaceTour } from '../tour';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { setIsFileDraggedToFileManager } from '../../store/slices/settings';
-import { AppDispatch } from '../../store';
+import { AppDispatch, StorageState } from '../../store';
+import { StartupFailureScreen } from '../startupFailure';
 import { Routes } from '../../../viewModel/routes.ts';
 import { OpenParams } from '../../../model/domain.ts';
 
@@ -39,6 +40,9 @@ export const BaseLayout = () => {
      */
     const isReadonly = useSelector(useIsProjectReadonly);
     const isDragging = useSelector(useIsDraggedToFileManager);
+    const startupFailed = useSelector(
+        (state: StorageState) => state.settings.startupFailure !== null
+    );
 
     /*
     Логика перетаскивания файлов
@@ -137,7 +141,8 @@ export const BaseLayout = () => {
                     'layout-outlet-container--landing': isLandingPage,
                 })}
             >
-                <Outlet />
+                {/* GH-398: без данных пользователя страница не загрузится, вместо неё «Повторить» */}
+                {startupFailed ? <StartupFailureScreen /> : <Outlet />}
             </div>
             <InterfaceTour />
         </div>

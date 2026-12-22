@@ -76,6 +76,12 @@ export class StartupService {
     private hunkService: HunkService | null = null;
     private agentChatService: AgentChatService | null = null;
     private projectPageService: ProjectPageService | null = null;
+    /** GH-398: с чем запускались, чтобы «Повторить» запустил то же самое */
+    private lastStartup: {
+        captcha?: string;
+        open?: OpenParams;
+        query: StartupQuery;
+    } | null = null;
 
     constructor(
         rpi: Rpi,
@@ -163,6 +169,7 @@ export class StartupService {
         open?: OpenParams,
         query: StartupQuery = {}
     ): Promise<void> => {
+        this.lastStartup = { captcha, open, query };
         // прежний выбор экрана относился к прежнему проекту, а новый считаем с
         // этой минуты: переключатель на телефоне работает раньше, чем придёт проект
         this.repository.settingsViewModelRepository.forgetViewChoice();
@@ -196,17 +203,7 @@ export class StartupService {
             // OpenPanel копит события до профиля: без ответа о пользователе представляемся
             // гостем, иначе очередь висела бы до закрытия вкладки
             this.initObservers(undefined);
-            // об обрыве связи уже сказало общее сообщение, второе такое же не нужно
-            if (!result.isNetworkError) {
-                this.repository.toast(
-                    this.repository.dictionary.filemanager.errors.noNetwork,
-                    'error'
-                );
-            }
-            // GH-325: со страницы кода «Назад» не должен возвращать на неё
-            this.repository.setLocation(Routes.Home, {
-                replace: this.isEditorLandingPath(this.repository.location()),
-            });
+            this.onUserInfoFailed(result);
             return;
         }
 
@@ -347,6 +344,43 @@ export class StartupService {
             Boolean(project) &&
             sameDocument
         );
+    };
+
+    /**
+     * GH-398: данных о пользователе нет. Раньше редактор уводил на пустую
+     * страницу / и терял адрес проекта, а любой сбой называл обрывом связи.
+     * Теперь адрес остаётся, на экране «Повторить». Про интернет говорим
+     * только при настоящем обрыве: о нём уже сказало общее сообщение. Иной
+     * сбой, например от расширения браузера, уходит в Sentry
+     */
+    private onUserInfoFailed = (result: RequestResult<UserInfo>): void => {
+        const failure = result.isNetworkError ? 'network' : 'error';
+        this.track(Events.EVENT_STARTUP_FAILED, {
+            failure,
+            ...(result.isNetworkError ? {} : { http_code: result.code }),
+        });
+        if (!result.isNetworkError) {
+            reportToSentry(
+                'startup.user_info',
+                new Error(`User info request failed with ${result.code}`)
+            );
+        }
+        // GH-325: со страницы кода «Назад» не должен возвращать на уже обменянный код
+        if (this.isOnCodePage()) {
+            this.repository.setLocation(Routes.Home, { replace: true });
+        }
+        this.repository.settingsViewModelRepository.setStartupFailure(failure);
+    };
+
+    /** GH-398: «Повторить» на экране сбоя: тот же старт с теми же параметрами */
+    retryStartup = async (): Promise<void> => {
+        const last = this.lastStartup ?? { query: {} };
+        this.track(Events.EVENT_STARTUP_RETRIED, {
+            failure:
+                this.repository.settingsViewModelRepository.startupFailure(),
+        });
+        this.repository.settingsViewModelRepository.setStartupFailure(null);
+        await this.onAppStartup(last.captcha, last.open, last.query);
     };
 
     private isOnCodePage = (): boolean =>

@@ -1077,6 +1077,21 @@ export interface Translations {
         };
     };
 
+    /** GH-398: старт не получил данные пользователя */
+    startup_failure: {
+        network: string;
+        error: string;
+        retry: string;
+    };
+    /** GH-398: страница ошибки, когда упал сам интерфейс */
+    error_page: {
+        title: string;
+        description: string;
+        extensions: string;
+        reload: string;
+        home: string;
+    };
+
     contact_ok: string;
     contact_error: string;
 }

@@ -1213,6 +1213,24 @@ export const en: Translations = {
         },
     },
 
+    // GH-398: старт без данных пользователя и страница ошибки
+    startup_failure: {
+        network:
+            'No connection to the server. Check your internet and press Retry.',
+        error: 'The editor could not load. Press Retry. If it does not help, open the site in a window without browser extensions: their scripts sometimes break the page.',
+        retry: 'Retry',
+    },
+
+    error_page: {
+        title: 'Something went wrong',
+        description:
+            'The error has been reported. Reload the page: it usually helps.',
+        extensions:
+            'If the error repeats, open the site in a private window or turn off browser extensions: their scripts sometimes break the page.',
+        reload: 'Reload the page',
+        home: 'Go to home',
+    },
+
     contact_ok: 'We have received your feedback',
     contact_error: 'An unexpected error has occurred',
 };

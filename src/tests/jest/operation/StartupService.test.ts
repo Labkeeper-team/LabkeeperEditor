@@ -710,3 +710,82 @@ test('project-address-without-an-id-opens-as-not-found', async () => {
         type: 'error',
     });
 });
+
+// GH-398: без данных пользователя редактор уводил на пустую / и терял адрес
+// проекта, а любой сбой называл обрывом связи
+describe('user info request fails while a project opens by link', () => {
+    const failure = (networkError: boolean) => ({
+        code: networkError ? 0 : 500,
+        body: undefined,
+        isOk: false,
+        isUnauth: false,
+        isForbidden: false,
+        ...(networkError ? { isNetworkError: true } : {}),
+    });
+
+    const openByLink = (networkError: boolean) => {
+        const ctx = mockContext();
+        mockAuthenticatedStartup(ctx.rpi);
+        const answered = ctx.rpi.getUserInfoRequest;
+        ctx.rpi.getUserInfoRequest = jest
+            .fn()
+            .mockResolvedValueOnce(failure(networkError))
+            .mockImplementation(answered);
+        ctx.repository.setLocation(`/project/${PROJECT_ID}`);
+        return ctx;
+    };
+
+    test('the address stays and the retry screen says why', async () => {
+        const ctx = openByLink(false);
+        const toast = jest.spyOn(ctx.repository, 'toast');
+
+        await ctx.startupService.onAppStartup();
+
+        expect(ctx.repository.location()).toBe(`/project/${PROJECT_ID}`);
+        expect(
+            ctx.repository.settingsViewModelRepository.startupFailure()
+        ).toBe('error');
+        // это не обрыв связи: совета проверить интернет нет
+        expect(toast).not.toHaveBeenCalledWith(
+            ctx.repository.dictionary.filemanager.errors.noNetwork,
+            expect.anything()
+        );
+        expect(ctx.rpi.getProjectRequest).not.toHaveBeenCalled();
+    });
+
+    test('a dropped connection is named a dropped connection', async () => {
+        const ctx = openByLink(true);
+
+        await ctx.startupService.onAppStartup();
+
+        expect(ctx.repository.location()).toBe(`/project/${PROJECT_ID}`);
+        expect(
+            ctx.repository.settingsViewModelRepository.startupFailure()
+        ).toBe('network');
+    });
+
+    test('Retry opens the project from the same address', async () => {
+        const ctx = openByLink(false);
+        const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+        await ctx.startupService.onAppStartup();
+
+        await ctx.startupService.retryStartup();
+
+        expect(
+            ctx.repository.settingsViewModelRepository.startupFailure()
+        ).toBeNull();
+        expect(ctx.rpi.getProjectRequest).toHaveBeenCalledWith(PROJECT_ID);
+        expect(
+            ctx.repository.projectViewModelRepository.project()?.projectId
+        ).toBe(PROJECT_ID);
+        expect(ctx.repository.location()).toBe(`/project/${PROJECT_ID}`);
+        expect(onEvent).toHaveBeenCalledWith(
+            'startup_failed',
+            expect.objectContaining({ failure: 'error', http_code: 500 })
+        );
+        expect(onEvent).toHaveBeenCalledWith(
+            'startup_retried',
+            expect.objectContaining({ failure: 'error' })
+        );
+    });
+});
