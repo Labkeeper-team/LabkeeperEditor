@@ -725,6 +725,7 @@ export class WebRpi implements Rpi {
         );
     }
 
+    // Почта, код и пароль идут в теле: строку запроса nginx пишет в access.log
     async sendEmailWithCodeRequest(
         email: string,
         registration: boolean,
@@ -736,10 +737,14 @@ export class WebRpi implements Rpi {
             // GH-302: 429 ставит nginx, когда писем с адреса слишком много
             [200, 400, 404, 406, 409, 429],
             () =>
-                axios.post(URLS.Email, null, {
-                    params: { email, registration, captcha },
-                    headers: { 'Accept-Language': lang || 'en' },
-                })
+                axios.post(
+                    URLS.Email,
+                    { email, registration },
+                    {
+                        params: { captcha },
+                        headers: { 'Accept-Language': lang || 'en' },
+                    }
+                )
         );
     }
 
@@ -748,9 +753,7 @@ export class WebRpi implements Rpi {
         code: string
     ): Promise<RequestResult<CodeValidationResponse>> {
         return this.requestWrapper('checkCodeRequest', [200, 400, 429], () =>
-            axios.post<CodeValidationResponse>(URLS.Code, null, {
-                params: { email, code },
-            })
+            axios.post<CodeValidationResponse>(URLS.Code, { email, code })
         );
     }
 
@@ -764,8 +767,11 @@ export class WebRpi implements Rpi {
             'setPasswordRequest',
             [200, 400, 404, 409, 429],
             () =>
-                axios.post(URLS.Password, null, {
-                    params: { email, code, password, registration },
+                axios.post(URLS.Password, {
+                    email,
+                    code,
+                    password,
+                    registration,
                 })
         );
     }
