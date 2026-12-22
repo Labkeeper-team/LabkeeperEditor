@@ -776,6 +776,15 @@ export class Controller {
         }
     );
 
+    onFixErrorsWithAgentRequest = createAsyncThunk(
+        'onFixErrorsWithAgent',
+        async () => {
+            await this.wrapper('onFixErrorsWithAgent', () =>
+                this.agentChatService.onFixErrorsWithAgent()
+            );
+        }
+    );
+
     onExpandErrorsClickedRequest = createAsyncThunk(
         'onExpandErrorsClickedRequest',
         async () => {

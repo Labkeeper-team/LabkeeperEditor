@@ -605,6 +605,7 @@ export const mockViewModelState = (): MockViewModelRepository => {
             setRequestState: (state) =>
                 (mockViewModelState.chatRequestState = state),
             setInput: (input) => (mockViewModelState.chatInput = input),
+            requestPromptFocus: () => undefined,
             setVoice: (voice) => (mockViewModelState.chatVoice = voice),
             setHistoryRequestState: (state) =>
                 (mockViewModelState.chatHistoryRequestState = state),
@@ -1136,6 +1137,8 @@ export interface ChatViewModelRepository {
     setMessages: (messages: ChatMessage[]) => void;
     setRequestState: (state: AgentRequestState) => void;
     setInput: (input: string) => void;
+    /** GH-374: курсор в поле запроса, когда текст ждёт там отправки */
+    requestPromptFocus: () => void;
     voice: () => VoiceInputState;
     setVoice: (voice: VoiceInputState) => void;
     setHistoryRequestState: (state: HistoryRequestState) => void;

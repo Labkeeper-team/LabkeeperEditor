@@ -256,6 +256,8 @@ export interface ChatState {
     checkpointAction: 'accept' | 'revert' | null;
     /** GH-271: голосовой ввод в поле агента */
     voice: VoiceInputState;
+    /** GH-374: просьба поставить курсор в поле запроса: растёт на каждую */
+    promptFocusRequest: number;
 }
 
 export const authInitialState: AuthState = {
@@ -357,6 +359,7 @@ export const chatInitialState: ChatState = {
     projectBusy: false,
     checkpointAction: null,
     voice: { stage: 'idle' },
+    promptFocusRequest: 0,
 };
 
 export const projectInitialState: ProjectState = {

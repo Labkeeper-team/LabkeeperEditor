@@ -57,6 +57,9 @@ export const chatSlice = createSlice({
         setChatInput(state, { payload }: PayloadAction<string>) {
             state.input = payload;
         },
+        requestChatPromptFocus(state) {
+            state.promptFocusRequest = (state.promptFocusRequest ?? 0) + 1;
+        },
         setChatHistoryRequestState(
             state,
             { payload }: PayloadAction<HistoryRequestState>
@@ -131,6 +134,7 @@ export const {
     setChatMessages,
     setChatRequestState,
     setChatInput,
+    requestChatPromptFocus,
     setChatHistoryRequestState,
     setChatHistory,
     toggleChatSteps,

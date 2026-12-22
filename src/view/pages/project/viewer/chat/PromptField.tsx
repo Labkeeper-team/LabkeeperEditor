@@ -1,4 +1,10 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+} from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import CodeMirror from '@uiw/react-codemirror';
 import { EditorView } from '@codemirror/view';
@@ -135,6 +141,26 @@ export const PromptField = ({ isEmpty }: { isEmpty: boolean }) => {
     const onCreateEditor = useCallback((view: EditorView) => {
         viewRef.current = view;
     }, []);
+    // GH-374: запрос ждёт в поле отправки, например после отказа от согласия
+    const focusRequest = useSelector(
+        (state: StorageState) => state.chat.promptFocusRequest
+    );
+    const handledFocusRequest = useRef(focusRequest);
+    useEffect(() => {
+        if (focusRequest === handledFocusRequest.current) {
+            return;
+        }
+        handledFocusRequest.current = focusRequest;
+        const view = viewRef.current;
+        if (!view) {
+            return;
+        }
+        view.focus();
+        view.dispatch({
+            selection: { anchor: view.state.doc.length },
+            scrollIntoView: true,
+        });
+    }, [focusRequest]);
 
     return (
         <div
