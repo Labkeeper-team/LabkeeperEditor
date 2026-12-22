@@ -101,6 +101,19 @@ async function renderLinkLayer(
 
 const NO_AGENT_MARKS: HunkMark[] = [];
 
+/** GH-381: страница документа: место на экране есть всегда, холст только у экрана */
+type PageSlot = {
+    page: pdfjs.PDFPageProxy;
+    wrapper: HTMLDivElement;
+    viewport: pdfjs.PageViewport;
+    scaledViewport: pdfjs.PageViewport;
+    canvas: HTMLCanvasElement | null;
+    /** Холст рисуется: снимать его сейчас нельзя */
+    rendering?: boolean;
+    /** Текстовый слой и ссылки уже есть: их не снимаем, они нужны поиску и переходам */
+    textLoaded: boolean;
+};
+
 /**
  * Строки текста страницы в pt от её верха: к ним прижимается отметка правки,
  * край которой вышел за страницу
@@ -227,6 +240,13 @@ export const PdfResultViewer = () => {
     const textSelectionRef = useRef<PdfTextSelection | null>(null);
     /** Высота и строки текста каждой страницы в pt: по ним встают отметки правок агента */
     const pageGeometryRef = useRef<PdfPageGeometry[]>([]);
+    /** GH-381: страницы текущего документа и наблюдатели, которые рисуют их у экрана */
+    const slotsRef = useRef<PageSlot[]>([]);
+    const observersRef = useRef<IntersectionObserver[]>([]);
+    /** Строки текста страницы пришли позже её места: отметки агента встают заново */
+    const [geometryEpoch, setGeometryEpoch] = useState(0);
+    /** Страницы с отметками агента, с нуля: строки их текста ждут отметки */
+    const markPagesRef = useRef<Set<number>>(new Set());
 
     useEffect(() => {
         pageElementsRef.current = pageElements;
@@ -469,6 +489,52 @@ export const PdfResultViewer = () => {
         [dispatch, isMobile, leaveAgentMode]
     );
 
+    // GH-381: строк текста у страниц без отрисовки ещё нет, а по ним отметка
+    // прижимается к тексту: страницам с отметками строки берутся заранее
+    useEffect(() => {
+        if (isPdfRendering || agentMarks.length === 0) {
+            markPagesRef.current = new Set();
+            return;
+        }
+        const wanted = new Set<number>();
+        for (const mark of agentMarks) {
+            wanted.add(mark.top.page - 1);
+            wanted.add(mark.bottom.page - 1);
+        }
+        markPagesRef.current = wanted;
+        const missing = [...wanted]
+            .map((index) => slotsRef.current[index])
+            .filter(
+                (slot): slot is PageSlot =>
+                    Boolean(slot) &&
+                    !slot.textLoaded &&
+                    pageGeometryRef.current[slot.page.pageNumber - 1]?.text
+                        .length === 0
+            );
+        if (missing.length === 0) {
+            return;
+        }
+        let cancelled = false;
+        void Promise.all(
+            missing.map(async (slot) => {
+                const textContent = await slot.page.getTextContent();
+                pageGeometryRef.current[slot.page.pageNumber - 1] = {
+                    height: slot.viewport.viewBox[3] - slot.viewport.viewBox[1],
+                    text: textBandsOf(textContent, slot.viewport),
+                };
+            })
+        )
+            .then(() => {
+                if (!cancelled) {
+                    setGeometryEpoch((epoch) => epoch + 1);
+                }
+            })
+            .catch(() => undefined);
+        return () => {
+            cancelled = true;
+        };
+    }, [agentMarks, isPdfRendering]);
+
     // отметки ложатся под текстовый слой: выделение текста и ссылки работают сквозь них
     useEffect(() => {
         hoverAgentMark(null);
@@ -497,7 +563,13 @@ export const PdfResultViewer = () => {
             mark.style.height = `${percent(rect.bottom - rect.top)}%`;
             page.insertBefore(mark, page.querySelector(':scope > .textLayer'));
         }
-    }, [agentMarks, pageElements, isPdfRendering, hoverAgentMark]);
+    }, [
+        agentMarks,
+        pageElements,
+        isPdfRendering,
+        hoverAgentMark,
+        geometryEpoch,
+    ]);
 
     const handlePdfClick = useCallback(
         (event: React.MouseEvent<HTMLDivElement>) => {
@@ -671,34 +743,32 @@ export const PdfResultViewer = () => {
                 const textSelection = (textSelectionRef.current ??=
                     new PdfTextSelection());
                 textSelection.clear();
+                for (const observer of observersRef.current) {
+                    observer.disconnect();
+                }
+                observersRef.current = [];
+                slotsRef.current = [];
                 container.innerHTML = '';
                 pageGeometryRef.current = [];
 
-                const pages: HTMLDivElement[] = [];
                 const scaledCss = scale * dpr;
-
-                type PageSlot = {
-                    page: pdfjs.PDFPageProxy;
-                    wrapper: HTMLDivElement;
-                    viewport: pdfjs.PageViewport;
-                    scaledViewport: pdfjs.PageViewport;
-                };
-                const slots: PageSlot[] = [];
-
-                for (let i = 1; i <= pdf.numPages; i++) {
-                    const page = await pdf.getPage(i);
-                    if (isStale()) {
-                        container.style.visibility = '';
-                        return;
-                    }
-
+                // GH-381: страницы получают места нужной высоты сразу, а
+                // рисуются только у экрана. Раньше заставка ждала, пока
+                // отрисуются все страницы, и на 150 страницах держалась минутами,
+                // а холсты всех страниц занимали память разом
+                const pdfPages = await Promise.all(
+                    Array.from({ length: pdf.numPages }, (_, i) =>
+                        i === 0 ? firstPage : pdf.getPage(i + 1)
+                    )
+                );
+                if (isStale()) {
+                    container.style.visibility = '';
+                    return;
+                }
+                const slots: PageSlot[] = pdfPages.map((page, index) => {
                     const viewport = page.getViewport({ scale });
-                    const scaledViewport = page.getViewport({
-                        scale: scaledCss,
-                    });
-
                     const wrapper = document.createElement('div');
-                    wrapper.dataset.pdfPage = String(i - 1);
+                    wrapper.dataset.pdfPage = String(index);
                     wrapper.style.position = 'relative';
                     wrapper.style.width = `${viewport.width}px`;
                     wrapper.style.height = `${viewport.height}px`;
@@ -711,30 +781,78 @@ export const PdfResultViewer = () => {
                         '--total-scale-factor',
                         String(viewport.scale * viewport.userUnit)
                     );
-
                     container.appendChild(wrapper);
-                    pages.push(wrapper);
-                    slots.push({ page, wrapper, viewport, scaledViewport });
-                }
+                    // высота известна сразу: по ней встают отметки правок, строки текста придут с отрисовкой
+                    pageGeometryRef.current[index] = {
+                        height: viewport.viewBox[3] - viewport.viewBox[1],
+                        text: [],
+                    };
+                    return {
+                        page,
+                        wrapper,
+                        viewport,
+                        scaledViewport: page.getViewport({ scale: scaledCss }),
+                        canvas: null,
+                        textLoaded: false,
+                    };
+                });
+                slotsRef.current = slots;
+                const pages = slots.map((slot) => slot.wrapper);
+                // верх каждой страницы в контейнере: высоты известны и не меняются
+                const tops: number[] = [];
+                slots.reduce((top, slot) => {
+                    tops.push(top);
+                    return top + slot.viewport.height + PDF_PAGE_GAP_PX;
+                }, 0);
+                const topOf = (slot: PageSlot) =>
+                    tops[slot.page.pageNumber - 1] ?? 0;
 
-                for (const {
-                    page,
-                    wrapper,
-                    viewport,
-                    scaledViewport,
-                } of slots) {
-                    if (isStale()) {
-                        container.style.visibility = '';
+                const maxScroll = Math.max(
+                    0,
+                    container.scrollHeight - container.clientHeight
+                );
+                const clampedScroll = Math.min(restoreScrollTop, maxScroll);
+                container.scrollTop = clampedScroll;
+                scrollTopRef.current = clampedScroll;
+
+                // страницы в широкой полосе вокруг экрана: их холсты держим
+                const kept = new Set<PageSlot>();
+                const releaseCanvas = (slot: PageSlot) => {
+                    if (!slot.canvas || slot.rendering) {
                         return;
                     }
-
+                    slot.canvas.width = 0;
+                    slot.canvas.height = 0;
+                    slot.canvas.remove();
+                    slot.canvas = null;
+                };
+                const renderCanvas = async (slot: PageSlot) => {
                     const canvas = document.createElement('canvas');
-                    canvas.width = scaledViewport.width;
-                    canvas.height = scaledViewport.height;
-                    canvas.style.width = `${viewport.width}px`;
-                    canvas.style.height = `${viewport.height}px`;
-                    wrapper.appendChild(canvas);
+                    canvas.width = slot.scaledViewport.width;
+                    canvas.height = slot.scaledViewport.height;
+                    canvas.style.width = `${slot.viewport.width}px`;
+                    canvas.style.height = `${slot.viewport.height}px`;
+                    // холст под текстовым слоем и отметками: они ложатся поверх него
+                    slot.wrapper.insertBefore(canvas, slot.wrapper.firstChild);
+                    slot.canvas = canvas;
+                    slot.rendering = true;
+                    try {
+                        await slot.page.render({
+                            canvas,
+                            viewport: slot.scaledViewport,
+                        }).promise;
+                    } finally {
+                        slot.rendering = false;
+                    }
+                    // пока рисовали, страницу унесли далеко от экрана
+                    if (!kept.has(slot) && !near.has(slot)) {
+                        releaseCanvas(slot);
+                    }
+                };
 
+                const renderTextAndLinks = async (slot: PageSlot) => {
+                    slot.textLoaded = true;
+                    const { page, wrapper, viewport } = slot;
                     const textLayer = document.createElement('div');
                     textLayer.className = 'textLayer';
                     textLayer.style.position = 'absolute';
@@ -743,12 +861,6 @@ export const PdfResultViewer = () => {
                     textLayer.style.width = `${viewport.width}px`;
                     textLayer.style.height = `${viewport.height}px`;
                     wrapper.appendChild(textLayer);
-
-                    await page.render({
-                        canvas,
-                        viewport: scaledViewport,
-                    }).promise;
-
                     const textContent = await page.getTextContent({
                         includeMarkedContent: true,
                         disableNormalization: true,
@@ -757,19 +869,20 @@ export const PdfResultViewer = () => {
                         height: viewport.viewBox[3] - viewport.viewBox[1],
                         text: textBandsOf(textContent, viewport),
                     };
-                    const textLayerRenderer = new TextLayer({
+                    // строки пришли фоном, а на странице уже стоят отметки агента
+                    if (markPagesRef.current.has(page.pageNumber - 1)) {
+                        setGeometryEpoch((epoch) => epoch + 1);
+                    }
+                    await new TextLayer({
                         textContentSource: textContent,
                         container: textLayer,
                         viewport,
-                    });
-                    await textLayerRenderer.render();
+                    }).render();
                     // слой снятой страницы в выделении путает признак Firefox, а после размонтирования оставил бы обработчики на document
                     if (isStale()) {
-                        container.style.visibility = '';
                         return;
                     }
                     textSelection.add(textLayer);
-
                     try {
                         await renderLinkLayer(
                             page,
@@ -781,23 +894,141 @@ export const PdfResultViewer = () => {
                         // без ссылок PDF всё равно читается, поэтому страницу не роняем
                         console.log(e);
                     }
+                };
+
+                /** Страницы, которые сейчас на экране колонки */
+                const visibleSlots = () => {
+                    const top = container.scrollTop;
+                    const bottom = top + container.clientHeight;
+                    return slots.filter((slot) => {
+                        const pageTop = topOf(slot);
+                        return (
+                            pageTop < bottom &&
+                            pageTop + slot.viewport.height > top
+                        );
+                    });
+                };
+
+                // сначала холсты у экрана, потом текст и ссылки остальных: без
+                // них не работают поиск браузера и переходы по ссылкам PDF
+                const near = new Set<PageSlot>(visibleSlots());
+                let pumping = false;
+                const nextTask = (): (() => Promise<void>) | null => {
+                    const centre =
+                        container.scrollTop + container.clientHeight / 2;
+                    const distance = (slot: PageSlot) =>
+                        Math.abs(
+                            topOf(slot) + slot.viewport.height / 2 - centre
+                        );
+                    const canvasWanted = [...near]
+                        .filter((slot) => !slot.canvas)
+                        .sort((a, b) => distance(a) - distance(b))[0];
+                    if (canvasWanted) {
+                        return async () => {
+                            await renderCanvas(canvasWanted);
+                            if (!canvasWanted.textLoaded) {
+                                await renderTextAndLinks(canvasWanted);
+                            }
+                        };
+                    }
+                    const textWanted = slots.find((slot) => !slot.textLoaded);
+                    return textWanted
+                        ? () => renderTextAndLinks(textWanted)
+                        : null;
+                };
+                const pump = async () => {
+                    if (pumping) {
+                        return;
+                    }
+                    pumping = true;
+                    try {
+                        for (
+                            let task = nextTask();
+                            task && !isStale();
+                            task = nextTask()
+                        ) {
+                            await task();
+                        }
+                    } catch (e) {
+                        // страница не отрисовалась: остальные всё равно читаются
+                        console.log(e);
+                    } finally {
+                        pumping = false;
+                    }
+                };
+
+                // заставка ждёт только страницы на экране
+                for (const slot of near) {
+                    await renderCanvas(slot);
+                    if (isStale()) {
+                        container.style.visibility = '';
+                        return;
+                    }
+                    await renderTextAndLinks(slot);
+                    if (isStale()) {
+                        container.style.visibility = '';
+                        return;
+                    }
                 }
 
-                if (isStale()) {
-                    container.style.visibility = '';
-                    return;
-                }
-
-                const maxScroll = Math.max(
-                    0,
-                    container.scrollHeight - container.clientHeight
+                // у экрана с запасом в экран рисуем, а дальше нескольких экранов
+                // холст отдаём: память нужна под те страницы, что видно
+                const margin = Math.max(container.clientHeight, 400);
+                const nearObserver = new IntersectionObserver(
+                    (entries) => {
+                        for (const entry of entries) {
+                            const slot =
+                                slots[
+                                    Number(
+                                        (entry.target as HTMLElement).dataset
+                                            .pdfPage
+                                    )
+                                ];
+                            if (!slot) {
+                                continue;
+                            }
+                            if (entry.isIntersecting) {
+                                near.add(slot);
+                            } else {
+                                near.delete(slot);
+                            }
+                        }
+                        void pump();
+                    },
+                    { root: container, rootMargin: `${margin}px 0px` }
                 );
-                const clampedScroll = Math.min(restoreScrollTop, maxScroll);
-                container.scrollTop = clampedScroll;
-                scrollTopRef.current = clampedScroll;
+                const keepObserver = new IntersectionObserver(
+                    (entries) => {
+                        for (const entry of entries) {
+                            const slot =
+                                slots[
+                                    Number(
+                                        (entry.target as HTMLElement).dataset
+                                            .pdfPage
+                                    )
+                                ];
+                            if (!slot) {
+                                continue;
+                            }
+                            if (entry.isIntersecting) {
+                                kept.add(slot);
+                                continue;
+                            }
+                            kept.delete(slot);
+                            releaseCanvas(slot);
+                        }
+                    },
+                    { root: container, rootMargin: `${margin * 4}px 0px` }
+                );
+                for (const slot of slots) {
+                    nearObserver.observe(slot.wrapper);
+                    keepObserver.observe(slot.wrapper);
+                }
+                observersRef.current = [nearObserver, keepObserver];
 
                 setIsPdfLoadingError(false);
                 setPageElements(pages);
+                void pump();
 
                 const finishRestore = () => {
                     if (isStale()) return;
@@ -841,6 +1072,10 @@ export const PdfResultViewer = () => {
         return () => {
             window.removeEventListener('resize', onResize);
             cancelled = true;
+            for (const observer of observersRef.current) {
+                observer.disconnect();
+            }
+            observersRef.current = [];
             textSelectionRef.current?.clear();
             setIsPdfRendering(false);
         };
