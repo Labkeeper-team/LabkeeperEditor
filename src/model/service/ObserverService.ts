@@ -81,6 +81,8 @@ export const Events = {
 
     EVENT_COMPILE_SUCCEEDED: 'compile_succeeded',
     EVENT_COMPILE_FAILED: 'compile_failed',
+    // GH-383: запрос сборки оборвался без ответа и ушёл ещё раз
+    EVENT_COMPILE_RETRIED: 'compile_retried',
     EVENT_SYNC_TO_PDF: 'sync_to_pdf',
     EVENT_SYNC_TO_EDITOR: 'sync_to_editor',
     EVENT_COMPILE_ERROR_CLICKED: 'compile_error_clicked',
@@ -248,6 +250,7 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_PROJECT_LOCKED]: 'Project locked',
     [Events.EVENT_COMPILE_SUCCEEDED]: 'Compile succeeded',
     [Events.EVENT_COMPILE_FAILED]: 'Compile failed',
+    [Events.EVENT_COMPILE_RETRIED]: 'Compile retried',
     [Events.EVENT_SYNC_TO_PDF]: 'Sync to PDF',
     [Events.EVENT_SYNC_TO_EDITOR]: 'Sync to editor',
     [Events.EVENT_COMPILE_ERROR_CLICKED]: 'Compile error clicked',

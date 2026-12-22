@@ -28,6 +28,14 @@ import {
     withoutPlaceForLoginErrors,
 } from '../utils/compileErrors.ts';
 import { unlessLeavingPage } from '../utils/unlessLeavingPage.ts';
+import { notifyNetworkError } from '../utils/networkErrorNotice.ts';
+import { retryWhileLocked } from '../utils/retryWhileLocked.ts';
+
+/**
+ * GH-383: паузы, пока повтор сборки после обрыва получает 423. Это ещё идёт
+ * первая сборка: сервер держит сессию LaTeX до её конца
+ */
+export const COMPILE_RETRY_LOCK_DELAYS_MS = [1000, 2000, 4000, 8000];
 
 /**
  * Сборка, которую запускает не человек: пример с сайта открылся, агент
@@ -215,20 +223,41 @@ export class CompilationService {
             hasProject: Boolean(projectId),
         });
 
-        let result:
-            | RequestResult<CompilationResponse>
-            | RequestResult<PdfCompilationResponse>;
-        if (projectId) {
-            if (mode === 'latex') {
-                result = await this.rpi.compileProjectPdfRequest(projectId);
-            } else {
-                result = await this.rpi.compileProjectRequest(projectId);
+        const request = (): Promise<
+            RequestResult<CompilationResponse | PdfCompilationResponse>
+        > => {
+            if (projectId) {
+                return mode === 'latex'
+                    ? this.rpi.compileProjectPdfRequest(projectId)
+                    : this.rpi.compileProjectRequest(projectId);
             }
-        } else {
-            if (mode === 'latex') {
-                result = await this.rpi.pdfCompilationRequest(program);
+            return mode === 'latex'
+                ? this.rpi.pdfCompilationRequest(program)
+                : this.rpi.compilationRequest(program);
+        };
+        let result = await request();
+        // GH-383: ответ сборки приходит одним куском в конце, и долгая сборка
+        // молчит десятки секунд. Если связь оборвалась, PDF на сервере может
+        // быть уже готов: один раз спрашиваем снова. Сборка, которая ещё
+        // идёт, держит сессию LaTeX, и тогда ждём её конца
+        if (result.isNetworkError) {
+            result = await retryWhileLocked(
+                request,
+                COMPILE_RETRY_LOCK_DELAYS_MS
+            );
+            const retried = {
+                mode,
+                ok: result.isOk,
+                network_error: Boolean(result.isNetworkError),
+                ...(result.isNetworkError ? {} : { http_code: result.code }),
+            };
+            // уходя со страницы, браузер обрывает и повтор: это не случай для аналитики
+            if (result.isNetworkError) {
+                unlessLeavingPage(() =>
+                    this.track(Events.EVENT_COMPILE_RETRIED, retried)
+                );
             } else {
-                result = await this.rpi.compilationRequest(program);
+                this.track(Events.EVENT_COMPILE_RETRIED, retried);
             }
         }
         await this.refreshUserInfo();
@@ -329,9 +358,11 @@ export class CompilationService {
             });
             this.askLoginToCompile('compile_limit');
         } else if (result.isNetworkError) {
-            // GH-326: ответа нет, связь оборвалась. Об этом уже сказало общее
-            // сообщение, а «Внутренняя ошибка» и 500 в аналитике были бы неправдой.
-            // Сборку, оборванную уходом со страницы, не считаем
+            // GH-326: ответа нет, связь оборвалась. «Внутренняя ошибка» и 500 в
+            // аналитике были бы неправдой. GH-383: о сети говорим только теперь,
+            // когда не помог и повтор. Сборку, оборванную уходом со страницы,
+            // не считаем
+            notifyNetworkError(this.repository);
             unlessLeavingPage(() =>
                 this.track(Events.EVENT_COMPILE_FAILED, {
                     mode,

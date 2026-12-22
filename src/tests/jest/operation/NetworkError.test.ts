@@ -196,3 +196,182 @@ test('обрыв, вызванный уходом со страницы, не д
         Events.EVENT_COMPILE_FAILED
     );
 });
+
+// GH-383: сервер мог уже собрать PDF, пока связь лежала: один повтор
+describe('сборка, оборванная без ответа, повторяется один раз', () => {
+    const pdf = (): RequestResult<{ pdfUri: string }> => ({
+        code: 200,
+        body: { pdfUri: 'https://files.labkeeper.io/tmp/ready.pdf' },
+        isOk: true,
+        isUnauth: false,
+        isForbidden: false,
+    });
+    const locked = (): RequestResult<never> => ({
+        code: 423,
+        body: undefined as never,
+        isOk: false,
+        isUnauth: false,
+        isForbidden: false,
+    });
+    const eventsNamed = (ctx: ReturnType<typeof guest>, name: string) =>
+        ctx.onEvent.mock.calls
+            .filter(([event]) => event === name)
+            .map(([, properties]) => properties);
+
+    test('повтор получил PDF: он на экране, о сети ни слова', async () => {
+        const ctx = guest();
+        ctx.rpi.pdfCompilationRequest = jest
+            .fn()
+            .mockResolvedValueOnce(offline())
+            .mockResolvedValue(pdf());
+
+        await pastLeaveGrace(() => ctx.projectPageService.onRunButtonClicked());
+
+        expect(ctx.rpi.pdfCompilationRequest).toHaveBeenCalledTimes(2);
+        expect(ctx.repository.projectViewModelRepository.pdfUri()).toBe(
+            'https://files.labkeeper.io/tmp/ready.pdf'
+        );
+        expect(ctx.toast).not.toHaveBeenCalled();
+        const retried = eventsNamed(ctx, Events.EVENT_COMPILE_RETRIED);
+        expect(retried).toHaveLength(1);
+        expect(retried[0]).toMatchObject({
+            mode: 'latex',
+            ok: true,
+            network_error: false,
+            http_code: 200,
+        });
+        expect(eventsNamed(ctx, Events.EVENT_COMPILE_FAILED)).toEqual([]);
+        expect(eventsNamed(ctx, Events.EVENT_COMPILE_SUCCEEDED)).toHaveLength(
+            1
+        );
+    });
+
+    test('второй обрыв уже показывает ошибку сети, третьего запроса нет', async () => {
+        const ctx = guest();
+        ctx.rpi.pdfCompilationRequest = jest.fn().mockResolvedValue(offline());
+
+        await pastLeaveGrace(() => ctx.projectPageService.onRunButtonClicked());
+
+        expect(ctx.rpi.pdfCompilationRequest).toHaveBeenCalledTimes(2);
+        expect(ctx.toast).toHaveBeenCalledTimes(1);
+        expect(ctx.toast).toHaveBeenCalledWith(
+            ctx.repository.dictionary.filemanager.errors.noNetwork,
+            'error',
+            { id: NETWORK_ERROR_TOAST_ID }
+        );
+        const retried = eventsNamed(ctx, Events.EVENT_COMPILE_RETRIED);
+        expect(retried).toHaveLength(1);
+        expect(retried[0]).toMatchObject({
+            mode: 'latex',
+            ok: false,
+            network_error: true,
+        });
+        expect(retried[0]).not.toHaveProperty('http_code');
+        expect(eventsNamed(ctx, Events.EVENT_COMPILE_FAILED)).toHaveLength(1);
+    });
+
+    test('ответ с кодом не повторяется', async () => {
+        const ctx = guest();
+        ctx.rpi.pdfCompilationRequest = jest
+            .fn()
+            .mockResolvedValue(serverFailure());
+
+        await pastLeaveGrace(() => ctx.projectPageService.onRunButtonClicked());
+
+        expect(ctx.rpi.pdfCompilationRequest).toHaveBeenCalledTimes(1);
+        expect(eventsNamed(ctx, Events.EVENT_COMPILE_RETRIED)).toEqual([]);
+    });
+
+    test('первая сборка ещё идёт: повтор ждёт, пока сервер отпустит сессию', async () => {
+        const ctx = guest();
+        ctx.rpi.pdfCompilationRequest = jest
+            .fn()
+            .mockResolvedValueOnce(offline())
+            .mockResolvedValueOnce(locked())
+            .mockResolvedValueOnce(locked())
+            .mockResolvedValue(pdf());
+
+        jest.useFakeTimers();
+        try {
+            const running = ctx.projectPageService.onRunButtonClicked();
+            await jest.advanceTimersByTimeAsync(20_000);
+            await running;
+        } finally {
+            jest.useRealTimers();
+        }
+
+        expect(ctx.rpi.pdfCompilationRequest).toHaveBeenCalledTimes(4);
+        expect(ctx.repository.projectViewModelRepository.pdfUri()).toBe(
+            'https://files.labkeeper.io/tmp/ready.pdf'
+        );
+        expect(ctx.toast).not.toHaveBeenCalled();
+    });
+
+    test('свой проект повторяет ту же сборку проекта', async () => {
+        const ctx = guest();
+        ctx.repository.userViewModelRepository.setUserInfo({
+            isAuthenticated: true,
+            email: USER_EMAIL,
+            id: USER_ID,
+            privacyPolicyAccepted: true,
+            crossBorderDataTransferPolicyAccepted: true,
+            tokenBalance: 0,
+        });
+        ctx.repository.projectViewModelRepository.setProject({
+            projectId: 'own',
+            userId: USER_ID,
+            title: 'own',
+            lastModified: '2026-12-20T10:00:00Z',
+            isPublic: false,
+            projectType: 'latex',
+            program: { segments: [], parameters: { roundStrategy: 'noRound' } },
+        });
+        ctx.rpi.saveProgramRequest = jest.fn().mockResolvedValue({
+            code: 200,
+            body: {},
+            isOk: true,
+            isUnauth: false,
+            isForbidden: false,
+        });
+        ctx.rpi.getUserInfoRequest = jest.fn().mockResolvedValue({
+            code: 200,
+            body: {
+                isAuthenticated: true,
+                email: USER_EMAIL,
+                id: USER_ID,
+                privacyPolicyAccepted: true,
+                crossBorderDataTransferPolicyAccepted: true,
+                tokenBalance: 0,
+            },
+            isOk: true,
+            isUnauth: false,
+            isForbidden: false,
+        });
+        ctx.rpi.listFilesRequest = jest.fn().mockResolvedValue({
+            code: 200,
+            body: { files: [] },
+            isOk: true,
+            isUnauth: false,
+            isForbidden: false,
+        });
+        ctx.rpi.listHunksRequest = jest.fn().mockResolvedValue({
+            code: 200,
+            body: { hunks: [] },
+            isOk: true,
+            isUnauth: false,
+            isForbidden: false,
+        });
+        ctx.rpi.compileProjectPdfRequest = jest
+            .fn()
+            .mockResolvedValueOnce(offline())
+            .mockResolvedValue(pdf());
+
+        await pastLeaveGrace(() => ctx.projectPageService.onRunButtonClicked());
+
+        expect(ctx.rpi.compileProjectPdfRequest).toHaveBeenNthCalledWith(
+            2,
+            'own'
+        );
+        expect(ctx.toast).not.toHaveBeenCalled();
+    });
+});
