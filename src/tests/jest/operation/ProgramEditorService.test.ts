@@ -1523,6 +1523,85 @@ describe('latex hint fixes', () => {
         ]);
     });
 
+    // GH-396: \\arraybackslash описан в array: без пакета кнопка бы не помогла
+    test('add_arraybackslash подключает array, если его нет', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{article}\n\\begin{document}\n\\begin{tabular}{p{1cm}p{1cm}}\n\\centering A & B \\\\\n\\end{tabular}\n\\end{document}'
+        );
+
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'add_arraybackslash' },
+            ''
+        );
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass{article}\n\\usepackage{array}\n\\begin{document}\n\\begin{tabular}{p{1cm}p{1cm}}\n\\centering\\arraybackslash A & B \\\\\n\\end{tabular}\n\\end{document}'
+        );
+    });
+
+    test('add_arraybackslash не дублирует array', async () => {
+        const ctx = await latexProject(
+            '\\documentclass{article}\n\\usepackage{array}\n\\begin{document}\n\\begin{tabular}{p{1cm}}\n\\centering A \\\\\n\\end{tabular}\n\\end{document}'
+        );
+
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'add_arraybackslash' },
+            ''
+        );
+
+        expect(texts(ctx)[0].match(/usepackage\{array\}/g)).toHaveLength(1);
+    });
+
+    // GH-384
+    test('add_tikz_library дописывает библиотеку или ставит строку', async () => {
+        const listed = await latexProject(
+            '\\documentclass{article}\n\\usepackage{tikz}\n\\usetikzlibrary{arrows.meta}\n\\begin{document}\nx\n\\end{document}'
+        );
+        await listed.programEditorService.applyLatexHintFix(
+            { fix: 'add_tikz_library', package: 'calc' },
+            ''
+        );
+        expect(texts(listed)[0]).toContain(
+            '\\usetikzlibrary{arrows.meta,calc}'
+        );
+
+        const bare = await latexProject(
+            '\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nx\n\\end{document}'
+        );
+        await bare.programEditorService.applyLatexHintFix(
+            { fix: 'add_tikz_library', package: 'calc' },
+            ''
+        );
+        expect(texts(bare)[0]).toContain(
+            '\\usepackage{tikz}\n\\usetikzlibrary{calc}\n\\begin{document}'
+        );
+    });
+
+    // GH-387, GH-397
+    test('кнопки опечатки, extarticle, \\% и кавычек правят только своё', async () => {
+        const ctx = await latexProject(
+            '\\documentclass[14pt]{article}\n\\usepackage[russian]{babel}\n\\newcommand{\\base}{#1}\n\\begin{document}\n$\\aplha$ 50% рост "кавычки"\n\\end{document}'
+        );
+        const apply = (
+            hint: Parameters<
+                typeof ctx.programEditorService.applyLatexHintFix
+            >[0]
+        ) => ctx.programEditorService.applyLatexHintFix(hint, '');
+
+        await apply({
+            fix: 'replace_command_typos',
+            replacements: [{ from: 'aplha', to: 'alpha' }],
+        });
+        await apply({ fix: 'use_ext_class' });
+        await apply({ fix: 'escape_percent' });
+        await apply({ fix: 'replace_straight_quotes' });
+        await apply({ fix: 'add_macro_arguments', commands: ['base'] });
+
+        expect(texts(ctx)[0]).toBe(
+            '\\documentclass[14pt]{extarticle}\n\\usepackage[russian]{babel}\n\\newcommand{\\base}[1]{#1}\n\\begin{document}\n$\\alpha$ 50\\% рост <<кавычки>>\n\\end{document}'
+        );
+    });
+
     // GH-349
     test('use_asbuk меняет \\а на \\asbuk* и добавляет счётчик', async () => {
         const ctx = await latexProject(

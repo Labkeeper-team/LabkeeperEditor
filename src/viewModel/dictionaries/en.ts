@@ -313,6 +313,45 @@ export const en: Translations = {
             'The code seems to be copied only in part ({place}): the last line is cut off and the document ends before \\end{document}. Paste the whole code.',
         fix_input_braces: 'Replace the brackets with {}',
         fix_remove_babel_luatex_options: 'Remove LuaLaTeX options',
+        // GH-384, GH-387, GH-389, GH-396, GH-397
+        tikz_library_missing:
+            'The picture needs the TikZ library {package}, but \\usetikzlibrary does not list it ({place}). Add it to the list: \\usetikzlibrary{…,{package}}.',
+        fix_add_tikz_library: 'Add {package} to \\usetikzlibrary',
+        macro_parameter_without_arguments:
+            'The macro {command} uses #{count} but is declared without arguments ({place}). Put their number after the name: \\newcommand{{command}}[{count}]{…}.',
+        fix_add_macro_arguments: 'Add [{count}]',
+        tikz_circle_command:
+            'In TikZ a circle is a path, not the \\circle command ({place}): \\draw (0,0) circle (1cm);',
+        tikz_missing_semicolon:
+            'The {command} command does not end with a semicolon ({place}): TikZ read the path up to \\end{tikzpicture} and gave up. Put ; at the end of the path.',
+        command_typo:
+            'There is no {command} command ({place}): it looks like a typo, maybe you meant {suggestion}.',
+        fix_replace_command_typos: 'Replace with {suggestion}',
+        unsupported_font_size:
+            'The {package} class knows only the 10pt, 11pt and 12pt font sizes and silently turns {command} into 10pt ({place}). The {suggestion} class also knows 8, 9, 14, 17 and 20pt.',
+        fix_use_ext_class: 'Replace with {suggestion}',
+        combining_mark:
+            'The letter with a mark {chars} ({place}) is not printed: the mark is missing both from the pdfLaTeX encoding and from the usual XeLaTeX fonts. The button replaces the letter together with the mark by a math command: p̄ becomes $\\bar{p}$.',
+        combining_mark_no_button:
+            'The letter with a mark {chars} ({place}) is not printed in pdfLaTeX or with the usual XeLaTeX fonts. Replace it with a math command yourself, for example $\\bar{p}$.',
+        missing_glyph:
+            'The document font has no {chars} ({place}), and XeLaTeX skips them. The button replaces them with math commands: p̄ becomes $\\bar{p}$, α becomes $\\alpha$.',
+        missing_glyph_no_button:
+            'The document font has no {chars} ({place}), and XeLaTeX skips them. Replace them yourself or set a font that has them.',
+        command_package_missing:
+            'The {command} command comes from the {package} package, which is not loaded ({place}). Add \\usepackage{{package}} to the preamble.',
+        local_file_path:
+            'The path {file} points to your computer ({place}), but the document is built on the server, which cannot see that file. Upload the file to the project and use just its name: {suggestion}.',
+        program_code_in_latex:
+            'This looks like program code, not LaTeX ({place}). LaTeX does not run it, and its # and _ break the build. To show the code in the document, wrap it in \\begin{verbatim}…\\end{verbatim}; calculations go to a computation segment.',
+        percent_comment:
+            'The % sign starts a comment ({place}): the text after it up to the end of the line is missing from the PDF. Write a percent sign as \\%: 64.6\\%.',
+        fix_escape_percent: 'Replace with \\%',
+        straight_quotes_russian:
+            'Straight quotes " are a special character in a Russian document ({place}): in a heading they break the table of contents, in text they eat the space. Write <<…>> or «…».',
+        fix_replace_straight_quotes: 'Replace with <<…>>',
+        macro_missing_arguments:
+            'The macro {command} takes {count} arguments, but the call passes {passed} ({place}): TeX took the missing one from the text that follows. Add them in braces.',
     },
     latex_compiler: {
         label: 'LaTeX compiler',
@@ -955,6 +994,14 @@ export const en: Translations = {
         max: 'Max',
         new_line: 'New line',
         variable: 'Variable',
+        // GH-397: ошибки в служебных файлах сборки, которых нет в проекте
+        aux_files: {
+            toc: 'Table of contents: check the section headings',
+            lof: 'List of figures: check the captions',
+            lot: 'List of tables: check the captions',
+            bbl: 'Bibliography: check the .bib file',
+            aux: 'Build file: check the headings and \\label',
+        },
     },
     authorization: {
         login_reasons: {

@@ -48,6 +48,12 @@ const FIX_LABEL = {
     add_xcolor_table: 'fix_add_xcolor_table',
     input_braces: 'fix_input_braces',
     remove_babel_luatex_options: 'fix_remove_babel_luatex_options',
+    add_tikz_library: 'fix_add_tikz_library',
+    add_macro_arguments: 'fix_add_macro_arguments',
+    replace_command_typos: 'fix_replace_command_typos',
+    use_ext_class: 'fix_use_ext_class',
+    escape_percent: 'fix_escape_percent',
+    replace_straight_quotes: 'fix_replace_straight_quotes',
 } as const;
 
 /** Подпись кнопки: в ней бывают окружение, пакет и предложенное имя */
@@ -58,7 +64,8 @@ const fixLabel = (template: string, hint: LatexHint) =>
         .split('{environment}')
         .join(hint.environment ?? '')
         .split('{package}')
-        .join(hint.package ?? '');
+        .join(hint.package ?? '')
+        .replace('{count}', String(hint.count ?? ''));
 
 /**
  * GH-316: подсказки к частым ошибкам LaTeX. Полосы видны и при свёрнутой

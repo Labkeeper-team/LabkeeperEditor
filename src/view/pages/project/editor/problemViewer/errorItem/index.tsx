@@ -2,6 +2,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Typography } from '../../../../../components/typography';
 import { WarningIcon } from '../../../../../icons';
 import {
+    auxiliaryFileKind,
     describeCompileError,
     describeErrorLine,
 } from '../../../../../../viewModel/utils/compileErrors.ts';
@@ -16,8 +17,10 @@ import './style.scss';
 export const ErrorItem = ({ code, payload, count = 1 }: ErrorItemProps) => {
     const dispatch = useDispatch<AppDispatch>();
     const dictionary = useSelector(useDictionary);
+    // GH-397: служебного файла сборки (.toc, .aux) в проекте нет, открыть нечего
     const canNavigate =
         !Number.isNaN(+payload.line) &&
+        !auxiliaryFileKind(payload.latexFile) &&
         (Boolean(payload.latexFile) || payload.segmentId != null);
 
     const onClick = () => {
