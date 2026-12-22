@@ -90,6 +90,9 @@ test('пересборка поверх старого PDF показывает 
 }) => {
     const compilation = await openProjectWithHeldCompilation(page);
     await page.locator('.run-button').click();
+    // настоящая сборка идёт дольше секунды, на которую нажатие блокирует кнопку:
+    // собрать снова можно сразу после ответа
+    await page.waitForTimeout(1200);
     await compilation.release();
     await expect(page.locator('[data-pdf-page="0"] canvas')).toBeVisible();
 
@@ -112,6 +115,10 @@ test('пересборка поверх старого PDF показывает 
     await expect(page.locator('[data-pdf-page="0"] canvas')).toBeVisible();
 
     await expect.poll(() => second.length).toBe(1);
+    // первая сборка через секунду снимала признак и у второй: статус держится
+    // всё время, пока ответа нет
+    await page.waitForTimeout(1500);
+    await expect(page.locator('.pdf-compile-status')).toBeVisible();
     await second[0].fulfill({ json: { pdfUri: '/files/result.pdf' } });
     await expect(page.locator('.pdf-compile-status')).toHaveCount(0, {
         timeout: 5000,
