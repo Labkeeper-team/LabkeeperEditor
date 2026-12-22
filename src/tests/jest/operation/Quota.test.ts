@@ -211,6 +211,8 @@ test('text file past a quota opens the window once, uploads open it every time',
     ctx.rpi.listFilesRequest = jest.fn().mockResolvedValue(ok({ files: [] }));
     ctx.rpi.uploadFileRequest = jest.fn(async () => quotaAnswer(FILES));
     ide.setActiveTextFile('notes.txt');
+    // GH-400: сохраняется только загруженный файл
+    ide.setLoadTextFileRequestState('ok');
     const save = async () => {
         ide.markTextFileChanged();
         await ctx.textFileEditorService.onTextFileSaveTimeout();
