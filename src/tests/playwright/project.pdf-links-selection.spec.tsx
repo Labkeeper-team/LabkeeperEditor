@@ -827,18 +827,19 @@ test('leaving-project-while-pdf-draws-leaves-no-selection-listeners', async ({
     await page.evaluate(() =>
         (window as unknown as ZoomControls).releaseFrames()
     );
-    // текстовый слой снятой страницы дорисован, сразу за этим прогон регистрировал его в выделении
-    await expect
-        .poll(() =>
-            page.evaluate(() =>
-                Boolean(
-                    (
-                        window as unknown as { firstPage: Element }
-                    ).firstPage.querySelector('.textLayer span')
-                )
+    // GH-381: прогон, у которого сняли страницу, замечает это сразу после
+    // холста и текст на ней уже не рисует, а значит, и в выделение не кладёт.
+    // Даём ему время дойти до этого места
+    await page.waitForTimeout(1000);
+    expect(
+        await page.evaluate(() =>
+            Boolean(
+                (
+                    window as unknown as { firstPage: Element }
+                ).firstPage.querySelector('.textLayer span')
             )
         )
-        .toBe(true);
+    ).toBe(false);
     expect(await liveCopyListeners()).toBeLessThanOrEqual(before);
 });
 
