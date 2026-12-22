@@ -4,6 +4,7 @@ import {
     FilesToDeleteReason,
     QuotaNotice,
     StartupFailure,
+    UploadConflict,
 } from '../../../../viewModel/repository';
 import {
     EditorConfig,
@@ -141,6 +142,12 @@ export const settingsSlice = createSlice({
         showViewerTab: (state, { payload }: PayloadAction<ViewerTab>) => {
             state.viewerTab = payload;
         },
+        setUploadConflict: (
+            state,
+            { payload }: PayloadAction<UploadConflict | null>
+        ) => {
+            state.uploadConflict = payload;
+        },
         setStartupFailure: (
             state,
             { payload }: PayloadAction<StartupFailure | null>
@@ -154,6 +161,7 @@ export const settingsSlice = createSlice({
     },
 });
 export const {
+    setUploadConflict,
     setStartupFailure,
     setEditModeForProjectTitle,
     setIsCompiling,

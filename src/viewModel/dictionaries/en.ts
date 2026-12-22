@@ -1043,6 +1043,18 @@ export const en: Translations = {
         '5': 'Constants are too large',
         '6': 'Program execution time exceeded',
     },
+    // GH-394: загрузка файла с занятым именем
+    upload_conflict: {
+        title: 'The file {file} already exists',
+        question:
+            'Replace it with the new one or save the new one next to it as {copy}?',
+        held: 'An agent change you have not accepted yet holds this file, so it cannot be replaced: accept or reject the change first. The new file can be saved next to it as {copy}.',
+        replace: 'Replace',
+        replace_all: 'Replace all ({count})',
+        copy: 'Save a copy',
+        cancel: 'Cancel',
+    },
+
     filemanager: {
         title: 'Files',
         add: 'Add files',

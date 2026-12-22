@@ -922,6 +922,17 @@ export interface Translations {
         6: string;
     };
 
+    /** GH-394: загрузка файла с занятым именем */
+    upload_conflict: {
+        title: string;
+        question: string;
+        held: string;
+        replace: string;
+        replace_all: string;
+        copy: string;
+        cancel: string;
+    };
+
     filemanager: {
         title: string;
         add: string;

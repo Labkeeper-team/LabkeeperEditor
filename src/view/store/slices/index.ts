@@ -61,6 +61,7 @@ import {
     MobileView,
     SearchCurrentMatch,
     StartupFailure,
+    UploadConflict,
     ViewerTab,
 } from '../../../viewModel/repository';
 
@@ -104,6 +105,8 @@ interface SettingsState {
     viewerTabChosen: boolean;
     /** GH-398: старт не получил данные пользователя, вместо страницы «Повторить» */
     startupFailure: StartupFailure | null;
+    /** GH-394: вопрос «Заменить / Сохранить копию» при загрузке */
+    uploadConflict: UploadConflict | null;
 }
 
 interface ProjectsState {
@@ -419,6 +422,7 @@ export const settingsInitialState: SettingsState = {
     mobileViewChosen: false,
     viewerTabChosen: false,
     startupFailure: null,
+    uploadConflict: null,
 };
 
 /** known: сервер уже ответил, кто это. До ответа isAuthenticated ложно и у вошедшего */

@@ -1,4 +1,8 @@
-import { ViewModelRepository } from '../repository';
+import {
+    UploadConflict,
+    UploadConflictDecision,
+    ViewModelRepository,
+} from '../repository';
 import { HTTP_QUOTA_EXCEEDED, Rpi } from '../../model/rpi';
 import { ProgramService } from '../../model/service/ProgramService.ts';
 import { LoaderService } from '../domain/LoaderService.ts';
@@ -255,33 +259,23 @@ export class FileManagerService {
             folderPrefix !== undefined && folderPrefix !== null
                 ? folderPrefix
                 : this.resolveCurrentFolderPath();
+        // GH-394: сначала проверки и вопросы о занятых именах, потом загрузка
+        const planned = await this.planUploads(files, prefix || null);
+        // пока окно спрашивало, человек ушёл в другой проект
+        if (
+            planned.length === 0 ||
+            this.repository.projectViewModelRepository.project()?.projectId !==
+                project.projectId
+        ) {
+            return uploaded;
+        }
         this.repository.ideViewModelRepository.setGetFilesRequestState(
             'loading'
         );
         let isResultOk = false;
+        const replaced: string[] = [];
         try {
-            for (const file of files) {
-                const normalizedName = normalizeFileTreeNodeName(file.name);
-                if (!normalizedName) {
-                    this.repository.toast(
-                        this.repository.dictionary.filemanager.errors.bad_name,
-                        'error'
-                    );
-                    continue;
-                }
-                if (
-                    !(await this.fileService.checkFile(
-                        file,
-                        this.repository.dictionary
-                    ))
-                ) {
-                    continue;
-                }
-                const name = this.fileService.calculateNumberFile(
-                    null,
-                    normalizedName,
-                    prefix || null
-                );
+            for (const { file, name, replaces } of planned) {
                 const formData = new FormData();
                 formData.append('file', file);
 
@@ -323,6 +317,9 @@ export class FileManagerService {
                 if (result.isOk) {
                     isResultOk = true;
                     uploaded.push(name);
+                    if (replaces) {
+                        replaced.push(name);
+                    }
                 } else if (
                     result.code !== 413 &&
                     result.code !== 400 &&
@@ -344,6 +341,12 @@ export class FileManagerService {
                     ...(source ? { source } : {}),
                 });
                 await this.loaderService.loadFiles(project.projectId);
+                // открытый в редакторе файл заменили: на экране должен быть новый текст
+                const active =
+                    this.repository.ideViewModelRepository.activeTextFile();
+                if (active && replaced.includes(active)) {
+                    await this.textFileEditorService.reloadActiveTextFileAfterAgent();
+                }
             } else {
                 this.restoreFilesReadyState();
             }
@@ -352,6 +355,133 @@ export class FileManagerService {
             throw error;
         }
         return uploaded;
+    };
+
+    /** Ответ на вопрос о занятом имени, пока окно открыто */
+    private conflictAnswer:
+        ((decision: UploadConflictDecision) => void) | null = null;
+    /** Вопросы двух загрузок подряд идут по очереди, а не перебивают друг друга */
+    private conflictQueue: Promise<unknown> = Promise.resolve();
+
+    /**
+     * GH-394: загруженный файл с занятым именем молча становился копией
+     * part(1).tex, а \input брал старый part.tex. Теперь окно спрашивает:
+     * заменить, сохранить копию или не загружать. Несколько таких файлов
+     * можно заменить разом. Файл, который держит непринятая правка агента, не
+     * заменяется: правка осталась бы на чужом тексте
+     */
+    private planUploads = async (
+        files: File[],
+        prefix: string | null
+    ): Promise<{ file: File; name: string; replaces: boolean }[]> => {
+        const checked: { file: File; target: string; normalized: string }[] =
+            [];
+        for (const file of files) {
+            const normalized = normalizeFileTreeNodeName(file.name);
+            if (!normalized) {
+                this.repository.toast(
+                    this.repository.dictionary.filemanager.errors.bad_name,
+                    'error'
+                );
+                continue;
+            }
+            if (
+                !(await this.fileService.checkFile(
+                    file,
+                    this.repository.dictionary
+                ))
+            ) {
+                continue;
+            }
+            checked.push({
+                file,
+                normalized,
+                target: this.fileService.joinWithFolderPrefix(
+                    prefix,
+                    normalized
+                ),
+            });
+        }
+        let remaining = checked.filter(({ target }) =>
+            this.fileService.existingFile(target)
+        ).length;
+        let replaceAll = false;
+        const planned: { file: File; name: string; replaces: boolean }[] = [];
+        for (const { file, target, normalized } of checked) {
+            const existing = this.fileService.existingFile(target);
+            const copyName = () =>
+                this.fileService.calculateNumberFile(null, normalized, prefix);
+            if (!existing) {
+                // имя свободно, но его может держать правка агента: тогда копия, как раньше
+                planned.push({ file, name: copyName(), replaces: false });
+                continue;
+            }
+            const held = this.fileService.heldByAgent(existing);
+            const decision =
+                replaceAll && !held
+                    ? 'replace'
+                    : await this.askUploadConflict({
+                          fileName: existing,
+                          copyName: copyName(),
+                          heldByAgent: held,
+                          remaining,
+                      });
+            remaining -= 1;
+            this.track(Events.EVENT_FILE_UPLOAD_CONFLICT, {
+                decision,
+                held_by_agent: held,
+                ext: fileExtension(existing),
+            });
+            if (decision === 'replace_all') {
+                replaceAll = true;
+            }
+            if (
+                (decision === 'replace' || decision === 'replace_all') &&
+                !held
+            ) {
+                planned.push({ file, name: existing, replaces: true });
+            } else if (decision === 'copy') {
+                planned.push({ file, name: copyName(), replaces: false });
+            }
+        }
+        return planned;
+    };
+
+    private askUploadConflict = (
+        conflict: Omit<UploadConflict, 'projectId'>
+    ): Promise<UploadConflictDecision> => {
+        const projectId =
+            this.repository.projectViewModelRepository.project()?.projectId;
+        const asked = this.conflictQueue.then(
+            () =>
+                new Promise<UploadConflictDecision>((resolve) => {
+                    // пока ждали очереди, открыли другой проект: этот файл туда не грузим
+                    if (
+                        this.repository.projectViewModelRepository.project()
+                            ?.projectId !== projectId
+                    ) {
+                        resolve('cancel');
+                        return;
+                    }
+                    this.conflictAnswer = (decision) => {
+                        this.conflictAnswer = null;
+                        this.repository.settingsViewModelRepository.setUploadConflict(
+                            null
+                        );
+                        resolve(decision);
+                    };
+                    this.repository.settingsViewModelRepository.setUploadConflict(
+                        { ...conflict, projectId: projectId ?? '' }
+                    );
+                })
+        );
+        this.conflictQueue = asked;
+        return asked;
+    };
+
+    /** GH-394: человек ответил в окне; закрытие окна считается отменой */
+    onUploadConflictAnswered = (decision: UploadConflictDecision): void => {
+        this.conflictAnswer?.(decision);
     };
 
     onSvarCreateFile = async (ev: {

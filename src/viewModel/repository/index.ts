@@ -12,6 +12,23 @@ import {
 } from '../utils/agentCheckpoint.ts';
 
 export type MobileView = 'files' | 'editor' | 'pdf' | 'chat';
+/** GH-394: загружаемый файл с занятым именем ждёт решения человека */
+export interface UploadConflict {
+    /** Проект, куда грузят: в другом проекте вопрос не к месту */
+    projectId: string;
+    /** Путь файла, который уже есть в проекте */
+    fileName: string;
+    /** Имя копии, если сохранить её рядом */
+    copyName: string;
+    /** Файл держит непринятая правка агента: заменить нельзя */
+    heldByAgent: boolean;
+    /** Сколько ещё вопросов в этой загрузке, считая этот */
+    remaining: number;
+}
+
+export type UploadConflictDecision =
+    'replace' | 'replace_all' | 'copy' | 'cancel';
+
 /** GH-398: старт не получил данные пользователя: обрыв сети или другой сбой */
 export type StartupFailure = 'network' | 'error';
 export type ViewerTab = 'pdf' | 'chat';
@@ -381,6 +398,7 @@ export const mockViewModelState = (): MockViewModelRepository => {
     let saveTextFileQuotas: QuotaViolation[] | null = null;
     let mobileView: MobileView = 'editor';
     let startupFailure: StartupFailure | null = null;
+    let uploadConflict: UploadConflict | null = null;
     let viewerTab: ViewerTab = 'pdf';
     return {
         mockState: () => mockViewModelState,
@@ -822,6 +840,10 @@ export const mockViewModelState = (): MockViewModelRepository => {
                     mockViewModelState.ephemeralFolders.push(folder);
                 }
             },
+            uploadConflict: () => uploadConflict,
+            setUploadConflict: (conflict: UploadConflict | null) => {
+                uploadConflict = conflict;
+            },
             startupFailure: () => startupFailure,
             setStartupFailure: (failure: StartupFailure | null) => {
                 startupFailure = failure;
@@ -1032,6 +1054,9 @@ export interface SettingsViewModelRepository {
     addEphemeralFolder: (folder: string) => void;
     mobileView: () => MobileView;
     setMobileView: (view: MobileView) => void;
+    /** GH-394: вопрос о файле с занятым именем, null без вопроса */
+    uploadConflict: () => UploadConflict | null;
+    setUploadConflict: (conflict: UploadConflict | null) => void;
     /** GH-398: старт не удался, на экране кнопка «Повторить» */
     startupFailure: () => StartupFailure | null;
     setStartupFailure: (failure: StartupFailure | null) => void;
