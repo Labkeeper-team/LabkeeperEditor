@@ -667,6 +667,38 @@ describe('WebRpi', () => {
         );
     });
 
+    // LabkeeperServer#775: строку запроса nginx пишет в access.log, пароль и код в ней оставаться не должны
+    test('auth requests pass the email, the code and the password in the body', async () => {
+        const postMock = axios.post as jest.Mock;
+        postMock.mockResolvedValue({ status: 200, data: {} });
+        const { rpi } = createRpi();
+
+        await rpi.sendEmailWithCodeRequest('a@b.c', true, 'en', 'token');
+        await rpi.checkCodeRequest('a@b.c', '1234');
+        await rpi.setPasswordRequest('a@b.c', '1234', 'pass', false);
+
+        expect(postMock.mock.calls.slice(-3)).toEqual([
+            [
+                '/api/v4/public/email',
+                { email: 'a@b.c', registration: true },
+                {
+                    params: { captcha: 'token' },
+                    headers: { 'Accept-Language': 'en' },
+                },
+            ],
+            ['/api/v4/public/code', { email: 'a@b.c', code: '1234' }],
+            [
+                '/api/v4/public/password',
+                {
+                    email: 'a@b.c',
+                    code: '1234',
+                    password: 'pass',
+                    registration: false,
+                },
+            ],
+        ]);
+    });
+
     // GH-256: тело это DefaultProjectRequestSpec, программа во вложенном поле
     test('getDefaultProjectRequest nests the program and adds the guest agent state', async () => {
         const postMock = axios.post as jest.Mock;
