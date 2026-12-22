@@ -2,9 +2,13 @@ import { CompileError, CompileErrorResult } from '../../model/domain.ts';
 import { en } from '../../viewModel/dictionaries/en.ts';
 import { ru } from '../../viewModel/dictionaries/ru.ts';
 import {
+    auxiliaryFileKind,
     collapseRepeatedErrors,
     compileErrorsPrompt,
     describeCompileError,
+    describeErrorGroup,
+    describeErrorLine,
+    groupCompileErrors,
     requiresXelatex,
 } from '../../viewModel/utils/compileErrors.ts';
 
@@ -237,4 +241,29 @@ test('no-such-function-puts-the-name-where-the-language-wants-it', () => {
         'Функция plot2 не существует'
     );
     expect(describeCompileError(noSuch, en)).toBe('No such function plot2');
+});
+
+// GH-397: ошибки из оглавления приходили как «Файл labkeeper-output-123.toc» и никуда не вели
+describe('errors in build files of the server', () => {
+    const tocError = {
+        code: 700,
+        payload: {
+            segmentId: null,
+            line: 2,
+            latexFile: 'labkeeper-output-7302918465.toc',
+            latexErrorMessage:
+                'Argument of \\language@active@arg" has an extra }.',
+        },
+    } as unknown as CompileErrorResult;
+
+    test('the group says what the file is about and has no line', () => {
+        const [group] = groupCompileErrors([tocError]);
+
+        expect(describeErrorGroup(group, ru)).toBe(
+            'Оглавление: проверьте заголовки разделов'
+        );
+        expect(describeErrorLine(tocError.payload, ru)).toBe('');
+        expect(auxiliaryFileKind('labkeeper-output-1.aux')).toBe('aux');
+        expect(auxiliaryFileKind('chapter.tex')).toBeNull();
+    });
 });

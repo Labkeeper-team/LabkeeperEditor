@@ -4,6 +4,13 @@ import {
     Segment,
 } from '../../../model/domain.ts';
 import {
+    addMacroArguments,
+    addTikzLibrary,
+    escapePercentComments,
+    nearestCommand,
+    replaceCommandTypos,
+    replaceStraightQuotes,
+    useExtClass,
     addArraybackslash,
     asbukCounterLines,
     closeUnclosedEnvironment,
@@ -2323,5 +2330,597 @@ describe('hint fixes keep valid code', () => {
         const text = describeLatexHint(hint, ru.latex_hints);
         expect(text).toContain('⅓');
         expect(text).not.toMatch(/[Кк]нопка/);
+    });
+});
+
+/** Ошибка сервера с местом: строка в сегменте с нуля, как её шлёт сервер */
+const at = (message: string, line: number, segmentId = 1) =>
+    error(message, segmentId, line);
+
+const hintsAt = (
+    segments: Segment[],
+    errors: CompileErrorResult[],
+    compiler?: LatexCompiler,
+    header?: string
+) => detectLatexHints({ segments, errors, compiler, header });
+
+// GH-384: тексты сняты гостевой сборкой на проде 22.12.2026
+describe('GH-384: TikZ library calc is not loaded', () => {
+    const doc = [
+        '\\documentclass{article}',
+        '\\usepackage{tikz}',
+        '\\usetikzlibrary{arrows.meta}',
+        '\\begin{document}',
+        '\\begin{tikzpicture}',
+        '\\coordinate (A) at (0,0);',
+        '\\node at ($(A)+(1,0)$) {x};',
+        '\\end{tikzpicture}',
+        '\\end{document}',
+    ].join('\n');
+    const calc =
+        'Package tikz Error: You need to say \\usetikzlibrary{calc} for coordinate calculation.';
+
+    test('the hint names the library and the button adds it to the list', () => {
+        const found = hintsAt(latex(doc), [at(calc, 6)]);
+
+        expect(found).toContainEqual({
+            kind: 'tikz_library_missing',
+            fix: 'add_tikz_library',
+            package: 'calc',
+            segment: 1,
+            line: 7,
+        });
+        expect(kinds(found)).not.toContain('tikz_package_missing');
+        expect(addTikzLibrary(doc, 'calc')).toContain(
+            '\\usetikzlibrary{arrows.meta,calc}'
+        );
+    });
+
+    test('a library already listed gives no hint', () => {
+        const loaded = doc.replace('arrows.meta', 'arrows.meta, calc');
+        expect(kinds(hintsAt(latex(loaded), [at(calc, 6)]))).not.toContain(
+            'tikz_library_missing'
+        );
+    });
+
+    test('without \\usetikzlibrary there is nothing to extend', () => {
+        expect(
+            addTikzLibrary('\\usepackage{tikz}\n\\begin{document}', 'calc')
+        ).toBeNull();
+    });
+});
+
+describe('GH-387: #1 in a macro declared without arguments', () => {
+    const doc = [
+        '\\documentclass{article}',
+        '\\usepackage{tikz}',
+        '\\newcommand{\\base}{%',
+        '  \\begin{tikzpicture}[scale=#1]',
+        '    \\draw (0,0) rectangle (4,4);',
+        '  \\end{tikzpicture}%',
+        '}',
+        '\\begin{document}',
+        '\\base{0.5}',
+        '\\end{document}',
+    ].join('\n');
+    const errors = [
+        at('Illegal parameter number in definition of \\base.', 6),
+        at('Illegal parameter number in definition of \\pgf@marshal.', 8),
+        at(
+            "Package PGF Math Error: Unknown operator `##' or `##1' (in '##1').",
+            8
+        ),
+    ];
+
+    test('the hint names the macro and the button adds [1]', () => {
+        const [first] = hintsAt(latex(doc), errors);
+
+        expect(first).toEqual({
+            kind: 'macro_parameter_without_arguments',
+            fix: 'add_macro_arguments',
+            command: '\\base',
+            commands: ['base'],
+            count: 1,
+            segment: 1,
+            line: 3,
+        });
+        expect(describeLatexHint(first, ru.latex_hints)).toContain(
+            '\\newcommand{\\base}[1]{…}'
+        );
+        expect(addMacroArguments(doc, 'base')).toContain(
+            '\\newcommand{\\base}[1]{%'
+        );
+    });
+
+    test('the largest #n decides, nested ##1 does not count', () => {
+        expect(
+            addMacroArguments(
+                '\\newcommand\\pair{(#1, #2) \\def\\x##1{##1}}',
+                'pair'
+            )
+        ).toBe('\\newcommand\\pair[2]{(#1, #2) \\def\\x##1{##1}}');
+    });
+
+    test('a macro declared with [1] gives no hint', () => {
+        const declared = doc.replace(
+            '\\newcommand{\\base}{',
+            '\\newcommand{\\base}[1]{'
+        );
+        expect(kinds(hintsAt(latex(declared), errors))).not.toContain(
+            'macro_parameter_without_arguments'
+        );
+    });
+});
+
+describe('GH-387: \\circle and a missing semicolon in TikZ', () => {
+    const doc = [
+        '\\documentclass{article}',
+        '\\usepackage{tikz}',
+        '\\begin{document}',
+        '\\begin{tikzpicture}',
+        '\\circle (0,0)',
+        '\\end{tikzpicture}',
+        '\\begin{tikzpicture}',
+        '\\draw (1,1) circle (2cm)',
+        '\\end{tikzpicture}',
+        '\\end{document}',
+    ].join('\n');
+    const errors = [
+        at('Missing ) inserted for expression.', 4),
+        at(
+            'Package tikz Error: Giving up on this path. Did you forget a semicolon?.',
+            8
+        ),
+    ];
+
+    test('both hints point at their commands, not at \\end{tikzpicture}', () => {
+        const found = hintsAt(latex(doc), errors);
+
+        expect(found).toContainEqual({
+            kind: 'tikz_circle_command',
+            segment: 1,
+            line: 5,
+        });
+        expect(found).toContainEqual({
+            kind: 'tikz_missing_semicolon',
+            command: '\\draw',
+            segment: 1,
+            line: 8,
+        });
+    });
+
+    test('a finished path and circle as a path give no hints', () => {
+        const fixed = doc
+            .replace('\\circle (0,0)', '\\draw (0,0) circle (1cm);')
+            .replace('circle (2cm)\n', 'circle (2cm);\n');
+        expect(
+            kinds(hintsAt(latex(fixed), errors)).filter((kind) =>
+                kind.startsWith('tikz_')
+            )
+        ).toEqual([]);
+    });
+
+    test('a semicolon inside a node label does not end the path', () => {
+        const label =
+            '\\begin{tikzpicture}\n\\draw (0,0) node {a;b} -- (1,1)\n\\end{tikzpicture}';
+        expect(
+            hintsAt(latex(label), [
+                at(
+                    'Package tikz Error: Giving up on this path. Did you forget a semicolon?.',
+                    2
+                ),
+            ])
+        ).toContainEqual(
+            expect.objectContaining({ kind: 'tikz_missing_semicolon', line: 2 })
+        );
+    });
+});
+
+describe('GH-387: a typo in a command name', () => {
+    const doc =
+        '\\documentclass{article}\n\\begin{document}\n$R^{\\aplha + 360^\\circ \\cdoc n}$\n\\end{document}';
+    const errors = [
+        at('Undefined control sequence: \\aplha', 2),
+        at('Undefined control sequence: \\cdoc', 2),
+    ];
+
+    test('the hint suggests the right commands and the button replaces them', () => {
+        const found = hintsAt(latex(doc), errors);
+        const typo = found.find((hint) => hint.kind === 'command_typo');
+
+        expect(typo).toEqual({
+            kind: 'command_typo',
+            fix: 'replace_command_typos',
+            replacements: [
+                { from: 'aplha', to: 'alpha' },
+                { from: 'cdoc', to: 'cdot' },
+            ],
+            command: '\\aplha, \\cdoc',
+            suggestion: '\\alpha, \\cdot',
+            segment: 1,
+            line: 3,
+        });
+        expect(replaceCommandTypos(doc, typo!.replacements!)).toContain(
+            '$R^{\\alpha + 360^\\circ \\cdot n}$'
+        );
+    });
+
+    test('typos are close to one command; others are not guessed', () => {
+        expect(nearestCommand('farc')).toBe('frac');
+        expect(nearestCommand('sectoin')).toBe('section');
+        expect(nearestCommand('includegrapics')).toBe('includegraphics');
+        // короткое имя похоже на слишком многое
+        expect(nearestCommand('bm')).toBeUndefined();
+        expect(nearestCommand('mycommand')).toBeUndefined();
+    });
+
+    test('a macro of the document itself is not a typo', () => {
+        const own = `\\newcommand{\\aplha}{a}\n${doc}`;
+        const typo = hintsAt(latex(own), errors).find(
+            (hint) => hint.kind === 'command_typo'
+        );
+        // \aplha описан самим документом, опечатка только \cdoc
+        expect(typo?.replacements).toEqual([{ from: 'cdoc', to: 'cdot' }]);
+    });
+
+    test('a command from a package not loaded asks for the package', () => {
+        const found = hintsAt(
+            latex(
+                '\\documentclass{article}\n\\begin{document}\n$\\cfrac{1}{2}$\n\\end{document}'
+            ),
+            [at('Undefined control sequence: \\cfrac', 2)]
+        );
+        expect(kinds(found)).toContain('command_package_missing');
+        expect(kinds(found)).not.toContain('command_typo');
+    });
+});
+
+describe('GH-387: 14pt in article', () => {
+    const doc =
+        '\\documentclass[a4paper,14pt]{article}\n\\begin{document}\nText\n\\end{document}';
+
+    test('the hint is shown after a clean build and the button uses extarticle', () => {
+        const [first] = hintsAt(latex(doc), []);
+
+        expect(first).toEqual({
+            kind: 'unsupported_font_size',
+            fix: 'use_ext_class',
+            command: '14pt',
+            package: 'article',
+            suggestion: 'extarticle',
+            segment: 1,
+            line: 1,
+        });
+        expect(useExtClass(doc)).toContain(
+            '\\documentclass[a4paper,14pt]{extarticle}'
+        );
+    });
+
+    test('12pt gives no hint, 13pt has no class to switch to', () => {
+        expect(hintsAt(latex(doc.replace('14pt', '12pt')), [])).toEqual([]);
+        const [odd] = hintsAt(latex(doc.replace('14pt', '13pt')), []);
+        expect(odd.kind).toBe('unsupported_font_size');
+        expect(odd.fix).toBeUndefined();
+    });
+});
+
+describe('GH-389: a letter with a combining mark', () => {
+    const doc =
+        '\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage[utf8]{inputenc}\n\\begin{document}\nSp̄S\n\\end{document}';
+
+    test('pdfLaTeX: the button replaces the letter with the mark', () => {
+        const [first] = hintsAt(latex(doc), [
+            at('LaTeX Error: Unicode character ̄ (U+0304)', 4),
+        ]);
+
+        expect(first).toMatchObject({
+            kind: 'combining_mark',
+            fix: 'replace_unicode',
+            chars: ['\u0304'],
+            segment: 1,
+            line: 5,
+        });
+        // XeLaTeX не поможет: и там знака в шрифте нет
+        const text = describeLatexHint(first, ru.latex_hints);
+        expect(text).not.toContain('соберите документ XeLaTeX');
+        expect(text).toContain('◌̄');
+        expect(replaceUnicodeCharacters(doc, ['\u0304'])).toContain(
+            'S$\\bar{p}$S'
+        );
+    });
+
+    test('in a formula there is no extra $, a known letter is composed', () => {
+        expect(replaceUnicodeCharacters('$p̄ + 1$', ['\u0304'])).toBe(
+            '$\\bar{p} + 1$'
+        );
+        expect(replaceUnicodeCharacters('a\u0304', ['\u0304'])).toBe('ā');
+        expect(replaceUnicodeCharacters('x\u0307\u0304', ['\u0304'])).toBe(
+            '$\\bar{\\dot{x}}$'
+        );
+    });
+
+    test('an unknown mark is not dropped silently', () => {
+        expect(replaceUnicodeCharacters('x\u0360y', ['\u0360'])).toBe(
+            'x\u0360y'
+        );
+    });
+
+    test('XeLaTeX: Missing character gets a hint too', () => {
+        const [first] = hintsAt(
+            latex(doc),
+            [at('Missing character: There is no ̄ ("304) in font ec-lmr10.', 4)],
+            'xelatex'
+        );
+
+        expect(first).toMatchObject({
+            kind: 'missing_glyph',
+            fix: 'replace_unicode',
+            chars: ['\u0304'],
+            line: 5,
+        });
+    });
+});
+
+describe('GH-396: \\arraybackslash without the array package', () => {
+    const doc = [
+        '\\documentclass{article}',
+        '\\begin{document}',
+        '\\begin{tabular}{|p{3cm}|p{3cm}|}',
+        '\\hline',
+        'A & \\centering\\arraybackslash B \\\\',
+        '\\hline',
+        '\\end{tabular}',
+        '\\end{document}',
+    ].join('\n');
+    const errors = [
+        at('Undefined control sequence: \\arraybackslash', 4),
+        at('Misplaced \\noalign.', 5),
+    ];
+
+    test('the hint names the package and the button loads it', () => {
+        expect(hintsAt(latex(doc), errors)).toContainEqual({
+            kind: 'command_package_missing',
+            fix: 'add_package',
+            command: '\\arraybackslash',
+            package: 'array',
+            segment: 1,
+            line: 5,
+        });
+    });
+
+    test('with \\usepackage{array} there is no hint', () => {
+        const loaded = doc.replace(
+            '\\begin{document}',
+            '\\usepackage{array}\n\\begin{document}'
+        );
+        expect(kinds(hintsAt(latex(loaded), errors))).not.toContain(
+            'command_package_missing'
+        );
+    });
+});
+
+describe('GH-396: a path from the computer in \\includegraphics', () => {
+    const doc =
+        '\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\includegraphics{C:\\Users\\Desktop\\fig2.png}\n\\end{document}';
+    const errors = [
+        at('Undefined control sequence: \\Users', 3),
+        at('Undefined control sequence: \\Desktop', 3),
+    ];
+
+    test('the hint names the path and offers the file manager', () => {
+        const found = hintsAt(latex(doc), errors);
+
+        expect(found).toContainEqual({
+            kind: 'local_file_path',
+            fix: 'open_files',
+            file: 'C:\\Users\\Desktop\\fig2.png',
+            suggestion: 'fig2.png',
+            segment: 1,
+            line: 4,
+        });
+        // \Users это кусок пути, а не опечатка
+        expect(kinds(found)).not.toContain('command_typo');
+    });
+
+    test('a file of the project gives no hint', () => {
+        expect(
+            kinds(
+                hintsAt(
+                    latex(
+                        doc.replace('C:\\Users\\Desktop\\fig2.png', 'fig2.png')
+                    ),
+                    [at("File `fig2.png' not found.", 3)]
+                )
+            )
+        ).not.toContain('local_file_path');
+    });
+});
+
+describe('GH-396: program code in a LaTeX segment', () => {
+    const doc = [
+        '\\documentclass{article}',
+        '\\begin{document}',
+        'import numpy as np',
+        '',
+        '# Plot settings',
+        "plt.rcParams['font.size'] = 11",
+        '\\end{document}',
+    ].join('\n');
+    const errors = [
+        at(
+            "You can't use `macro parameter character #' in horizontal mode.",
+            4
+        ),
+        at('Missing $ inserted.', 5),
+    ];
+
+    test('the hint says it is code, not LaTeX', () => {
+        expect(hintsAt(latex(doc), errors)).toContainEqual({
+            kind: 'program_code_in_latex',
+            segment: 1,
+            line: 3,
+        });
+    });
+
+    test('ordinary text and code in verbatim give no hint', () => {
+        const prose = doc.replace(
+            'import numpy as np',
+            'Import of goods grew.'
+        );
+        expect(kinds(hintsAt(latex(prose), errors))).not.toContain(
+            'program_code_in_latex'
+        );
+        const listed = doc
+            .replace(
+                'import numpy as np',
+                '\\begin{verbatim}\nimport numpy as np'
+            )
+            .replace('= 11\n', '= 11\n\\end{verbatim}\n');
+        expect(kinds(hintsAt(latex(listed), errors))).not.toContain(
+            'program_code_in_latex'
+        );
+    });
+});
+
+describe('GH-397: a bare % after a number', () => {
+    const doc = [
+        '\\documentclass{article}',
+        '\\usepackage[T2A]{fontenc}',
+        '\\usepackage[utf8]{inputenc}',
+        '\\usepackage[russian]{babel}',
+        '\\begin{document}',
+        'Доля составила 64,6% от общего числа. Это предложение пропало.',
+        '\\end{document}',
+    ].join('\n');
+
+    test('the hint is shown after a clean build, the button escapes %', () => {
+        expect(hintsAt(latex(doc), [])).toContainEqual({
+            kind: 'percent_comment',
+            fix: 'escape_percent',
+            segment: 1,
+            line: 6,
+        });
+        expect(escapePercentComments(doc)).toContain('64,6\\% от общего');
+    });
+
+    test('\\%, a comment line and % after a brace give no hint', () => {
+        for (const line of [
+            'Доля составила 64,6\\% от общего числа.',
+            '% текст комментария 2025',
+            '\\hspace{1cm}% отступ',
+            'Итого 50%',
+        ]) {
+            expect(
+                kinds(hintsAt(latex(doc.replace(/^Доля.*$/m, line)), []))
+            ).not.toContain('percent_comment');
+        }
+    });
+});
+
+describe('GH-397: straight quotes with babel russian', () => {
+    const doc = [
+        '\\documentclass{article}',
+        '\\usepackage[T2A]{fontenc}',
+        '\\usepackage[utf8]{inputenc}',
+        '\\usepackage[russian]{babel}',
+        '\\begin{document}',
+        '\\tableofcontents',
+        '\\subsection{Феномен "вечеринки"}',
+        'Текст "обычный текст" дальше.',
+        '\\end{document}',
+    ].join('\n');
+
+    test('the hint is shown even without errors, the button uses <<…>>', () => {
+        expect(hintsAt(latex(doc), [])).toContainEqual({
+            kind: 'straight_quotes_russian',
+            fix: 'replace_straight_quotes',
+            segment: 1,
+            line: 7,
+        });
+        const fixed = replaceStraightQuotes(doc);
+        expect(fixed).toContain('\\subsection{Феномен <<вечеринки>>}');
+        expect(fixed).toContain('Текст <<обычный текст>> дальше.');
+    });
+
+    test('<<…>>, babel shorthands and an English document give no hint', () => {
+        const guillemets = doc.replace(/"([^"\n]+)"/g, '<<$1>>');
+        expect(kinds(hintsAt(latex(guillemets), []))).not.toContain(
+            'straight_quotes_russian'
+        );
+        const shorthand = doc.replace(/"([^"\n]+)"/g, '"<$1">');
+        expect(kinds(hintsAt(latex(shorthand), []))).not.toContain(
+            'straight_quotes_russian'
+        );
+        const english = doc.replace('[russian]{babel}', '[english]{babel}');
+        expect(kinds(hintsAt(latex(english), []))).not.toContain(
+            'straight_quotes_russian'
+        );
+    });
+
+    test('without an own preamble the server header decides', () => {
+        const body = 'Текст "обычный текст" дальше.';
+        expect(
+            kinds(
+                hintsAt(
+                    latex(body),
+                    [],
+                    undefined,
+                    '\\documentclass{article}\n\\usepackage[english,russian]{babel}\n\\begin{document}\n'
+                )
+            )
+        ).toContain('straight_quotes_russian');
+    });
+});
+
+describe('GH-397: a macro called with fewer arguments', () => {
+    const doc = [
+        '\\documentclass{article}',
+        '\\usepackage[T2A]{fontenc}',
+        '\\usepackage[utf8]{inputenc}',
+        '\\usepackage[russian]{babel}',
+        '\\newcommand{\\block}[2]{\\textbf{#1.} #2\\par}',
+        '\\begin{document}',
+        '\\block{Заголовок}',
+        'Для любых чисел.',
+        '\\end{document}',
+    ].join('\n');
+    // так ответил сервер 22.12.2026: про кириллицу, строкой ниже вызова
+    const errors = [
+        at('LaTeX Error: Invalid UTF-8 byte sequence (�\\par).', 7),
+        at('LaTeX Error: Invalid UTF-8 byte "94.', 7),
+    ];
+
+    test('the hint names the macro and the call', () => {
+        const found = hintsAt(latex(doc), errors);
+        expect(found).toContainEqual({
+            kind: 'macro_missing_arguments',
+            command: '\\block',
+            count: 2,
+            passed: 1,
+            segment: 1,
+            line: 7,
+        });
+        expect(kinds(found)).not.toContain('unbalanced_braces');
+    });
+
+    test('a call with both arguments gives no hint', () => {
+        const called = doc.replace(
+            '\\block{Заголовок}',
+            '\\block{Заголовок}{Текст}'
+        );
+        expect(kinds(hintsAt(latex(called), errors))).not.toContain(
+            'macro_missing_arguments'
+        );
+    });
+
+    test('no brace hint without an unbalanced brace', () => {
+        expect(
+            kinds(
+                hintsAt(
+                    latex('\\begin{document}\nТекст {а}\n\\end{document}'),
+                    [at('Runaway argument?', 1)]
+                )
+            )
+        ).not.toContain('unbalanced_braces');
     });
 });

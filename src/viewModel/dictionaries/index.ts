@@ -282,6 +282,28 @@ export interface Translations {
         truncated_document: string;
         fix_input_braces: string;
         fix_remove_babel_luatex_options: string;
+        tikz_library_missing: string;
+        fix_add_tikz_library: string;
+        macro_parameter_without_arguments: string;
+        fix_add_macro_arguments: string;
+        tikz_circle_command: string;
+        tikz_missing_semicolon: string;
+        command_typo: string;
+        fix_replace_command_typos: string;
+        unsupported_font_size: string;
+        fix_use_ext_class: string;
+        combining_mark: string;
+        combining_mark_no_button: string;
+        missing_glyph: string;
+        missing_glyph_no_button: string;
+        command_package_missing: string;
+        local_file_path: string;
+        program_code_in_latex: string;
+        percent_comment: string;
+        fix_escape_percent: string;
+        straight_quotes_russian: string;
+        fix_replace_straight_quotes: string;
+        macro_missing_arguments: string;
     };
     latex_compiler: {
         label: string;
@@ -836,6 +858,13 @@ export interface Translations {
         max: string;
         new_line: string;
         variable: string;
+        aux_files: {
+            toc: string;
+            lof: string;
+            lot: string;
+            bbl: string;
+            aux: string;
+        };
     };
     authorization: {
         /** GH-224: почему окно входа открылось само, текст стоит в окне */

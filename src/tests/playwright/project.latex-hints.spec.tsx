@@ -450,3 +450,49 @@ test('a whole document included with \\input is named and opened from the hint',
         'This file is a whole document: it already has \\documentclass'
     );
 });
+
+// GH-397: сборка удалась, а текст после 64,6% пропал из PDF без единой ошибки
+test('голый % после числа: подсказка и после удачной сборки, кнопка ставит \\%', async ({
+    page,
+}) => {
+    const { builds } = await openProject(
+        page,
+        latexProgram('Доля составила 64,6% от общего числа.'),
+        []
+    );
+    await expect.poll(() => builds.length).toBe(1);
+
+    await expect(hint(page, 'percent_comment')).toContainText(
+        'The % sign starts a comment (segment 1, line 1)'
+    );
+    await hint(page, 'percent_comment')
+        .getByRole('button', { name: 'Replace with \\%' })
+        .click();
+
+    await expect
+        .poll(() => segmentLines(page, 0))
+        .toEqual(['Доля составила 64,6\\% от общего числа.']);
+    await expect(hint(page, 'percent_comment')).toHaveCount(0);
+    // кнопка собирает заново, как и остальные
+    await expect.poll(() => builds.length).toBe(2);
+});
+
+// GH-387: опечатку называет сервер, кнопка меняет её на известную команду
+test('опечатка в команде: кнопка меняет \\aplha на \\alpha', async ({
+    page,
+}) => {
+    await openProject(page, latexProgram('$R^{\\aplha + 1}$'), [
+        error('Undefined control sequence: \\aplha', 0),
+    ]);
+
+    await expect(hint(page, 'command_typo')).toContainText(
+        'maybe you meant \\alpha'
+    );
+    await hint(page, 'command_typo')
+        .getByRole('button', { name: 'Replace with \\alpha' })
+        .click();
+
+    await expect
+        .poll(() => segmentLines(page, 0))
+        .toEqual(['$R^{\\alpha + 1}$']);
+});

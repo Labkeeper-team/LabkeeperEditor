@@ -52,6 +52,14 @@ import {
 import { replaceFileReferences } from '../utils/fileReferences.ts';
 import {
     addArraybackslash,
+    addMacroArguments,
+    addTikzLibrary,
+    escapePercentComments,
+    needsArrayPackage,
+    replaceCommandTypos,
+    replaceStraightQuotes,
+    tikzLibraryLine,
+    useExtClass,
     asbukCounterDefined,
     asbukCounterLines,
     BABEL_LINE,
@@ -820,6 +828,7 @@ export class ProgramEditorService {
             | 'file'
             | 'package'
             | 'lines'
+            | 'replacements'
         >,
         header: string
     ): Promise<boolean> => {
@@ -971,13 +980,51 @@ export class ProgramEditorService {
                 return true;
             }
         }
+        // GH-384: библиотека дописывается в имеющийся \\usetikzlibrary, а без него встаёт строкой
+        if (fix === 'add_tikz_library') {
+            const library = hint.package;
+            if (!library) {
+                return false;
+            }
+            const changed = await this.rewriteSegments(
+                segments,
+                (text) => addTikzLibrary(text, library) ?? text,
+                ['latex']
+            );
+            if (changed) {
+                return true;
+            }
+        }
+        // GH-396: \\arraybackslash описан в пакете array: без него кнопка не поможет
+        if (fix === 'add_arraybackslash') {
+            const changed = await this.rewriteSegments(
+                segments,
+                addArraybackslash,
+                ['latex']
+            );
+            const current = this.programService.getCurrentProgram().segments;
+            if (!needsArrayPackage(current, header)) {
+                return changed;
+            }
+            return (
+                (await this.addPreambleLines(
+                    current,
+                    '\\usepackage{array}',
+                    header
+                )) || changed
+            );
+        }
         if (
             fix === 'add_tikz' ||
             fix === 'add_asbuk_counter' ||
             fix === 'add_package' ||
-            fix === 'add_xcolor_table'
+            fix === 'add_xcolor_table' ||
+            fix === 'add_tikz_library'
         ) {
-            if (fix === 'add_package' && !hint.package) {
+            if (
+                (fix === 'add_package' || fix === 'add_tikz_library') &&
+                !hint.package
+            ) {
                 return false;
             }
             const lines =
@@ -985,11 +1032,13 @@ export class ProgramEditorService {
                     ? TIKZ_PACKAGE_LINE
                     : fix === 'add_package'
                       ? `\\usepackage{${hint.package}}`
-                      : fix === 'add_xcolor_table'
-                        ? tableColorsByColortbl
-                            ? COLORTBL_LINE
-                            : XCOLOR_TABLE_LINE
-                        : asbukCounterLines(segments);
+                      : fix === 'add_tikz_library'
+                        ? tikzLibraryLine(hint.package ?? '')
+                        : fix === 'add_xcolor_table'
+                          ? tableColorsByColortbl
+                              ? COLORTBL_LINE
+                              : XCOLOR_TABLE_LINE
+                          : asbukCounterLines(segments);
             const inPreamble = insertBeforeBeginDocument(segments, lines);
             if (inPreamble) {
                 await this.onSegmentTextEdited(
@@ -1044,8 +1093,15 @@ export class ProgramEditorService {
                 hint.environment && hint.suggestion
                     ? renameEnvironment(text, hint.environment, hint.suggestion)
                     : text,
-            // GH-340
-            add_arraybackslash: addArraybackslash,
+            // GH-387
+            add_macro_arguments: (text) =>
+                commands[0] ? addMacroArguments(text, commands[0]) : text,
+            replace_command_typos: (text) =>
+                replaceCommandTypos(text, hint.replacements ?? []),
+            use_ext_class: useExtClass,
+            // GH-397
+            escape_percent: escapePercentComments,
+            replace_straight_quotes: replaceStraightQuotes,
             // GH-375
             // только строки с ошибкой: верный _ в другом месте не трогаем
             escape_underscore: (text, _type, index) =>
@@ -1080,6 +1136,40 @@ export class ProgramEditorService {
                 ? ['latex', 'md']
                 : ['latex']
         );
+    };
+
+    /**
+     * Строки в преамбулу: перед \\begin{document} своей преамбулы, а без неё
+     * шапкой сервера с этими строками первым сегментом и концовкой
+     */
+    private addPreambleLines = async (
+        segments: Segment[],
+        lines: string,
+        header: string
+    ): Promise<boolean> => {
+        const inPreamble = insertBeforeBeginDocument(segments, lines);
+        if (inPreamble) {
+            await this.onSegmentTextEdited(inPreamble.index, inPreamble.text);
+            return true;
+        }
+        // шапки ещё нет: ставить нечего
+        if (!/\\begin\{document\}/.test(header)) {
+            return false;
+        }
+        const withLines = header.replace(
+            /\\begin\{document\}/,
+            `${lines}\n\\begin{document}`
+        );
+        const hasEnd = segments.some(
+            (segment) =>
+                segment.type === 'latex' &&
+                /\\end\s*\{document\}/.test(latexCode(segment.text))
+        );
+        await this.addLatexBoundarySegment(withLines, 'start');
+        if (!hasEnd) {
+            await this.addLatexBoundarySegment(this.documentEnd(), 'end');
+        }
+        return true;
     };
 
     /** Правка текста сегментов нужных типов: true, если что-то поменялось */

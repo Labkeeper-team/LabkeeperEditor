@@ -126,6 +126,39 @@ export const describeCompileError = (
     return text;
 };
 
+/**
+ * GH-397: служебные файлы, которые сборка пишет сама: оглавление, списки
+ * рисунков и таблиц, библиография. В проекте их нет, перейти к ним нельзя,
+ * а «Файл labkeeper-output-123.toc» ни о чём не говорит
+ */
+export type AuxiliaryFileKind = 'toc' | 'lof' | 'lot' | 'bbl' | 'aux';
+
+export const auxiliaryFileKind = (
+    latexFile: string | null | undefined
+): AuxiliaryFileKind | null => {
+    const extension = /\.([A-Za-z]+)$/
+        .exec(latexFile ?? '')?.[1]
+        ?.toLowerCase();
+    switch (extension) {
+        case 'toc':
+        case 'lof':
+        case 'lot':
+        case 'bbl':
+        case 'aux':
+            return extension;
+        case 'out':
+        case 'nav':
+        case 'snm':
+        case 'idx':
+        case 'ind':
+        case 'glo':
+        case 'gls':
+            return 'aux';
+        default:
+            return null;
+    }
+};
+
 /** «строка 3.2», или пусто, если строки у ошибки нет */
 export const describeErrorLine = (
     payload: CompileErrorResult['payload'],
@@ -133,6 +166,10 @@ export const describeErrorLine = (
 ): string => {
     // null тоже без строки: +null это 0, и вышла бы «строка 1»
     if (payload.line == null || Number.isNaN(+payload.line)) {
+        return '';
+    }
+    // GH-397: строка служебного файла человеку не поможет, файла у него нет
+    if (auxiliaryFileKind(payload.latexFile)) {
         return '';
     }
     // в сегментах строки считаются с нуля, в файлах уже с единицы
@@ -146,6 +183,10 @@ export const describeErrorGroup = (
     group: Pick<CompileErrorGroup, 'segmentId' | 'latexFile'>,
     dictionary: Translations
 ): string => {
+    const auxiliary = auxiliaryFileKind(group.latexFile);
+    if (auxiliary) {
+        return dictionary.error_common.aux_files[auxiliary];
+    }
     if (group.latexFile) {
         return `${dictionary.error_common.file} ${group.latexFile}`;
     }

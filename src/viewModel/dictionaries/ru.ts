@@ -317,6 +317,45 @@ export const ru: Translations = {
             'Похоже, код скопирован не полностью ({place}): последняя строка оборвана, и документ кончается раньше \\end{document}. Вставьте код целиком.',
         fix_input_braces: 'Заменить скобки на {}',
         fix_remove_babel_luatex_options: 'Убрать опции LuaLaTeX',
+        // GH-384, GH-387, GH-389, GH-396, GH-397
+        tikz_library_missing:
+            'Рисунку нужна библиотека TikZ {package}, а в \\usetikzlibrary её нет ({place}). Допишите её в список: \\usetikzlibrary{…,{package}}.',
+        fix_add_tikz_library: 'Добавить {package} в \\usetikzlibrary',
+        macro_parameter_without_arguments:
+            'Макрос {command} использует #{count}, но объявлен без числа аргументов ({place}). Укажите его после имени: \\newcommand{{command}}[{count}]{…}.',
+        fix_add_macro_arguments: 'Добавить [{count}]',
+        tikz_circle_command:
+            'В TikZ окружность рисует путь, а не команда \\circle ({place}): \\draw (0,0) circle (1cm);',
+        tikz_missing_semicolon:
+            'Команда {command} не закончена точкой с запятой ({place}): TikZ дочитал путь до \\end{tikzpicture} и бросил его. Поставьте ; в конце пути.',
+        command_typo:
+            'Команды {command} нет ({place}): похоже на опечатку, возможно, имелось в виду {suggestion}.',
+        fix_replace_command_typos: 'Заменить на {suggestion}',
+        unsupported_font_size:
+            'Класс {package} знает только размеры шрифта 10pt, 11pt и 12pt, а {command} молча заменяет на 10pt ({place}). Класс {suggestion} знает ещё 8, 9, 14, 17 и 20pt.',
+        fix_use_ext_class: 'Заменить на {suggestion}',
+        combining_mark:
+            'Буква со знаком {chars} ({place}) не печатается: знака нет ни в кодировке pdfLaTeX, ни в обычных шрифтах XeLaTeX. Кнопка заменит букву вместе со знаком командой формулы: p̄ станет $\\bar{p}$.',
+        combining_mark_no_button:
+            'Буква со знаком {chars} ({place}) не печатается ни в pdfLaTeX, ни в обычных шрифтах XeLaTeX. Замените её сами командой формулы, например $\\bar{p}$.',
+        missing_glyph:
+            'В шрифте документа нет символов {chars} ({place}), и XeLaTeX их пропускает. Кнопка заменит их командами формул: p̄ станет $\\bar{p}$, α станет $\\alpha$.',
+        missing_glyph_no_button:
+            'В шрифте документа нет символов {chars} ({place}), и XeLaTeX их пропускает. Замените их сами или задайте шрифт, где они есть.',
+        command_package_missing:
+            'Команда {command} из пакета {package}, а он не подключён ({place}). Допишите \\usepackage{{package}} в преамбулу.',
+        local_file_path:
+            'Путь {file} ведёт на ваш компьютер ({place}), а документ собирается на сервере и этого файла не видит. Загрузите файл в проект и укажите только его имя: {suggestion}.',
+        program_code_in_latex:
+            'Похоже, в сегменте код программы, а не LaTeX ({place}). LaTeX его не выполняет, а знаки # и _ ломают сборку. Чтобы показать код в документе, оберните его в \\begin{verbatim}…\\end{verbatim}, а считать можно в сегменте вычислений.',
+        percent_comment:
+            'Знак % начинает комментарий ({place}): текст после него до конца строки пропал из PDF. Процент пишется как \\%: 64,6\\%.',
+        fix_escape_percent: 'Заменить на \\%',
+        straight_quotes_russian:
+            'Прямые кавычки " в русском документе служебные ({place}): в заголовке они ломают оглавление, в тексте съедают пробел. Пишите <<…>> или «…».',
+        fix_replace_straight_quotes: 'Заменить на <<…>>',
+        macro_missing_arguments:
+            'У макроса {command} аргументов {count}, а в вызове {passed} ({place}): недостающий TeX взял из текста дальше. Допишите их в фигурных скобках.',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',
@@ -960,6 +999,14 @@ export const ru: Translations = {
         max: 'Максимум',
         new_line: 'Новая линия',
         variable: 'Переменная',
+        // GH-397: ошибки в служебных файлах сборки, которых нет в проекте
+        aux_files: {
+            toc: 'Оглавление: проверьте заголовки разделов',
+            lof: 'Список рисунков: проверьте подписи',
+            lot: 'Список таблиц: проверьте подписи',
+            bbl: 'Библиография: проверьте файл .bib',
+            aux: 'Служебный файл сборки: проверьте заголовки и \\label',
+        },
     },
     authorization: {
         login_reasons: {
