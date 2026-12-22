@@ -480,4 +480,41 @@ describe('Run shows the PDF tab right away', () => {
 
         expect(seenAtRequest.tab).toBe('chat');
     });
+
+    // через секунду после сборки признак снимается ещё раз, и если за эту
+    // секунду собрать снова, статус пропадал посреди второй сборки
+    test('a build started right after another one keeps its status', async () => {
+        jest.useFakeTimers();
+        try {
+            const { projectPageService, settings, rpi } = guestLatex();
+            const compiling = jest.spyOn(settings, 'setIsCompiling');
+            await projectPageService.onRunButtonClicked();
+
+            let answer: (value: unknown) => void = () => undefined;
+            const done = {
+                code: 200,
+                body: { pdfUri: 'https://files.labkeeper.io/tmp/b.pdf' },
+                isOk: true,
+                isUnauth: false,
+                isForbidden: false,
+            };
+            rpi.pdfCompilationRequest = jest.fn().mockReturnValue(
+                new Promise((resolve) => {
+                    answer = resolve;
+                })
+            );
+            const second = projectPageService.onRunButtonClicked();
+            await jest.advanceTimersByTimeAsync(1500);
+
+            expect(rpi.pdfCompilationRequest).toHaveBeenCalledTimes(1);
+            expect(compiling).toHaveBeenLastCalledWith(true);
+
+            answer(done);
+            await second;
+            await jest.advanceTimersByTimeAsync(1500);
+            expect(compiling).toHaveBeenLastCalledWith(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
 });

@@ -627,6 +627,9 @@ export class ProjectPageService {
     runAutomatically = (reason: AutoCompileReason): Promise<void> =>
         this.run({ reason });
 
+    /** Номер последней сборки: по нему отложенное снятие признака узнаёт свою */
+    private lastRun = 0;
+
     private run = async (start: CompileStart): Promise<void> => {
         if (this.editingLock.rejectEdit()) {
             return;
@@ -637,6 +640,7 @@ export class ProjectPageService {
         if ('trigger' in start) {
             this.showPdfTab();
         }
+        const thisRun = ++this.lastRun;
         try {
             this.repository.settingsViewModelRepository.setIsCompiling(true);
             if (this.repository.ideViewModelRepository.activeTextFile()) {
@@ -656,13 +660,15 @@ export class ProjectPageService {
             }
             await this.compilationService.runCompilation(start);
         } finally {
-            setTimeout(
-                () =>
+            setTimeout(() => {
+                // собрать снова можно раньше, чем пройдёт секунда: признак уже
+                // у новой сборки, и статус пропал бы посреди неё
+                if (thisRun === this.lastRun) {
                     this.repository.settingsViewModelRepository.setIsCompiling(
                         false
-                    ),
-                1000
-            );
+                    );
+                }
+            }, 1000);
         }
     };
 
