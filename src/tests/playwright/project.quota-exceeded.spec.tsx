@@ -180,3 +180,36 @@ test('файл больше квоты: окно открывается снов
     );
     await expect(reopen).toHaveCount(0);
 });
+
+// GH-391: на ширине 460–770 px справа в окне оставалась пустая полоса
+test('окно квоты без пустой полосы справа на ширине 460–770 px', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 740, height: 900 });
+    const { editor } = await openProject(page);
+    await page.locator('.mobile-view-switcher-bar__toggle').click();
+    await page.getByRole('option', { name: 'Editor' }).click();
+    await editor.click();
+    await page.keyboard.type(' ещё');
+    const modal = page.locator('.quota-modal');
+    await expect(modal).toBeVisible({ timeout: 10_000 });
+
+    for (const width of [460, 500, 600, 700, 740, 767, 768, 770]) {
+        await page.setViewportSize({ width, height: 900 });
+        const gap = await page.evaluate(() => {
+            const content = document.querySelector('.quota-modal')!;
+            const box = content.closest('.modal-contaier')!;
+            const inner = content.getBoundingClientRect();
+            const outer = box.getBoundingClientRect();
+            return {
+                right: outer.right - inner.right,
+                left: inner.left - outer.left,
+                fits: outer.left >= 0 && outer.right <= window.innerWidth,
+            };
+        });
+        // содержимое во всю ширину окна, и окно не шире экрана
+        expect(gap.right, `справа при ${width}px`).toBeLessThanOrEqual(1);
+        expect(gap.left, `слева при ${width}px`).toBeLessThanOrEqual(1);
+        expect(gap.fits, `окно на экране при ${width}px`).toBe(true);
+    }
+});

@@ -6,4 +6,6 @@ export interface ModalProps {
     onClose: () => void;
     focusKey?: unknown;
     closeable?: boolean;
+    /** Свой класс белого окна: ширину задаёт окно, а не только его содержимое */
+    containerClassName?: string;
 }

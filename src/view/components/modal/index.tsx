@@ -73,6 +73,7 @@ export const Modal = ({
     onClose,
     focusKey,
     closeable = true,
+    containerClassName,
 }: ModalProps) => {
     const isMobile = useIsMobile();
 
@@ -204,7 +205,11 @@ export const Modal = ({
                 ref={modalRef}
                 tabIndex={-1}
                 onClick={(e) => e.stopPropagation()}
-                className="modal-contaier"
+                className={
+                    containerClassName
+                        ? `modal-contaier ${containerClassName}`
+                        : 'modal-contaier'
+                }
             >
                 {isMobile && closeButton}
                 {children}

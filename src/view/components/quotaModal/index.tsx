@@ -66,7 +66,11 @@ export const QuotaExceededModal = () => {
     };
 
     return (
-        <Modal showModal onClose={close}>
+        <Modal
+            showModal
+            onClose={close}
+            containerClassName="quota-modal-container"
+        >
             <div
                 className="quota-modal"
                 role="alertdialog"

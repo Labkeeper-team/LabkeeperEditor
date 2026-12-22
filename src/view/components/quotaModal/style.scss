@@ -1,5 +1,14 @@
 @use '../../styles/colors' as *;
 
+// GH-391: на телефонной раскладке белое окно тянется на всю ширину экрана, а
+// текст и кнопки уже 440 px, и справа оставалась пустая полоса. Шириной
+// ограничено само окно, и содержимое занимает его целиком
+.modal-container-overlay .modal-contaier.quota-modal-container {
+    @media screen and (max-width: 767px) {
+        max-width: 440px;
+    }
+}
+
 // GH-322: окно о превышенной квоте
 .quota-modal {
     display: flex;
