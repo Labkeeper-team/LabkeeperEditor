@@ -1131,6 +1131,18 @@ export const zh: Translations = {
         '5': '\u5E38\u91CF\u8FC7\u5927',
         '6': '\u7A0B\u5E8F\u6267\u884C\u8D85\u65F6',
     },
+    // GH-394: загрузка файла с занятым именем
+    upload_conflict: {
+        title: '\u6587\u4EF6 {file} \u5DF2\u5B58\u5728',
+        question:
+            '\u8981\u7528\u65B0\u6587\u4EF6\u66FF\u6362\u5B83\uFF0C\u8FD8\u662F\u5C06\u65B0\u6587\u4EF6\u53E6\u5B58\u4E3A {copy}\uFF1F',
+        held: '\u8BE5\u6587\u4EF6\u88AB\u5C1A\u672A\u63A5\u53D7\u7684\u667A\u80FD\u4F53\u4FEE\u6539\u5360\u7528\uFF0C\u65E0\u6CD5\u66FF\u6362\uFF1A\u8BF7\u5148\u63A5\u53D7\u6216\u62D2\u7EDD\u8BE5\u4FEE\u6539\u3002\u65B0\u6587\u4EF6\u53EF\u4EE5\u53E6\u5B58\u4E3A {copy}\u3002',
+        replace: '\u66FF\u6362',
+        replace_all: '\u5168\u90E8\u66FF\u6362\uFF08{count}\uFF09',
+        copy: '\u4FDD\u5B58\u526F\u672C',
+        cancel: '\u53D6\u6D88',
+    },
+
     filemanager: {
         title: '\u6587\u4EF6',
         add: '\u6DFB\u52A0\u6587\u4EF6',

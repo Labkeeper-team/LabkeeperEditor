@@ -176,6 +176,26 @@ export class FileService {
         return resName;
     };
 
+    /** GH-394: файл проекта по этому пути, если он уже есть */
+    existingFile = (path: string): string | undefined =>
+        this.repository.projectViewModelRepository
+            .files()
+            .find((file) => projectFilePathsMatch(file.fileName, path))
+            ?.fileName;
+
+    /**
+     * GH-394: файл держит непринятая правка агента: агент его создал, удалил
+     * или правил строки. Заменить его значило бы оставить правку на чужом тексте
+     */
+    heldByAgent = (path: string): boolean =>
+        this.repository.ideViewModelRepository
+            .hunks()
+            .some(
+                (hunk) =>
+                    Boolean(hunk.fileName) &&
+                    projectFilePathsMatch(hunk.fileName as string, path)
+            );
+
     joinWithFolderPrefix = (
         folderPrefix: string | null | undefined,
         name: string

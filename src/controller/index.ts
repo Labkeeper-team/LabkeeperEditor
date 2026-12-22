@@ -13,6 +13,7 @@ import {
 } from '../model/domain.ts';
 import { HeaderHelpItem } from '../model/help';
 import type { Language } from '../viewModel/dictionaries';
+import type { UploadConflictDecision } from '../viewModel/repository';
 import * as Sentry from '@sentry/react';
 import { Events, ObserverService } from '../model/service/ObserverService.ts';
 import { AuthService } from '../viewModel/operation/AuthService.ts';
@@ -823,6 +824,15 @@ export class Controller {
         async () => {
             await this.wrapper('onCrossButtonInFileManagerClickedRequest', () =>
                 this.fileManagerService.onCrossButtonInFileManagerClicked()
+            );
+        }
+    );
+
+    onUploadConflictAnsweredRequest = createAsyncThunk(
+        'onUploadConflictAnswered',
+        async (decision: UploadConflictDecision) => {
+            await this.wrapper('onUploadConflictAnswered', () =>
+                this.fileManagerService.onUploadConflictAnswered(decision)
             );
         }
     );

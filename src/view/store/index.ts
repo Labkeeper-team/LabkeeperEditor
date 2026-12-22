@@ -162,6 +162,7 @@ import {
     showMobileView,
     showViewerTab,
     setStartupFailure,
+    setUploadConflict,
     forgetViewChoice,
 } from './slices/settings';
 import { setUser } from './slices/user';
@@ -602,6 +603,9 @@ export const createViewModelStateFromStore = (
                 store.dispatch(setEphemeralFolders(folders)),
             addEphemeralFolder: (folder: string) =>
                 store.dispatch(addEphemeralFolder(folder)),
+            uploadConflict: () => store.getState().settings.uploadConflict,
+            setUploadConflict: (conflict) =>
+                store.dispatch(setUploadConflict(conflict)),
             startupFailure: () => store.getState().settings.startupFailure,
             setStartupFailure: (failure) =>
                 store.dispatch(setStartupFailure(failure)),

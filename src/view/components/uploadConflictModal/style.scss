@@ -1,0 +1,38 @@
+@use '../../styles/colors' as *;
+
+// GH-394: ширину задаёт само окно, как у окна квоты (GH-391)
+.modal-container-overlay .modal-contaier.upload-conflict-modal-container {
+    @media screen and (max-width: 767px) {
+        max-width: 440px;
+    }
+}
+
+.upload-conflict-modal {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 440px;
+    padding: 30px 40px 32px;
+    box-sizing: border-box;
+    color: $gray-10;
+    font-size: 14px;
+    line-height: 20px;
+    // длинное имя файла переносится, а не раздвигает окно
+    overflow-wrap: anywhere;
+
+    &__text {
+        margin: 0;
+        color: $gray-20;
+    }
+
+    &__actions {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 4px;
+    }
+
+    @media screen and (max-width: 767px) {
+        padding: 24px 20px;
+    }
+}

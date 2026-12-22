@@ -51,6 +51,8 @@ export const Events = {
     // GH-398: старт не получил данные пользователя, и человек нажал «Повторить»
     EVENT_STARTUP_FAILED: 'startup_failed',
     EVENT_STARTUP_RETRIED: 'startup_retried',
+    // GH-394: загружаемый файл с занятым именем: что выбрал человек
+    EVENT_FILE_UPLOAD_CONFLICT: 'file_upload_conflict',
 
     EVENT_AUTH_MODAL_OPENED: 'auth_modal_opened',
     EVENT_AUTH_MODAL_CLOSED: 'auth_modal_closed',
@@ -226,6 +228,7 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_VOICE_INPUT_FAILED]: 'Voice input failed',
     [Events.FRONTEND_ERROR]: 'Frontend error',
     [Events.EVENT_STARTUP_FAILED]: 'Startup failed',
+    [Events.EVENT_FILE_UPLOAD_CONFLICT]: 'File upload conflict',
     [Events.EVENT_STARTUP_RETRIED]: 'Startup retried',
     [Events.EVENT_RPI_UNKNOWN]: 'RPI unknown',
     [Events.EVENT_RPI_NETWORK_ERROR]: 'RPI network error',
