@@ -5,6 +5,7 @@ import {
 import { ViewModelRepository } from '../repository';
 import { trackEvent } from '../utils/observerContext.ts';
 import { FileManagerService, FileUploadMethod } from './FileManagerService.ts';
+import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
 
 /** Сюда кладём файлы из чата: файлового менеджера в агентском режиме нет, и папку не выбрать */
 const ROOT_FOLDER = '';
@@ -33,10 +34,17 @@ export class AgentFilesService {
         trackEvent(this.observerService, this.repository, event, properties);
     }
 
-    /** Гость кликнул по зоне или кнопке: файлы живут в аккаунте, поэтому вместо выбора файла окно входа */
+    /**
+     * Гость кликнул по зоне или кнопке: файлы живут в аккаунте, поэтому вместо
+     * выбора файла окно входа. GH-386: окно говорит зачем, как у менеджера файлов
+     */
     onGuestFileAttempt = (): void => {
-        this.track(Events.EVENT_AUTH_MODAL_OPENED, { source: 'agent_files' });
-        this.repository.authViewModelRepository.setCurrentView('login');
+        openLoginWithReason(
+            this.observerService,
+            this.repository,
+            'agent_files',
+            'file_manager'
+        );
     };
 
     onFilesAdded = async (

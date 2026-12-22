@@ -155,9 +155,16 @@ test('agent-files-guest-gets-login-instead-of-upload', async () => {
     expect(context.repository.authViewModelRepository.currentView()).toBe(
         'login'
     );
+    // GH-386: окно говорит, зачем вход, как у менеджера файлов
     expect(onEvent).toHaveBeenCalledWith(
         Events.EVENT_AUTH_MODAL_OPENED,
-        expect.objectContaining({ source: 'agent_files' })
+        expect.objectContaining({
+            source: 'agent_files',
+            reason: 'file_manager',
+        })
+    );
+    expect(context.repository.authViewModelRepository.loginReason()).toBe(
+        'file_manager'
     );
     expect(context.repository.chatViewModelRepository.input()).toBe('');
 });

@@ -190,6 +190,31 @@ export class AuthService {
         this.track(Events.EVENT_FORGOT_PASSWORD_STARTED);
     };
 
+    /**
+     * GH-386: при регистрации почта оказалась занята. Человек жал «Отправить
+     * код» снова и снова и уходил: аккаунт у него уже есть. Вход открывается
+     * с той же почтой
+     */
+    onTakenEmailLoginClicked = async (email: string) => {
+        this.track(Events.EVENT_REGISTRATION_EMAIL_TAKEN_ACTION, {
+            action: 'login',
+        });
+        this.restartLoginPipeline();
+        this.restartPasswordPipeline();
+        this.repository.authViewModelRepository.setIsRegistration(false);
+        // форма входа берёт почту отсюда, когда открывается
+        this.repository.authViewModelRepository.setCurrentEmail(email);
+        this.repository.authViewModelRepository.setCurrentView('login');
+    };
+
+    /** GH-386: занятая почта, а пароль забыт: сброс пароля с той же почтой в поле */
+    onTakenEmailPasswordResetClicked = async () => {
+        this.track(Events.EVENT_REGISTRATION_EMAIL_TAKEN_ACTION, {
+            action: 'reset_password',
+        });
+        await this.onForgotPasswordButtonClicked();
+    };
+
     onEmailSendButtonClicked = async (email: string, captcha?: string) => {
         this.repository.authViewModelRepository.setCurrentEmail(null);
         this.repository.authViewModelRepository.setEmailRequest('loading');

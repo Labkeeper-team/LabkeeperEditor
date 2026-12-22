@@ -334,3 +334,55 @@ test('failed-login-keeps-the-mode', async () => {
         'ask'
     );
 });
+
+// GH-386: почта при регистрации уже занята. Человек жал «Отправить код»
+// снова и снова и уходил: аккаунт у него уже есть
+describe('registration with a taken email', () => {
+    const takenEmail = async () => {
+        const context = mockContext();
+        const { authService, repository, rpi } = context;
+        await authService.onRegistrationButtonClicked();
+        rpi.sendEmailWithCodeRequest = jest.fn().mockResolvedValue({
+            code: 409,
+            body: {},
+            isOk: false,
+            isUnauth: false,
+            isForbidden: false,
+        });
+        await authService.onEmailSendButtonClicked('taken@example.com');
+        expect(repository.authViewModelRepository.emailRequest()).toBe(
+            'userExists'
+        );
+        return context;
+    };
+
+    test('«Войти» opens the login form with the same email', async () => {
+        const { authService, repository, observerService } = await takenEmail();
+        const onEvent = jest.spyOn(observerService, 'onEvent');
+
+        await authService.onTakenEmailLoginClicked('taken@example.com');
+
+        expect(repository.authViewModelRepository.currentView()).toBe('login');
+        expect(repository.authViewModelRepository.currentEmail()).toBe(
+            'taken@example.com'
+        );
+        expect(repository.authViewModelRepository.isRegistration()).toBe(false);
+        expect(onEvent).toHaveBeenCalledWith(
+            Events.EVENT_REGISTRATION_EMAIL_TAKEN_ACTION,
+            expect.objectContaining({ action: 'login' })
+        );
+    });
+
+    test('«Забыли пароль?» switches to the password reset', async () => {
+        const { authService, repository } = await takenEmail();
+
+        await authService.onTakenEmailPasswordResetClicked();
+
+        expect(repository.authViewModelRepository.currentView()).toBe('email');
+        expect(repository.authViewModelRepository.isRegistration()).toBe(false);
+        // ошибка ушла: отправка кода теперь сбрасывает пароль
+        expect(repository.authViewModelRepository.emailRequest()).toBe(
+            'unknown'
+        );
+    });
+});

@@ -76,3 +76,83 @@ test('429 on the code check says to wait instead of a wrong code', async ({
     );
     await expect(modal).not.toContainText('Invalid code');
 });
+
+// GH-386: почта занята, а из окна выйти можно было только закрыв его
+test('taken email at registration offers login with it and a password reset', async ({
+    page,
+}) => {
+    const routeSetup = new RouteSetup(page);
+    await routeSetup.setupGetUserInfoRequest(false);
+    await routeSetup.setupGetDefaultProjectRequest();
+    const emailRequests: URL[] = [];
+    await page.route('**/api/v4/public/email**', async (route) => {
+        const url = new URL(route.request().url());
+        emailRequests.push(url);
+        // регистрация на занятую почту 409, сброс пароля проходит
+        await route.fulfill({
+            status: url.searchParams.get('registration') === 'true' ? 409 : 200,
+        });
+    });
+
+    await page.goto('/project/default?captcha=bypass-token');
+    await page.locator('.labkeeper_header .login-button').click();
+    const modal = page.locator('.auth-modal');
+    await modal
+        .getByRole('button', { name: 'Registration', exact: true })
+        .click();
+    await modal
+        .getByPlaceholder('Email', { exact: true })
+        .fill('taken@example.com');
+    await modal.getByRole('checkbox').check();
+    await modal.getByRole('button', { name: 'Send code', exact: true }).click();
+
+    await expect(modal).toContainText('User with this email already exists');
+    const login = modal.getByRole('button', { name: 'Login', exact: true });
+    const reset = modal.getByRole('button', {
+        name: 'Forgot password?',
+        exact: true,
+    });
+    await expect(login).toBeVisible();
+    await expect(reset).toBeVisible();
+
+    await reset.click();
+    // та же почта, теперь письмо для сброса пароля
+    await expect(modal.getByPlaceholder('Email', { exact: true })).toHaveValue(
+        'taken@example.com'
+    );
+    await expect(modal).not.toContainText('already exists');
+    await modal.getByRole('button', { name: 'Send code', exact: true }).click();
+    await expect(modal.locator('.auth-header')).toHaveText('Enter the code');
+    expect(emailRequests.at(-1)?.searchParams.get('registration')).toBe(
+        'false'
+    );
+});
+
+test('login from a taken email keeps the email in the login form', async ({
+    page,
+}) => {
+    const routeSetup = new RouteSetup(page);
+    await routeSetup.setupGetUserInfoRequest(false);
+    await routeSetup.setupGetDefaultProjectRequest();
+    await page.route('**/api/v4/public/email**', (route) =>
+        route.fulfill({ status: 409 })
+    );
+
+    await page.goto('/project/default?captcha=bypass-token');
+    await page.locator('.labkeeper_header .login-button').click();
+    const modal = page.locator('.auth-modal');
+    await modal
+        .getByRole('button', { name: 'Registration', exact: true })
+        .click();
+    await modal
+        .getByPlaceholder('Email', { exact: true })
+        .fill('taken@example.com');
+    await modal.getByRole('checkbox').check();
+    await modal.getByRole('button', { name: 'Send code', exact: true }).click();
+    await modal.getByRole('button', { name: 'Login', exact: true }).click();
+
+    await expect(modal.locator('input[name="username"]')).toHaveValue(
+        'taken@example.com'
+    );
+    await expect(modal.locator('input[name="password"]')).toBeVisible();
+});
