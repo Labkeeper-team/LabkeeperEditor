@@ -84,13 +84,13 @@ test('taken email at registration offers login with it and a password reset', as
     const routeSetup = new RouteSetup(page);
     await routeSetup.setupGetUserInfoRequest(false);
     await routeSetup.setupGetDefaultProjectRequest();
-    const emailRequests: URL[] = [];
+    const registrations: boolean[] = [];
     await page.route('**/api/v4/public/email**', async (route) => {
-        const url = new URL(route.request().url());
-        emailRequests.push(url);
+        const { registration } = route.request().postDataJSON();
+        registrations.push(registration);
         // регистрация на занятую почту 409, сброс пароля проходит
         await route.fulfill({
-            status: url.searchParams.get('registration') === 'true' ? 409 : 200,
+            status: registration ? 409 : 200,
         });
     });
 
@@ -123,9 +123,7 @@ test('taken email at registration offers login with it and a password reset', as
     await expect(modal).not.toContainText('already exists');
     await modal.getByRole('button', { name: 'Send code', exact: true }).click();
     await expect(modal.locator('.auth-header')).toHaveText('Enter the code');
-    expect(emailRequests.at(-1)?.searchParams.get('registration')).toBe(
-        'false'
-    );
+    expect(registrations).toEqual([true, false]);
 });
 
 test('login from a taken email keeps the email in the login form', async ({
