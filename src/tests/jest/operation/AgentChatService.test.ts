@@ -2683,6 +2683,20 @@ describe('guest agent remembers the earlier messages of the chat', () => {
         expect(sent).toContain('User: запрос 4\nAssistant: ответ 4');
     });
 
+    test('the start event says how many earlier pairs went along', async () => {
+        const ctx = setup(false);
+        const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+
+        await guestRun(ctx, 'Напиши статью', 'О чём статья?');
+        await guestRun(ctx, 'Что-нибудь по математике', 'готово');
+
+        expect(
+            onEvent.mock.calls
+                .filter(([event]) => event === Events.EVENT_AGENT_STARTED)
+                .map(([, params]) => params?.context_pairs)
+        ).toEqual([0, 1]);
+    });
+
     test('after clearing the chat the old messages are not sent', async () => {
         const ctx = setup(false);
         await guestRun(ctx, 'Напиши статью', 'О чём статья?');
@@ -3025,6 +3039,7 @@ describe('fix with the agent from the PDF warning', () => {
     test('the ask mode would only describe the fix, so the run edits', async () => {
         const ctx = withCompileErrors(setup());
         ctx.repository.persistenceViewModelRepository.setAgentRunMode('ask');
+        const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
 
         await ctx.agentChatService.onFixErrorsWithAgent();
 
@@ -3032,6 +3047,15 @@ describe('fix with the agent from the PDF warning', () => {
         expect(
             ctx.repository.persistenceViewModelRepository.agentRunMode()
         ).toBe('agent');
+        // в аналитике видно, что режим сменила кнопка, а не человек в настройках
+        expect(onEvent).toHaveBeenCalledWith(
+            Events.EVENT_AGENT_SETTINGS_CHANGED,
+            expect.objectContaining({
+                setting: 'mode',
+                value: 'agent',
+                source: 'save_pdf_warning',
+            })
+        );
     });
 
     test('a guest run starts too', async () => {

@@ -992,6 +992,40 @@ describe('upload of a file whose name is taken asks what to do', () => {
         ]);
     });
 
+    test('every answer about a taken name goes to analytics', async () => {
+        const ctx = await projectWith(['a.tex', 'b.tex']);
+        const onEvent = jest.spyOn(ctx.observerService, 'onEvent');
+
+        const upload = ctx.fileManagerService.onUploadFiles([
+            tex('a.tex'),
+            tex('free.tex'),
+            tex('b.tex'),
+        ]);
+        await answerWhenAsked(ctx, 'copy');
+        await answerWhenAsked(ctx, 'cancel');
+        await upload;
+
+        // свободное имя вопроса не вызывает, и события о нём нет
+        expect(
+            onEvent.mock.calls
+                .filter(
+                    ([event]) => event === Events.EVENT_FILE_UPLOAD_CONFLICT
+                )
+                .map(([, params]) => params)
+        ).toEqual([
+            expect.objectContaining({
+                decision: 'copy',
+                held_by_agent: false,
+                ext: 'tex',
+            }),
+            expect.objectContaining({
+                decision: 'cancel',
+                held_by_agent: false,
+                ext: 'tex',
+            }),
+        ]);
+    });
+
     test('a file held by an unaccepted agent change is not replaced', async () => {
         const ctx = await projectWith(['part.tex']);
         ctx.repository.ideViewModelRepository.setHunks([
