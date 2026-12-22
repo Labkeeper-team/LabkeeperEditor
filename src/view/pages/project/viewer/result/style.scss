@@ -39,6 +39,8 @@
     --scale-round-y: 1px;
     // z-index ссылок pdf.js растёт с их числом, пусть он не вылезает поверх меню и окон
     isolation: isolate;
+    // GH-381: в режиме высокого контраста место страницы без холста становилось чёрным
+    forced-color-adjust: none;
 }
 
 // без CSS round() (Chrome до 125) ширина из setLayerDimensions пропадает, слой держится за края страницы

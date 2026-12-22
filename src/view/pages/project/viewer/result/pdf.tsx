@@ -108,10 +108,27 @@ type PageSlot = {
     viewport: pdfjs.PageViewport;
     scaledViewport: pdfjs.PageViewport;
     canvas: HTMLCanvasElement | null;
-    /** Холст рисуется: снимать его сейчас нельзя */
-    rendering?: boolean;
+    /** Идущая отрисовка холста: её отменяют, когда страницу унесли от экрана */
+    renderTask: pdfjs.RenderTask | null;
     /** Текстовый слой и ссылки уже есть: их не снимаем, они нужны поиску и переходам */
     textLoaded: boolean;
+    /** Сбои подряд, отдельно у холста и у текста */
+    canvasFailures: number;
+    textFailures: number;
+};
+
+/** Сбой страницы бывает разовым, а постоянный не должен крутить очередь вечно */
+const PAGE_ATTEMPTS = 2;
+
+/** Нулевой размер сразу отдаёт память холста: Safari держит её и у снятого элемента */
+const dropCanvas = (slot: PageSlot) => {
+    if (!slot.canvas) {
+        return;
+    }
+    slot.canvas.width = 0;
+    slot.canvas.height = 0;
+    slot.canvas.remove();
+    slot.canvas = null;
 };
 
 /**
@@ -143,14 +160,14 @@ const renderedPages = (container: HTMLElement) =>
         container.querySelectorAll<HTMLDivElement>(':scope > [data-pdf-page]')
     );
 
-/** Верх страницы внутри контейнера прокрутки */
-const pageTopOf = (pages: HTMLDivElement[], pageIndex: number) => {
-    let pageTop = 0;
-    for (let i = 0; i < pageIndex; i++) {
-        pageTop += pages[i].offsetHeight + PDF_PAGE_GAP_PX;
-    }
-    return pageTop;
-};
+/**
+ * Верх страницы внутри контейнера прокрутки. Высоты страниц дробные, и сумма
+ * округлённых offsetHeight к странице 120 промахивалась на строку-две
+ */
+const pageTopOf = (container: HTMLElement, page: HTMLElement) =>
+    page.getBoundingClientRect().top -
+    container.getBoundingClientRect().top +
+    container.scrollTop;
 
 /** Сдвиг указателя между нажатием и отпусканием, после которого это уже протяжка, а не щелчок, px */
 const CLICK_SLOP_PX = 4;
@@ -227,7 +244,6 @@ export const PdfResultViewer = () => {
     const pdfDisplayScaleRef = useRef<number>(1);
 
     const scrollTopRef = useRef<number>(0);
-    const lastScrollTopRef = useRef<number>(0);
     const isRestoringRef = useRef<boolean>(true);
 
     /** Колонка была скрыта в момент отрисовки, ждём, когда её покажут */
@@ -240,9 +256,10 @@ export const PdfResultViewer = () => {
     const textSelectionRef = useRef<PdfTextSelection | null>(null);
     /** Высота и строки текста каждой страницы в pt: по ним встают отметки правок агента */
     const pageGeometryRef = useRef<PdfPageGeometry[]>([]);
-    /** GH-381: страницы текущего документа и наблюдатели, которые рисуют их у экрана */
+    /** GH-381: страницы текущего документа */
     const slotsRef = useRef<PageSlot[]>([]);
-    const observersRef = useRef<IntersectionObserver[]>([]);
+    /** Дорисовать страницы у экрана и снять холсты дальних: после прокрутки и смены размера колонки */
+    const refreshPagesRef = useRef<(() => void) | null>(null);
     /** Строки текста страницы пришли позже её места: отметки агента встают заново */
     const [geometryEpoch, setGeometryEpoch] = useState(0);
     /** Страницы с отметками агента, с нуля: строки их текста ждут отметки */
@@ -283,7 +300,7 @@ export const PdfResultViewer = () => {
             const viewport = currentPage.getViewport({
                 scale: pdfDisplayScaleRef.current,
             });
-            const pageCSSHeight = pageEl.offsetHeight;
+            const pageCSSHeight = pageEl.getBoundingClientRect().height;
             if (pageCSSHeight <= 0) {
                 return false;
             }
@@ -295,7 +312,7 @@ export const PdfResultViewer = () => {
 
             const scaleBetweenPdfAndCss = pageCSSHeight / pdfPageHeight;
 
-            const pageTop = pageTopOf(pages, pageIndex);
+            const pageTop = pageTopOf(containerRef.current, pageEl);
 
             const offsetFromTopOnPage =
                 Math.max(0, position.y - SYNCTEX_BASELINE_OFFSET_PT) *
@@ -336,7 +353,8 @@ export const PdfResultViewer = () => {
                 left ?? viewport.viewBox[0],
                 top ?? viewport.viewBox[3]
             );
-            const scrollTop = pageTopOf(pages, pageIndex) + Math.max(0, y);
+            const scrollTop =
+                pageTopOf(container, pages[pageIndex]) + Math.max(0, y);
             container.scrollTo({ top: scrollTop });
             scrollTopRef.current = scrollTop;
         },
@@ -370,8 +388,8 @@ export const PdfResultViewer = () => {
                 return;
             }
             const current = mostVisiblePageIndex(
-                pages.map((page, index) => ({
-                    top: pageTopOf(pages, index),
+                pages.map((page) => ({
+                    top: pageTopOf(container, page),
                     height: page.offsetHeight,
                 })),
                 container.scrollTop,
@@ -518,6 +536,10 @@ export const PdfResultViewer = () => {
         void Promise.all(
             missing.map(async (slot) => {
                 const textContent = await slot.page.getTextContent();
+                // за это время могли собрать другой PDF
+                if (cancelled) {
+                    return;
+                }
                 pageGeometryRef.current[slot.page.pageNumber - 1] = {
                     height: slot.viewport.viewBox[3] - slot.viewport.viewBox[1],
                     text: textBandsOf(textContent, slot.viewport),
@@ -664,8 +686,8 @@ export const PdfResultViewer = () => {
         const container = containerRef.current;
         if (!container) return;
         hoverAgentMark(null);
+        refreshPagesRef.current?.();
         if (isRestoringRef.current) return;
-        lastScrollTopRef.current = scrollTopRef.current;
         scrollTopRef.current = container.scrollTop;
     };
     useEffect(() => {
@@ -679,7 +701,14 @@ export const PdfResultViewer = () => {
         let lastDpr = window.devicePixelRatio;
         let cancelled = false;
         let latestRun = 0;
-        isRestoringRef.current = true;
+        let loadingTask: pdfjs.PDFDocumentLoadingTask | null = null;
+        // вместе с документом уходит его воркер: без этого после каждой сборки оставался ещё один
+        const closeDocument = () => {
+            refreshPagesRef.current = null;
+            pdfRef.current = null;
+            loadingTask?.destroy().catch(() => undefined);
+            loadingTask = null;
+        };
 
         const loadPdf = async () => {
             // смена масштаба браузера запускает новый прогон, и прежний должен остановиться, иначе он дорисовывает страницы поверх нового
@@ -690,6 +719,9 @@ export const PdfResultViewer = () => {
                 setIsPdfLoadingError(false);
                 return;
             }
+            closeDocument();
+            // прокрутка от замены страниц не место чтения
+            isRestoringRef.current = true;
             setIsPdfRendering(true);
             setIsPdfLoadingError(false);
             if (clickPositionPdfUri !== pdfUri) {
@@ -697,9 +729,8 @@ export const PdfResultViewer = () => {
             }
             try {
                 const dpr = window.devicePixelRatio || 1;
-                const pdf = await pdfjs.getDocument({
-                    url: pdfUri,
-                }).promise;
+                loadingTask = pdfjs.getDocument({ url: pdfUri });
+                const pdf = await loadingTask.promise;
                 // здесь и ниже отменённый прогон не гасит заставку: ей уже управляет новый, иначе ссылку нажмут до конца его отрисовки
                 if (isStale()) {
                     return;
@@ -724,17 +755,22 @@ export const PdfResultViewer = () => {
                 }
                 waitingForWidthRef.current = false;
 
-                const firstPage = await pdf.getPage(1);
-                const unscaledViewport = firstPage.getViewport({ scale: 1 });
+                const pdfPages = await Promise.all(
+                    Array.from({ length: pdf.numPages }, (_, i) =>
+                        pdf.getPage(i + 1)
+                    )
+                );
+                if (isStale()) {
+                    return;
+                }
+                const unscaledViewport = pdfPages[0].getViewport({ scale: 1 });
 
                 const scale = containerWidth / unscaledViewport.width;
                 pdfDisplayScaleRef.current = scale;
                 pdfRef.current = pdf;
-                const restoreScrollTop = lastScrollTopRef.current;
+                const restoreScrollTop = scrollTopRef.current;
                 const hideUntilScrolled = restoreScrollTop > 0;
-                if (hideUntilScrolled) {
-                    container.style.visibility = 'hidden';
-                }
+                container.style.visibility = hideUntilScrolled ? 'hidden' : '';
                 const linkService = createPdfLinkService({
                     goToDestination: (dest) =>
                         void goToPdfDestination(pdf, dest),
@@ -743,11 +779,7 @@ export const PdfResultViewer = () => {
                 const textSelection = (textSelectionRef.current ??=
                     new PdfTextSelection());
                 textSelection.clear();
-                for (const observer of observersRef.current) {
-                    observer.disconnect();
-                }
-                observersRef.current = [];
-                slotsRef.current = [];
+                slotsRef.current.forEach(dropCanvas);
                 container.innerHTML = '';
                 pageGeometryRef.current = [];
 
@@ -756,15 +788,6 @@ export const PdfResultViewer = () => {
                 // рисуются только у экрана. Раньше заставка ждала, пока
                 // отрисуются все страницы, и на 150 страницах держалась минутами,
                 // а холсты всех страниц занимали память разом
-                const pdfPages = await Promise.all(
-                    Array.from({ length: pdf.numPages }, (_, i) =>
-                        i === 0 ? firstPage : pdf.getPage(i + 1)
-                    )
-                );
-                if (isStale()) {
-                    container.style.visibility = '';
-                    return;
-                }
                 const slots: PageSlot[] = pdfPages.map((page, index) => {
                     const viewport = page.getViewport({ scale });
                     const wrapper = document.createElement('div');
@@ -793,7 +816,10 @@ export const PdfResultViewer = () => {
                         viewport,
                         scaledViewport: page.getViewport({ scale: scaledCss }),
                         canvas: null,
+                        renderTask: null,
                         textLoaded: false,
+                        canvasFailures: 0,
+                        textFailures: 0,
                     };
                 });
                 slotsRef.current = slots;
@@ -815,17 +841,6 @@ export const PdfResultViewer = () => {
                 container.scrollTop = clampedScroll;
                 scrollTopRef.current = clampedScroll;
 
-                // страницы в широкой полосе вокруг экрана: их холсты держим
-                const kept = new Set<PageSlot>();
-                const releaseCanvas = (slot: PageSlot) => {
-                    if (!slot.canvas || slot.rendering) {
-                        return;
-                    }
-                    slot.canvas.width = 0;
-                    slot.canvas.height = 0;
-                    slot.canvas.remove();
-                    slot.canvas = null;
-                };
                 const renderCanvas = async (slot: PageSlot) => {
                     const canvas = document.createElement('canvas');
                     canvas.width = slot.scaledViewport.width;
@@ -835,24 +850,31 @@ export const PdfResultViewer = () => {
                     // холст под текстовым слоем и отметками: они ложатся поверх него
                     slot.wrapper.insertBefore(canvas, slot.wrapper.firstChild);
                     slot.canvas = canvas;
-                    slot.rendering = true;
                     try {
-                        await slot.page.render({
+                        slot.renderTask = slot.page.render({
                             canvas,
                             viewport: slot.scaledViewport,
-                        }).promise;
+                        });
+                        await slot.renderTask.promise;
+                        slot.canvasFailures = 0;
+                    } catch (e) {
+                        dropCanvas(slot);
+                        // страницу унесли от экрана, вернётся и нарисуется заново
+                        if (e instanceof pdfjs.RenderingCancelledException) {
+                            return;
+                        }
+                        slot.canvasFailures += 1;
+                        // pdf.js помнит неудачу страницы и повторил бы её без отрисовки
+                        slot.page.cleanup();
+                        throw e;
                     } finally {
-                        slot.rendering = false;
-                    }
-                    // пока рисовали, страницу унесли далеко от экрана
-                    if (!kept.has(slot) && !near.has(slot)) {
-                        releaseCanvas(slot);
+                        slot.renderTask = null;
                     }
                 };
 
                 const renderTextAndLinks = async (slot: PageSlot) => {
-                    slot.textLoaded = true;
                     const { page, wrapper, viewport } = slot;
+                    const index = page.pageNumber - 1;
                     const textLayer = document.createElement('div');
                     textLayer.className = 'textLayer';
                     textLayer.style.position = 'absolute';
@@ -861,27 +883,42 @@ export const PdfResultViewer = () => {
                     textLayer.style.width = `${viewport.width}px`;
                     textLayer.style.height = `${viewport.height}px`;
                     wrapper.appendChild(textLayer);
-                    const textContent = await page.getTextContent({
-                        includeMarkedContent: true,
-                        disableNormalization: true,
-                    });
-                    pageGeometryRef.current[page.pageNumber - 1] = {
-                        height: viewport.viewBox[3] - viewport.viewBox[1],
-                        text: textBandsOf(textContent, viewport),
-                    };
-                    // строки пришли фоном, а на странице уже стоят отметки агента
-                    if (markPagesRef.current.has(page.pageNumber - 1)) {
-                        setGeometryEpoch((epoch) => epoch + 1);
+                    try {
+                        const textContent = await page.getTextContent({
+                            includeMarkedContent: true,
+                            disableNormalization: true,
+                        });
+                        // строки уже от другого документа
+                        if (isStale()) {
+                            return;
+                        }
+                        // строки пришли фоном, а на странице уже стоят отметки агента.
+                        // Если строки были, отметки на месте: заново они сбросили бы подсказку под мышью
+                        const marksWaitForText =
+                            markPagesRef.current.has(index) &&
+                            pageGeometryRef.current[index]?.text.length === 0;
+                        pageGeometryRef.current[index] = {
+                            height: viewport.viewBox[3] - viewport.viewBox[1],
+                            text: textBandsOf(textContent, viewport),
+                        };
+                        if (marksWaitForText) {
+                            setGeometryEpoch((epoch) => epoch + 1);
+                        }
+                        await new TextLayer({
+                            textContentSource: textContent,
+                            container: textLayer,
+                            viewport,
+                        }).render();
+                    } catch (e) {
+                        textLayer.remove();
+                        slot.textFailures += 1;
+                        throw e;
                     }
-                    await new TextLayer({
-                        textContentSource: textContent,
-                        container: textLayer,
-                        viewport,
-                    }).render();
                     // слой снятой страницы в выделении путает признак Firefox, а после размонтирования оставил бы обработчики на document
                     if (isStale()) {
                         return;
                     }
+                    slot.textLoaded = true;
                     textSelection.add(textLayer);
                     try {
                         await renderLinkLayer(
@@ -896,23 +933,27 @@ export const PdfResultViewer = () => {
                     }
                 };
 
-                /** Страницы, которые сейчас на экране колонки */
-                const visibleSlots = () => {
-                    const top = container.scrollTop;
-                    const bottom = top + container.clientHeight;
-                    return slots.filter((slot) => {
-                        const pageTop = topOf(slot);
-                        return (
-                            pageTop < bottom &&
-                            pageTop + slot.viewport.height > top
-                        );
-                    });
+                /** Страницы на экране колонки и в полосе margin над ним и под ним */
+                const slotsWithin = (margin: number) => {
+                    const top = container.scrollTop - margin;
+                    const bottom =
+                        container.scrollTop + container.clientHeight + margin;
+                    return slots.filter(
+                        (slot) =>
+                            topOf(slot) < bottom &&
+                            topOf(slot) + slot.viewport.height > top
+                    );
                 };
 
-                // сначала холсты у экрана, потом текст и ссылки остальных: без
-                // них не работают поиск браузера и переходы по ссылкам PDF
-                const near = new Set<PageSlot>(visibleSlots());
-                let pumping = false;
+                const visible = slotsWithin(0);
+                let near = visible;
+                const canvasPending = (slot: PageSlot) =>
+                    !slot.canvas && slot.canvasFailures < PAGE_ATTEMPTS;
+                const textPending = (slot: PageSlot) =>
+                    !slot.textLoaded && slot.textFailures < PAGE_ATTEMPTS;
+                // сначала холсты у экрана, потом текст и ссылки там же и у
+                // остальных: без них не работают поиск браузера и переходы по
+                // ссылкам PDF
                 const nextTask = (): (() => Promise<void>) | null => {
                     const centre =
                         container.scrollTop + container.clientHeight / 2;
@@ -920,115 +961,84 @@ export const PdfResultViewer = () => {
                         Math.abs(
                             topOf(slot) + slot.viewport.height / 2 - centre
                         );
-                    const canvasWanted = [...near]
-                        .filter((slot) => !slot.canvas)
-                        .sort((a, b) => distance(a) - distance(b))[0];
+                    const nearest = [...near].sort(
+                        (a, b) => distance(a) - distance(b)
+                    );
+                    const canvasWanted = nearest.find(canvasPending);
                     if (canvasWanted) {
-                        return async () => {
-                            await renderCanvas(canvasWanted);
-                            if (!canvasWanted.textLoaded) {
-                                await renderTextAndLinks(canvasWanted);
-                            }
-                        };
+                        return () => renderCanvas(canvasWanted);
                     }
-                    const textWanted = slots.find((slot) => !slot.textLoaded);
+                    const textWanted =
+                        nearest.find(textPending) ?? slots.find(textPending);
                     return textWanted
                         ? () => renderTextAndLinks(textWanted)
                         : null;
                 };
+                let pumping = false;
                 const pump = async () => {
                     if (pumping) {
                         return;
                     }
                     pumping = true;
-                    try {
-                        for (
-                            let task = nextTask();
-                            task && !isStale();
-                            task = nextTask()
-                        ) {
+                    for (
+                        let task = nextTask();
+                        task && !isStale();
+                        task = nextTask()
+                    ) {
+                        try {
                             await task();
+                        } catch (e) {
+                            // страница не отрисовалась: остальные всё равно читаются
+                            console.log(e);
                         }
-                    } catch (e) {
-                        // страница не отрисовалась: остальные всё равно читаются
-                        console.log(e);
-                    } finally {
-                        pumping = false;
                     }
+                    pumping = false;
                 };
 
                 // заставка ждёт только страницы на экране
-                for (const slot of near) {
-                    await renderCanvas(slot);
-                    if (isStale()) {
-                        container.style.visibility = '';
-                        return;
+                for (const slot of visible) {
+                    while (canvasPending(slot) && !isStale()) {
+                        await renderCanvas(slot).catch(console.log);
                     }
-                    await renderTextAndLinks(slot);
-                    if (isStale()) {
-                        container.style.visibility = '';
-                        return;
+                }
+                if (!isStale() && visible[0] === slots[0] && !slots[0].canvas) {
+                    throw new Error('PDF: the first page is not drawn');
+                }
+                for (const slot of visible) {
+                    while (textPending(slot) && !isStale()) {
+                        await renderTextAndLinks(slot).catch(console.log);
                     }
+                }
+                if (isStale()) {
+                    return;
                 }
 
                 // у экрана с запасом в экран рисуем, а дальше нескольких экранов
                 // холст отдаём: память нужна под те страницы, что видно
-                const margin = Math.max(container.clientHeight, 400);
-                const nearObserver = new IntersectionObserver(
-                    (entries) => {
-                        for (const entry of entries) {
-                            const slot =
-                                slots[
-                                    Number(
-                                        (entry.target as HTMLElement).dataset
-                                            .pdfPage
-                                    )
-                                ];
-                            if (!slot) {
-                                continue;
-                            }
-                            if (entry.isIntersecting) {
-                                near.add(slot);
-                            } else {
-                                near.delete(slot);
-                            }
+                refreshPagesRef.current = () => {
+                    // скрытая колонка не прокрутка: холсты ждут, пока её покажут
+                    if (container.clientWidth === 0) {
+                        return;
+                    }
+                    const screen = Math.max(container.clientHeight, 400);
+                    near = slotsWithin(screen);
+                    const kept = new Set(slotsWithin(screen * 4));
+                    for (const slot of slots) {
+                        if (!near.includes(slot)) {
+                            slot.renderTask?.cancel();
+                            slot.canvasFailures = 0;
                         }
-                        void pump();
-                    },
-                    { root: container, rootMargin: `${margin}px 0px` }
-                );
-                const keepObserver = new IntersectionObserver(
-                    (entries) => {
-                        for (const entry of entries) {
-                            const slot =
-                                slots[
-                                    Number(
-                                        (entry.target as HTMLElement).dataset
-                                            .pdfPage
-                                    )
-                                ];
-                            if (!slot) {
-                                continue;
-                            }
-                            if (entry.isIntersecting) {
-                                kept.add(slot);
-                                continue;
-                            }
-                            kept.delete(slot);
-                            releaseCanvas(slot);
+                        if (slot.canvas && !kept.has(slot)) {
+                            dropCanvas(slot);
+                            slot.page.cleanup();
                         }
-                    },
-                    { root: container, rootMargin: `${margin * 4}px 0px` }
-                );
-                for (const slot of slots) {
-                    nearObserver.observe(slot.wrapper);
-                    keepObserver.observe(slot.wrapper);
-                }
-                observersRef.current = [nearObserver, keepObserver];
+                    }
+                    void pump();
+                };
 
                 setIsPdfLoadingError(false);
                 setPageElements(pages);
-                void pump();
+                refreshPagesRef.current();
 
                 const finishRestore = () => {
                     if (isStale()) return;
@@ -1048,6 +1058,10 @@ export const PdfResultViewer = () => {
                     finishRestore();
                 }
             } catch (e) {
+                // сбой прежней загрузки: на экране уже новый PDF
+                if (isStale()) {
+                    return;
+                }
                 console.log(e);
                 if (containerRef.current) {
                     containerRef.current.style.visibility = '';
@@ -1072,14 +1086,13 @@ export const PdfResultViewer = () => {
         return () => {
             window.removeEventListener('resize', onResize);
             cancelled = true;
-            for (const observer of observersRef.current) {
-                observer.disconnect();
-            }
-            observersRef.current = [];
+            closeDocument();
             textSelectionRef.current?.clear();
             setIsPdfRendering(false);
         };
     }, [pdfUri, dispatch, widthEpoch, goToPdfDestination, runPdfNamedAction]);
+
+    useEffect(() => () => slotsRef.current.forEach(dropCanvas), []);
 
     // колонку показали обратно: пересобираем страницы под настоящую ширину
     useEffect(() => {
@@ -1091,7 +1104,9 @@ export const PdfResultViewer = () => {
             if (waitingForWidthRef.current && container.clientWidth > 0) {
                 waitingForWidthRef.current = false;
                 setWidthEpoch((epoch) => epoch + 1);
+                return;
             }
+            refreshPagesRef.current?.();
         });
         observer.observe(container);
         return () => observer.disconnect();
