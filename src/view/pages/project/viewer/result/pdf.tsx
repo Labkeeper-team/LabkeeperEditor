@@ -906,7 +906,16 @@ export const PdfResultViewer = () => {
                         ref={markHintRef}
                         text={dictionary.viewer.agent_mark_hint}
                     />
-                    {agentPdfMarksLoading && !showPdfLoading ? (
+                    {/* GH-380: старый PDF на экране, а новая сборка уже идёт */}
+                    {isCompiling && !showPdfLoading ? (
+                        <div className="pdf-compile-status" role="status">
+                            <span
+                                className="pdf-compile-status__spinner"
+                                aria-hidden
+                            />
+                            {dictionary.viewer.compiling}
+                        </div>
+                    ) : agentPdfMarksLoading && !showPdfLoading ? (
                         <div className="pdf-agent-marks-loading" role="status">
                             <span
                                 className="pdf-agent-marks-loading__spinner"

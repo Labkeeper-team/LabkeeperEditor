@@ -415,3 +415,69 @@ test('a-clone-chooses-its-opening-view-again', async () => {
     );
     expect(forgetViewChoice).toHaveBeenCalled();
 });
+
+// GH-380: в новом проекте справа открыт чат, и сборку было не видно до её конца
+describe('Run shows the PDF tab right away', () => {
+    const guestLatex = () => {
+        const context = mockContext();
+        context.repository.projectViewModelRepository.setProjectType('latex');
+        const settings = context.repository.settingsViewModelRepository;
+        const seenAtRequest: { tab?: string; screen?: string } = {};
+        context.rpi.pdfCompilationRequest = jest
+            .fn()
+            .mockImplementation(async () => {
+                seenAtRequest.tab = settings.viewerTab();
+                seenAtRequest.screen = settings.mobileView();
+                return {
+                    code: 200,
+                    body: { pdfUri: 'https://files.labkeeper.io/tmp/a.pdf' },
+                    isOk: true,
+                    isUnauth: false,
+                    isForbidden: false,
+                };
+            });
+        return { ...context, settings, seenAtRequest };
+    };
+
+    test.each(['button', 'hotkey'] as const)(
+        'chat tab turns into PDF before the server answers (%s)',
+        async (trigger) => {
+            const { projectPageService, settings, seenAtRequest } =
+                guestLatex();
+            settings.setViewerTab('chat');
+
+            await projectPageService.onRunButtonClicked(trigger);
+
+            expect(seenAtRequest.tab).toBe('pdf');
+        }
+    );
+
+    test('phone chat screen turns into the PDF screen', async () => {
+        const { projectPageService, settings, seenAtRequest } = guestLatex();
+        settings.setViewerTab('chat');
+        settings.setMobileView('chat');
+
+        await projectPageService.onRunButtonClicked();
+
+        expect(seenAtRequest.screen).toBe('pdf');
+    });
+
+    test('phone editor screen stays where the person is', async () => {
+        const { projectPageService, settings, seenAtRequest } = guestLatex();
+        settings.setViewerTab('chat');
+        settings.setMobileView('editor');
+
+        await projectPageService.onRunButtonClicked();
+
+        expect(seenAtRequest.screen).toBe('editor');
+    });
+
+    test('automatic build of an opened example keeps the chat', async () => {
+        const { projectPageService, settings, seenAtRequest } = guestLatex();
+        settings.setViewerTab('chat');
+
+        await projectPageService.runAutomatically('example');
+
+        expect(seenAtRequest.tab).toBe('chat');
+    });
+});

@@ -1378,6 +1378,8 @@ test('compile-errors-do-not-overwrite-a-typed-prompt', async ({ page }) => {
     await expect(page.locator('div.Toastify__toast').first()).toContainText(
         'The agent prompt already has text'
     );
+    // GH-380: «Выполнить» увёл правую колонку на PDF, запрос ждёт на вкладке агента
+    await page.getByRole('tab', { name: 'AI agent' }).click();
     await expect.poll(() => visiblePromptText(page)).toBe('мой запрос');
 });
 

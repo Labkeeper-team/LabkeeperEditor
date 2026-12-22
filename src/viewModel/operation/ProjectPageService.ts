@@ -631,6 +631,12 @@ export class ProjectPageService {
         if (this.editingLock.rejectEdit()) {
             return;
         }
+        // GH-380: собирать начал человек: результат будет на вкладке PDF, на
+        // ней сразу видно и идущую сборку. В новом проекте справа открыт чат,
+        // и всю сборку казалось, что ничего не происходит
+        if ('trigger' in start) {
+            this.showPdfTab();
+        }
         try {
             this.repository.settingsViewModelRepository.setIsCompiling(true);
             if (this.repository.ideViewModelRepository.activeTextFile()) {
@@ -657,6 +663,17 @@ export class ProjectPageService {
                     ),
                 1000
             );
+        }
+    };
+
+    private showPdfTab = () => {
+        const settings = this.repository.settingsViewModelRepository;
+        if (settings.viewerTab() === 'chat') {
+            settings.setViewerTab('pdf');
+        }
+        // на телефоне чат и PDF это экраны одной колонки
+        if (settings.mobileView() === 'chat') {
+            settings.setMobileView('pdf');
         }
     };
 
