@@ -374,12 +374,17 @@ describe('registration with a taken email', () => {
     });
 
     test('«Забыли пароль?» switches to the password reset', async () => {
-        const { authService, repository } = await takenEmail();
+        const { authService, repository, observerService } = await takenEmail();
+        const onEvent = jest.spyOn(observerService, 'onEvent');
 
         await authService.onTakenEmailPasswordResetClicked();
 
         expect(repository.authViewModelRepository.currentView()).toBe('email');
         expect(repository.authViewModelRepository.isRegistration()).toBe(false);
+        expect(onEvent).toHaveBeenCalledWith(
+            Events.EVENT_REGISTRATION_EMAIL_TAKEN_ACTION,
+            expect.objectContaining({ action: 'reset_password' })
+        );
         // ошибка ушла: отправка кода теперь сбрасывает пароль
         expect(repository.authViewModelRepository.emailRequest()).toBe(
             'unknown'
