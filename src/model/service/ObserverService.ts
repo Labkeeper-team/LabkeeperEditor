@@ -57,6 +57,8 @@ export const Events = {
     EVENT_OAUTH_STARTED: 'oauth_started',
     EVENT_REGISTRATION_STARTED: 'registration_started',
     EVENT_FORGOT_PASSWORD_STARTED: 'forgot_password_started',
+    // GH-386: почта при регистрации занята, и человек выбрал вход или сброс пароля
+    EVENT_REGISTRATION_EMAIL_TAKEN_ACTION: 'registration_email_taken_action',
     EVENT_AUTH_EMAIL_SENT: 'auth_email_sent',
     EVENT_AUTH_CODE_SUBMITTED: 'auth_code_submitted',
     EVENT_AUTH_PASSWORD_SET: 'auth_password_set',
@@ -232,6 +234,8 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_OAUTH_STARTED]: 'OAuth started',
     [Events.EVENT_REGISTRATION_STARTED]: 'Registration started',
     [Events.EVENT_FORGOT_PASSWORD_STARTED]: 'Forgot password started',
+    [Events.EVENT_REGISTRATION_EMAIL_TAKEN_ACTION]:
+        'Registration email taken action',
     [Events.EVENT_AUTH_EMAIL_SENT]: 'Auth email sent',
     [Events.EVENT_AUTH_CODE_SUBMITTED]: 'Auth code submitted',
     [Events.EVENT_AUTH_PASSWORD_SET]: 'Auth password set',

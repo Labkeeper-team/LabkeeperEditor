@@ -259,6 +259,24 @@ export class Controller {
         }
     );
 
+    onTakenEmailLoginClickedRequest = createAsyncThunk(
+        'onTakenEmailLoginClicked',
+        async ({ email }: { email: string }) => {
+            await this.wrapper('onTakenEmailLoginClicked', () =>
+                this.authService.onTakenEmailLoginClicked(email)
+            );
+        }
+    );
+
+    onTakenEmailPasswordResetClickedRequest = createAsyncThunk(
+        'onTakenEmailPasswordResetClicked',
+        async () => {
+            await this.wrapper('onTakenEmailPasswordResetClicked', () =>
+                this.authService.onTakenEmailPasswordResetClicked()
+            );
+        }
+    );
+
     onEmailSendButtonClickedRequest = createAsyncThunk(
         'onEmailSendButtonClicked',
         async ({ email, captcha }: { email: string; captcha?: string }) => {

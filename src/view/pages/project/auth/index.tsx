@@ -63,9 +63,13 @@ const LoadingSpinner = () => (
 
 const LoginView = () => {
     const dispatch = useDispatch<AppDispatch>();
+    // GH-386: почта уже известна, например занятая при регистрации
+    const knownEmail = useSelector(
+        (state: StorageState) => state.auth.currentEmail
+    );
 
     // State
-    const [login, setLogin] = useState('');
+    const [login, setLogin] = useState(() => knownEmail ?? '');
     const [password, setPassword] = useState('');
     const [token, setToken] = useState('');
     const [isLoginTouched, setIsLoginTouched] = useState(false);
@@ -512,6 +516,39 @@ const EmailView = () => {
                 {getErrorMessage() && (
                     <AuthErrorMessage text={getErrorMessage()} />
                 )}
+                {/* GH-386: аккаунт с этой почтой уже есть: войти в него или сбросить пароль */}
+                {status === 'userExists' && isRegistration ? (
+                    <div className="auth-modal__taken-email">
+                        <Button
+                            classname="full-width"
+                            title={dictionary.authorization.login}
+                            color="blue"
+                            rounded
+                            type="rounded"
+                            minimize={true}
+                            onPress={() =>
+                                dispatch(
+                                    controller.onTakenEmailLoginClickedRequest({
+                                        email: normalizedEmail,
+                                    })
+                                )
+                            }
+                        />
+                        <Button
+                            classname="full-width"
+                            title={dictionary.authorization.forgotPassword}
+                            color="blue"
+                            rounded
+                            type="rounded"
+                            minimize={true}
+                            onPress={() =>
+                                dispatch(
+                                    controller.onTakenEmailPasswordResetClickedRequest()
+                                )
+                            }
+                        />
+                    </div>
+                ) : null}
                 <Button
                     classname="full-width"
                     title={dictionary.authorization.sendCode}

@@ -273,6 +273,12 @@
         text-align: center;
     }
 
+    // GH-386: почта занята: вход и сброс пароля рядом с ошибкой
+    .auth-modal__taken-email {
+        display: flex;
+        gap: 12px;
+    }
+
     .labkeeper-button {
         justify-content: space-evenly;
 
