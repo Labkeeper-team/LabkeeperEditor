@@ -98,6 +98,7 @@ import {
     setChatHistory,
     setChatHistoryRequestState,
     setChatInput,
+    requestChatPromptFocus,
     setChatVoice,
     setChatMessages,
     setChatRecentFiles,
@@ -381,6 +382,7 @@ export const createViewModelStateFromStore = (
             setRequestState: (state) =>
                 store.dispatch(setChatRequestState(state)),
             setInput: (input) => store.dispatch(setChatInput(input)),
+            requestPromptFocus: () => store.dispatch(requestChatPromptFocus()),
             voice: () => store.getState().chat.voice,
             setVoice: (voice) => store.dispatch(setChatVoice(voice)),
             setHistoryRequestState: (state) =>

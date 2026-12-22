@@ -119,8 +119,9 @@ export const SavePdfWarning = ({
                             title={texts.fix_with_agent}
                             onPress={() => {
                                 finish('fix_with_agent');
+                                // GH-374: кнопка обещает исправление, запрос уходит сразу
                                 dispatch(
-                                    controller.onSendErrorsToAgentRequest()
+                                    controller.onFixErrorsWithAgentRequest()
                                 );
                             }}
                         />

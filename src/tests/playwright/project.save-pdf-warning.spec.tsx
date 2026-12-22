@@ -56,7 +56,8 @@ async function openProject(page: Page, withErrors: boolean) {
     await routeSetup.setupSaveProgramRequest();
     await routeSetup.setupListFilesRequest(200, 'emptyFiles');
     await routeSetup.setupAgentHistoryRequest([]);
-    await routeSetup.setupAgentSocket([]);
+    // кадры, которые страница прислала в сокет агента
+    const received = await routeSetup.setupAgentSocket([]);
     await page.route(`**/public/project/${uuid}/compile/pdf**`, (route) =>
         route.fulfill(
             withErrors
@@ -83,6 +84,7 @@ async function openProject(page: Page, withErrors: boolean) {
     await expect(page.locator('#ide-segment-0 .cm-content')).toBeVisible({
         timeout: 20000,
     });
+    return { received };
 }
 
 const saveButton = (page: Page) =>
@@ -117,10 +119,11 @@ test.describe('на компьютере', () => {
         await expect(warning(page)).toHaveCount(0);
     });
 
-    test('исправить с агентом подставляет ошибки в запрос', async ({
+    // GH-374: кнопка обещает исправление, и запрос уходит сам, без второго нажатия
+    test('исправить с агентом сразу отправляет ошибки агенту', async ({
         page,
     }) => {
-        await openProject(page, true);
+        const { received } = await openProject(page, true);
         await page.locator('.run-button').click();
         await expect(saveButton(page)).toBeEnabled();
         await saveButton(page).click();
@@ -130,7 +133,16 @@ test.describe('на компьютере', () => {
             .click();
 
         await expect(warning(page)).toHaveCount(0);
-        await expect(page.locator('#agent-chat-field')).toContainText(
+        await expect.poll(() => received.length).toBe(1);
+        expect(received[0]).toMatchObject({ type: 'startAgent' });
+        expect(String(received[0].prompt)).toContain(
+            'Environment tikzpicture undefined'
+        );
+        // запрос уже в ленте, а не в поле
+        await expect(page.locator('.agent-chat')).toContainText(
+            'Environment tikzpicture undefined'
+        );
+        await expect(page.locator('#agent-chat-field')).not.toContainText(
             'Environment tikzpicture undefined'
         );
     });

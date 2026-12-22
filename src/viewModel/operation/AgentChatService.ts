@@ -433,6 +433,8 @@ export class AgentChatService {
         this.repository.settingsViewModelRepository.setShowCrossBorderConsentModal(
             false
         );
+        // GH-374: запрос остался в поле, курсор туда же, чтобы отправить его одной клавишей
+        this.repository.chatViewModelRepository.requestPromptFocus();
     };
 
     /**
@@ -458,6 +460,36 @@ export class AgentChatService {
      * отправляет человек сам: так он видит, что уйдёт агенту
      */
     onSendErrorsToAgent = (): void => {
+        this.putErrorsIntoPrompt('problem_viewer');
+    };
+
+    /**
+     * GH-374: «Исправить с агентом» в окне перед сохранением PDF обещает
+     * исправление, а не черновик запроса. Человек ждал минутами, пока агент
+     * начнёт, и уходил со сломанным PDF. Запрос уходит сразу и в режиме
+     * правок: в режиме «Вопрос» агент только описал бы исправление. Без
+     * согласия на передачу данных сначала окно согласия, текст ждёт в поле
+     */
+    onFixErrorsWithAgent = async (): Promise<void> => {
+        if (!this.putErrorsIntoPrompt('save_pdf_warning')) {
+            return;
+        }
+        const persistence = this.repository.persistenceViewModelRepository;
+        if (persistence.agentRunMode() === 'ask') {
+            persistence.setAgentRunMode('agent');
+            this.track(Events.EVENT_AGENT_SETTINGS_CHANGED, {
+                setting: 'mode',
+                value: 'agent',
+                source: 'save_pdf_warning',
+            });
+        }
+        await this.onPromptSubmit('save_pdf_warning');
+    };
+
+    /** Текст ошибок последней сборки в поле запроса и чат на экране. false, если подставить нельзя */
+    private putErrorsIntoPrompt = (
+        source: 'problem_viewer' | 'save_pdf_warning'
+    ): boolean => {
         const errors =
             this.repository.projectViewModelRepository.compileErrorResult()
                 ?.errors;
@@ -466,18 +498,18 @@ export class AgentChatService {
             !errors?.length ||
             this.repository.projectViewModelRepository.projectIsReadonly()
         ) {
-            return;
+            return false;
         }
         const chat = this.repository.chatViewModelRepository;
         const dictionary = this.repository.dictionary.agent_chat;
         if (this.isRunning()) {
             this.repository.toast(dictionary.errors_agent_running, 'info');
-            return;
+            return false;
         }
         // чужой недописанный запрос не затираем
         if (chat.input().trim()) {
             this.repository.toast(dictionary.errors_prompt_busy, 'info');
-            return;
+            return false;
         }
         const prompt = compileErrorsPrompt(errors, this.repository.dictionary);
         this.track(Events.EVENT_SEND_ERRORS_TO_AGENT, {
@@ -485,16 +517,18 @@ export class AgentChatService {
             // GH-355: строк в запросе меньше, чем ошибок, повторы схлопнуты
             prompt_lines: prompt.split('\n').length - 1,
             prompt_length: prompt.length,
+            source,
         });
         chat.setInput(prompt);
         const settings = this.repository.settingsViewModelRepository;
         settings.setViewerTab('chat');
         // на телефоне чат это отдельный экран
         settings.setMobileView('chat');
+        return true;
     };
 
     onPromptSubmit = async (
-        source: 'chat' | 'consent_resume' = 'chat'
+        source: 'chat' | 'consent_resume' | 'save_pdf_warning' = 'chat'
     ): Promise<void> => {
         const chat = this.repository.chatViewModelRepository;
         const prompt = chat.input().trim();

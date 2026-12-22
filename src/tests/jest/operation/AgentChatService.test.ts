@@ -2892,6 +2892,95 @@ test('send-errors-on-a-foreign-project-does-nothing', () => {
     ).not.toHaveBeenCalled();
 });
 
+/**
+ * GH-374: «Исправить с агентом» в окне перед сохранением PDF. Кнопка обещает
+ * исправление, а запрос ждал в поле, и человек уходил со сломанным PDF
+ */
+describe('fix with the agent from the PDF warning', () => {
+    test('sends the errors to the agent right away', async () => {
+        const ctx = withCompileErrors(setup());
+
+        await ctx.agentChatService.onFixErrorsWithAgent();
+
+        expect(ctx.agentSocketState.startCalls).toBe(1);
+        expect(ctx.agentSocketState.started?.prompt).toBe(
+            'Fix the compilation errors:\n- Segment №2, line 1.2: No such variable x'
+        );
+        expect(ctx.agentSocketState.started?.mode).toBe('agent');
+        expect(
+            ctx.repository.settingsViewModelRepository.setViewerTab
+        ).toHaveBeenCalledWith('chat');
+    });
+
+    test('the ask mode would only describe the fix, so the run edits', async () => {
+        const ctx = withCompileErrors(setup());
+        ctx.repository.persistenceViewModelRepository.setAgentRunMode('ask');
+
+        await ctx.agentChatService.onFixErrorsWithAgent();
+
+        expect(ctx.agentSocketState.started?.mode).toBe('agent');
+        expect(
+            ctx.repository.persistenceViewModelRepository.agentRunMode()
+        ).toBe('agent');
+    });
+
+    test('a guest run starts too', async () => {
+        const ctx = withCompileErrors(setup(false));
+
+        await ctx.agentChatService.onFixErrorsWithAgent();
+
+        expect(ctx.agentSocketState.startCalls).toBe(1);
+        expect(ctx.agentSocketState.started?.prompt).toContain(
+            'No such variable x'
+        );
+    });
+
+    test('a typed prompt is not replaced and nothing is sent', async () => {
+        const ctx = withCompileErrors(setup());
+        ctx.repository.chatViewModelRepository.setInput('мой запрос');
+
+        await ctx.agentChatService.onFixErrorsWithAgent();
+
+        expect(ctx.repository.chatViewModelRepository.input()).toBe(
+            'мой запрос'
+        );
+        expect(ctx.agentSocketState.startCalls).toBe(0);
+        expect(toasts(ctx)).toHaveLength(1);
+    });
+
+    test('without consent the errors wait in the focused prompt', async () => {
+        const ctx = withCompileErrors(setupWithoutConsent());
+        const focus = jest.spyOn(
+            ctx.repository.chatViewModelRepository,
+            'requestPromptFocus'
+        );
+
+        await ctx.agentChatService.onFixErrorsWithAgent();
+
+        expect(ctx.agentSocketState.startCalls).toBe(0);
+        expect(consentModalShown(ctx)).toBe(true);
+
+        ctx.agentChatService.onCrossBorderConsentDismissed();
+
+        expect(ctx.repository.chatViewModelRepository.input()).toContain(
+            'No such variable x'
+        );
+        expect(focus).toHaveBeenCalledTimes(1);
+        expect(ctx.agentSocketState.startCalls).toBe(0);
+    });
+
+    test('accepted consent sends the waiting errors', async () => {
+        const ctx = withCompileErrors(setupWithoutConsent());
+
+        await ctx.agentChatService.onFixErrorsWithAgent();
+        await ctx.agentChatService.onCrossBorderConsentAccepted();
+
+        expect(ctx.agentSocketState.started?.prompt).toContain(
+            'No such variable x'
+        );
+    });
+});
+
 /** Прогон, который уже идёт: сессия открыта, замок правок стоит */
 async function runningAgent(
     ctx: ReturnType<typeof setup>,
