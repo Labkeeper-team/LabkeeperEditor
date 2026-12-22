@@ -323,6 +323,12 @@ export class Controller {
         }
     );
 
+    onStartupRetryRequest = createAsyncThunk('onStartupRetry', async () => {
+        await this.wrapper('onStartupRetry', () =>
+            this.startupService.retryStartup()
+        );
+    });
+
     onOpenEditorAfterSpaNavigationRequest = createAsyncThunk(
         'onOpenEditorAfterSpaNavigation',
         async () => {

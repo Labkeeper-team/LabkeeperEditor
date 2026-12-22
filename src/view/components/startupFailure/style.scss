@@ -1,0 +1,22 @@
+@use '../../styles/colors' as *;
+
+// GH-398: экран вместо страницы, когда старт не получил данные пользователя
+.startup-failure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 20px;
+    // высоты у колонки страницы нет, поэтому отступ сверху, а не центр
+    padding: 18vh 24px 24px;
+    box-sizing: border-box;
+    text-align: center;
+
+    &__text {
+        max-width: 480px;
+        margin: 0;
+        color: $white;
+        font-size: 16px;
+        line-height: 24px;
+    }
+}

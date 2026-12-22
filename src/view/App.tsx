@@ -8,6 +8,7 @@ import { RouterProvider } from 'react-router-dom';
 import { appRouter } from './routing';
 import ScaleWrapper from './components/scaleWrapper';
 import { controller } from '../main.tsx';
+import { ErrorPage } from './pages/error';
 
 function App() {
     return (
@@ -17,27 +18,8 @@ function App() {
                 controller.onUndefinedError();
             }}
             fallback={({ resetError }) => (
-                <div
-                    style={{
-                        padding: 24,
-                        backgroundColor: '#fff',
-                        color: '#000',
-                    }}
-                >
-                    <h2>Something went wrong</h2>
-                    <p>
-                        The error has been reported. Please try reloading the
-                        page.
-                    </p>
-                    <button
-                        onClick={() => {
-                            resetError();
-                            location.reload();
-                        }}
-                    >
-                        Reload
-                    </button>
-                </div>
+                // GH-398: страница ошибки на языке человека, с обновлением страницы
+                <ErrorPage onReload={resetError} />
             )}
         >
             <ScaleWrapper minWidth={1024}>

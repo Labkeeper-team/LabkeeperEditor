@@ -12,6 +12,8 @@ import {
 } from '../utils/agentCheckpoint.ts';
 
 export type MobileView = 'files' | 'editor' | 'pdf' | 'chat';
+/** GH-398: старт не получил данные пользователя: обрыв сети или другой сбой */
+export type StartupFailure = 'network' | 'error';
 export type ViewerTab = 'pdf' | 'chat';
 /**
  * GH-298: окно удаления файлов открывают двое. Правка сегмента убрала последние
@@ -378,6 +380,7 @@ export const mockViewModelState = (): MockViewModelRepository => {
     let saveProjectQuotas: QuotaViolation[] | null = null;
     let saveTextFileQuotas: QuotaViolation[] | null = null;
     let mobileView: MobileView = 'editor';
+    let startupFailure: StartupFailure | null = null;
     let viewerTab: ViewerTab = 'pdf';
     return {
         mockState: () => mockViewModelState,
@@ -819,6 +822,10 @@ export const mockViewModelState = (): MockViewModelRepository => {
                     mockViewModelState.ephemeralFolders.push(folder);
                 }
             },
+            startupFailure: () => startupFailure,
+            setStartupFailure: (failure: StartupFailure | null) => {
+                startupFailure = failure;
+            },
             mobileView: () => mobileView,
             setMobileView: (view: MobileView) => {
                 mobileView = view;
@@ -1025,6 +1032,9 @@ export interface SettingsViewModelRepository {
     addEphemeralFolder: (folder: string) => void;
     mobileView: () => MobileView;
     setMobileView: (view: MobileView) => void;
+    /** GH-398: старт не удался, на экране кнопка «Повторить» */
+    startupFailure: () => StartupFailure | null;
+    setStartupFailure: (failure: StartupFailure | null) => void;
     viewerTab: () => ViewerTab;
     setViewerTab: (tab: ViewerTab) => void;
     /** Экран или вкладку человек уже выбрал сам, пока проект открывался */
