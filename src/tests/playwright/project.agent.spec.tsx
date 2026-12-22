@@ -957,12 +957,43 @@ test('agent-tab-is-hidden-on-a-foreign-project', async ({ page }) => {
     await expect(page.locator('.result-container')).toBeVisible();
 });
 
-test('agent-history-clear-hidden-for-unauthorized', async ({ page }) => {
-    await openChat(page, { authenticated: false });
+// GH-388: агент гостя помнит ленту, и начать разговор заново гость может очисткой
+test('guest-clears-the-chat-and-the-agent-forgets-it', async ({ page }) => {
+    const reply = (message: string) => ({
+        type: 'agentFinishedUnauthorized',
+        message,
+        stopReason: 'Done',
+        program: {
+            segments: [],
+            parameters: { roundStrategy: 'noRound' },
+        },
+        hunks: [],
+    });
+    const sent = await openChat(page, {
+        authenticated: false,
+        frames: [reply('О чём статья?')],
+    });
+    const clear = page.getByRole('button', { name: 'Clear history' });
+    // пустой ленте чистить нечего
+    await expect(clear).toHaveCount(0);
 
-    await expect(
-        page.getByRole('button', { name: 'Clear history' })
-    ).toHaveCount(0);
+    await submitPrompt(page, 'Напиши статью');
+    await expect(page.locator('.agent-chat__response-text')).toHaveText(
+        'О чём статья?'
+    );
+    await submitPrompt(page, 'Что-нибудь по математике');
+    await expect.poll(() => sent.length).toBe(2);
+    expect(String(sent[1].prompt)).toContain(
+        'User: Напиши статью\nAssistant: О чём статья?'
+    );
+
+    await clear.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Yes' }).click();
+    await expect(page.locator('.agent-chat__response-text')).toHaveCount(0);
+
+    await submitPrompt(page, 'Новая тема');
+    await expect.poll(() => sent.length).toBe(3);
+    expect(sent[2].prompt).toBe('Новая тема');
 });
 
 /**

@@ -2583,13 +2583,20 @@ test('history-load-failure-shows-empty-state', async () => {
     expect(ctx.repository.chatViewModelRepository.history()).toHaveLength(0);
 });
 
-test('history-clear-is-not-available-for-unauthorized', async () => {
+// GH-388: гость чистит ленту у себя: истории на сервере у него нет
+test('history-clear-for-unauthorized-is-local', async () => {
     const ctx = setup(false);
     ctx.rpi.clearAgentHistoryRequest = jest.fn();
+    ctx.repository.chatViewModelRepository.appendMessage({
+        kind: 'request',
+        text: 'Напиши статью',
+        createdAt: '2026-12-22T00:00:00Z',
+    });
 
     await ctx.agentChatService.onClearHistoryClicked();
 
     expect(ctx.rpi.clearAgentHistoryRequest).not.toHaveBeenCalled();
+    expect(ctx.repository.chatViewModelRepository.messages()).toHaveLength(0);
 });
 
 test('unauthorized-agent-stores-hunks', async () => {
@@ -2611,6 +2618,109 @@ test('unauthorized-agent-stores-hunks', async () => {
     });
 
     expect(ctx.repository.ideViewModelRepository.hunks()).toEqual([hunk]);
+});
+
+/**
+ * GH-388: агент гостя не помнил прошлых сообщений. На «Напиши статью» он
+ * спрашивал тему, а ответ «что-нибудь по математике» терял смысл
+ */
+describe('guest agent remembers the earlier messages of the chat', () => {
+    const guestRun = async (
+        ctx: ReturnType<typeof setup>,
+        prompt: string,
+        reply: string | null
+    ) => {
+        ctx.repository.chatViewModelRepository.setInput(prompt);
+        await ctx.agentChatService.onPromptSubmit();
+        const sent = ctx.agentSocketState.started?.prompt;
+        await emit(ctx, {
+            kind: 'finished',
+            message: reply,
+            stopReason: 'Done',
+            program: emptyProgram,
+            hunks: [],
+        });
+        return sent;
+    };
+
+    test('the second request carries the first pair', async () => {
+        const ctx = setup(false);
+
+        const first = await guestRun(ctx, 'Напиши статью', 'О чём статья?');
+        const second = await guestRun(
+            ctx,
+            'Что-нибудь по математике',
+            'готово'
+        );
+
+        // первому запросу помнить нечего
+        expect(first).toBe('Напиши статью');
+        // оговорка нужна: иначе модель может снова выполнить старую просьбу
+        expect(second).toBe(
+            'Earlier messages of this chat, oldest first. They are context only: ' +
+                'do not carry out the earlier requests again, answer the current request.\n\n' +
+                'User: Напиши статью\nAssistant: О чём статья?\n\n' +
+                'Current request:\nЧто-нибудь по математике'
+        );
+        // в ленте запрос как его набрали
+        const requests = ctx.repository.chatViewModelRepository
+            .messages()
+            .filter((message) => message.kind === 'request')
+            .map((message) => (message as { text: string }).text);
+        expect(requests).toEqual(['Напиши статью', 'Что-нибудь по математике']);
+    });
+
+    test('only the last three pairs go with the request', async () => {
+        const ctx = setup(false);
+        for (const n of [1, 2, 3, 4]) {
+            await guestRun(ctx, `запрос ${n}`, `ответ ${n}`);
+        }
+
+        const sent = await guestRun(ctx, 'запрос 5', 'ответ 5');
+
+        expect(sent).not.toContain('запрос 1');
+        expect(sent).toContain('User: запрос 2');
+        expect(sent).toContain('User: запрос 4\nAssistant: ответ 4');
+    });
+
+    test('after clearing the chat the old messages are not sent', async () => {
+        const ctx = setup(false);
+        await guestRun(ctx, 'Напиши статью', 'О чём статья?');
+
+        await ctx.agentChatService.onClearHistoryClicked();
+        const sent = await guestRun(ctx, 'Что-нибудь по математике', 'ок');
+
+        expect(sent).toBe('Что-нибудь по математике');
+        expect(
+            ctx.repository.persistenceViewModelRepository.guestAgentHistory()
+        ).toHaveLength(1);
+    });
+
+    test('after another project opens the old messages are not sent', async () => {
+        const ctx = setup(false);
+        await guestRun(ctx, 'Напиши статью', 'О чём статья?');
+
+        ctx.agentChatService.onProjectChanged();
+        const sent = await guestRun(ctx, 'Что-нибудь по математике', 'ок');
+
+        expect(sent).toBe('Что-нибудь по математике');
+    });
+
+    test('a signed-in run sends the prompt as typed', async () => {
+        const ctx = setup(true);
+        ctx.repository.chatViewModelRepository.setInput('Напиши статью');
+        await ctx.agentChatService.onPromptSubmit();
+        await emit(ctx, {
+            kind: 'finished',
+            message: 'О чём статья?',
+            stopReason: 'Done',
+        });
+        ctx.repository.chatViewModelRepository.setInput('по математике');
+        await ctx.agentChatService.onPromptSubmit();
+
+        // у вошедшего история на сервере, дублировать её в запросе незачем
+        expect(ctx.agentSocketState.started?.prompt).toBe('по математике');
+    });
 });
 
 // финал гостя с препрода 28.09: замена приходит одним hunk вместе с программой

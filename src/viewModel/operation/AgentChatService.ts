@@ -40,6 +40,10 @@ import {
 } from '../utils/reportUnexpectedError.ts';
 import { logBreadcrumb } from '../utils/logBreadcrumb.ts';
 import { compileErrorsPrompt } from '../utils/compileErrors.ts';
+import {
+    conversationPairs,
+    promptWithConversation,
+} from '../utils/guestAgentContext.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 import { isAgentModePath } from '../utils/agentModePath.ts';
 import {
@@ -366,10 +370,11 @@ export class AgentChatService {
     onClearHistoryClicked = async (): Promise<void> => {
         const chat = this.repository.chatViewModelRepository;
         const project = this.repository.projectViewModelRepository.project();
-        if (
-            !project ||
-            !this.repository.userViewModelRepository.isAuthenticated()
-        ) {
+        if (!this.repository.userViewModelRepository.isAuthenticated()) {
+            this.clearGuestChat();
+            return;
+        }
+        if (!project) {
             return;
         }
         // перечитывание, ушедшее до очистки, не должно вернуть записи на экран
@@ -390,6 +395,22 @@ export class AgentChatService {
         chat.setHistory([]);
         chat.setMessages([]);
         chat.setHistoryRequestState('ok');
+    };
+
+    /**
+     * GH-388: гость теперь шлёт агенту прошлые сообщения ленты, и начать
+     * разговор заново можно только очисткой. Истории на сервере у гостя нет:
+     * чистится лента и прогоны, которые ушли бы в проект после входа
+     */
+    private clearGuestChat = (): void => {
+        if (this.isRunning()) {
+            return;
+        }
+        const chat = this.repository.chatViewModelRepository;
+        this.track(Events.EVENT_CHAT_HISTORY_CLEARED, { guest: true });
+        chat.setHistory([]);
+        chat.setMessages([]);
+        this.repository.persistenceViewModelRepository.setGuestAgentHistory([]);
     };
 
     /**
@@ -588,6 +609,10 @@ export class AgentChatService {
         });
         const messages = chat.messages();
         const requestId = messages[messages.length - 1]?.id ?? null;
+        // GH-388: агент гостя без истории на сервере: прошлые пары ленты идут с запросом
+        const guestContext = authenticated
+            ? []
+            : conversationPairs(messages.slice(0, -1));
 
         // старую программу нельзя сохранять перед запуском: она затрёт правку прошлого прогона
         const synced = await this.resyncProgram(token);
@@ -626,7 +651,10 @@ export class AgentChatService {
         this.knownHunks = this.repository.ideViewModelRepository.hunks();
         // knownHunks перезаписывается на каждом toolCall, для итога нужен снимок всего прогона
         this.runStartHunks = this.knownHunks;
-        this.track(Events.EVENT_AGENT_STARTED, this.agentSettings());
+        this.track(Events.EVENT_AGENT_STARTED, {
+            ...this.agentSettings(),
+            ...(authenticated ? {} : { context_pairs: guestContext.length }),
+        });
 
         const limits = this.runLimits();
         const params = {
@@ -656,6 +684,7 @@ export class AgentChatService {
         this.session = this.agentSocket.startAgentUnauthorized(
             {
                 ...params,
+                prompt: promptWithConversation(prompt, guestContext),
                 program:
                     this.repository.projectViewModelRepository.currentProgram(),
             },

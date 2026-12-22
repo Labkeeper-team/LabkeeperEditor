@@ -19,9 +19,6 @@ import { colors } from '../../../../styles/colors';
 export const ClearHistoryButton = ({ className }: { className?: string }) => {
     const dispatch = useDispatch<AppDispatch>();
     const dictionary = useSelector(useDictionary);
-    const isAuthenticated = useSelector(
-        (state: StorageState) => state.user.isAuthenticated
-    );
     const hasHistory = useSelector(
         (state: StorageState) =>
             state.chat.history.length > 0 || state.chat.messages.length > 0
@@ -36,7 +33,8 @@ export const ClearHistoryButton = ({ className }: { className?: string }) => {
     const [confirming, setConfirming] = useState(false);
     const [dontAskAgain, setDontAskAgain] = useState(false);
 
-    if (!isAuthenticated || !hasHistory) {
+    // GH-388: гостю очистка тоже нужна: его агент помнит прошлые сообщения ленты
+    if (!hasHistory) {
         return null;
     }
 
