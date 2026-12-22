@@ -1,4 +1,5 @@
 import {
+    AgentHistoryEntry,
     CompileErrorResultList,
     CompileSuccessResult,
     Hunk,
@@ -161,6 +162,13 @@ export interface AgentSessionParams {
  */
 export type AgentSessionCloseKind = 'stop' | 'leave';
 
+/** Гостю сервер не хранит ни проект, ни разговор: то и другое уходит с запуском */
+export interface GuestAgentSessionParams extends AgentSessionParams {
+    program: Program;
+    /** GH-388: прошлые пары «запрос, ответ», старые первыми */
+    history?: AgentHistoryEntry[];
+}
+
 export interface AgentSession {
     /** Закрыть соединение и снять таймер. Идемпотентно. По умолчанию leave */
     close(kind?: AgentSessionCloseKind): void;
@@ -178,7 +186,7 @@ export interface AgentSocket {
     ): AgentSession;
 
     startAgentUnauthorized(
-        params: AgentSessionParams & { program: Program },
+        params: GuestAgentSessionParams,
         handlers: AgentHandlers
     ): AgentSession;
 }

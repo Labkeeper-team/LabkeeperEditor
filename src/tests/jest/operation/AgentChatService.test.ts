@@ -2632,7 +2632,10 @@ describe('guest agent remembers the earlier messages of the chat', () => {
     ) => {
         ctx.repository.chatViewModelRepository.setInput(prompt);
         await ctx.agentChatService.onPromptSubmit();
-        const sent = ctx.agentSocketState.started?.prompt;
+        const sent = {
+            prompt: ctx.agentSocketState.started?.prompt,
+            history: ctx.agentSocketState.history,
+        };
         await emit(ctx, {
             kind: 'finished',
             message: reply,
@@ -2653,34 +2656,41 @@ describe('guest agent remembers the earlier messages of the chat', () => {
             'готово'
         );
 
-        // первому запросу помнить нечего
-        expect(first).toBe('Напиши статью');
-        // оговорка нужна: иначе модель может снова выполнить старую просьбу
-        expect(second).toBe(
-            'Earlier messages of this chat, oldest first. They are context only: ' +
-                'do not carry out the earlier requests again, answer the current request.\n\n' +
-                'User: Напиши статью\nAssistant: О чём статья?\n\n' +
-                'Current request:\nЧто-нибудь по математике'
-        );
-        // в ленте запрос как его набрали
-        const requests = ctx.repository.chatViewModelRepository
-            .messages()
-            .filter((message) => message.kind === 'request')
-            .map((message) => (message as { text: string }).text);
-        expect(requests).toEqual(['Напиши статью', 'Что-нибудь по математике']);
+        // первому запросу помнить нечего, без поля сервер начинает новый разговор
+        expect(first).toEqual({ prompt: 'Напиши статью', history: undefined });
+        // сам запрос уходит как его набрали, прошлое едет отдельным полем
+        expect(second.prompt).toBe('Что-нибудь по математике');
+        expect(second.history).toEqual([
+            {
+                id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+                request: 'Напиши статью',
+                response: 'О чём статья?',
+                createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+            },
+        ]);
     });
 
-    test('only the last three pairs go with the request', async () => {
+    test('only the last ten pairs go with the request, oldest first', async () => {
         const ctx = setup(false);
-        for (const n of [1, 2, 3, 4]) {
+        for (let n = 1; n <= 11; n++) {
             await guestRun(ctx, `запрос ${n}`, `ответ ${n}`);
         }
 
-        const sent = await guestRun(ctx, 'запрос 5', 'ответ 5');
+        const sent = await guestRun(ctx, 'запрос 12', 'ответ 12');
 
-        expect(sent).not.toContain('запрос 1');
-        expect(sent).toContain('User: запрос 2');
-        expect(sent).toContain('User: запрос 4\nAssistant: ответ 4');
+        expect(sent.history?.map((entry) => entry.request)).toEqual(
+            [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => `запрос ${n}`)
+        );
+        expect(sent.history?.[9]?.response).toBe('ответ 11');
+    });
+
+    test('a run without an answer is not remembered', async () => {
+        const ctx = setup(false);
+        await guestRun(ctx, 'Напиши статью', null);
+
+        const sent = await guestRun(ctx, 'Что-нибудь по математике', 'готово');
+
+        expect(sent.history).toBeUndefined();
     });
 
     test('the start event says how many earlier pairs went along', async () => {
@@ -2704,7 +2714,7 @@ describe('guest agent remembers the earlier messages of the chat', () => {
         await ctx.agentChatService.onClearHistoryClicked();
         const sent = await guestRun(ctx, 'Что-нибудь по математике', 'ок');
 
-        expect(sent).toBe('Что-нибудь по математике');
+        expect(sent.history).toBeUndefined();
         expect(
             ctx.repository.persistenceViewModelRepository.guestAgentHistory()
         ).toHaveLength(1);
@@ -2717,10 +2727,10 @@ describe('guest agent remembers the earlier messages of the chat', () => {
         ctx.agentChatService.onProjectChanged();
         const sent = await guestRun(ctx, 'Что-нибудь по математике', 'ок');
 
-        expect(sent).toBe('Что-нибудь по математике');
+        expect(sent.history).toBeUndefined();
     });
 
-    test('a signed-in run sends the prompt as typed', async () => {
+    test('a signed-in run sends no history', async () => {
         const ctx = setup(true);
         ctx.repository.chatViewModelRepository.setInput('Напиши статью');
         await ctx.agentChatService.onPromptSubmit();
@@ -2732,8 +2742,14 @@ describe('guest agent remembers the earlier messages of the chat', () => {
         ctx.repository.chatViewModelRepository.setInput('по математике');
         await ctx.agentChatService.onPromptSubmit();
 
-        // у вошедшего история на сервере, дублировать её в запросе незачем
-        expect(ctx.agentSocketState.started?.prompt).toBe('по математике');
+        // у вошедшего история на сервере, в startAgent такого поля нет
+        expect(ctx.agentSocketState.started).toEqual({
+            prompt: 'по математике',
+            numberIterations: expect.any(Number),
+            maxTokens: expect.any(Number),
+            compilationAllowed: expect.any(Boolean),
+            mode: 'agent',
+        });
     });
 });
 

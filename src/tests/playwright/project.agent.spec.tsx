@@ -983,9 +983,13 @@ test('guest-clears-the-chat-and-the-agent-forgets-it', async ({ page }) => {
     );
     await submitPrompt(page, 'Что-нибудь по математике');
     await expect.poll(() => sent.length).toBe(2);
-    expect(String(sent[1].prompt)).toContain(
-        'User: Напиши статью\nAssistant: О чём статья?'
-    );
+    expect(sent[1].prompt).toBe('Что-нибудь по математике');
+    expect(sent[1].history).toEqual([
+        expect.objectContaining({
+            request: 'Напиши статью',
+            response: 'О чём статья?',
+        }),
+    ]);
 
     await clear.click();
     await page.getByRole('dialog').getByRole('button', { name: 'Yes' }).click();
@@ -994,6 +998,7 @@ test('guest-clears-the-chat-and-the-agent-forgets-it', async ({ page }) => {
     await submitPrompt(page, 'Новая тема');
     await expect.poll(() => sent.length).toBe(3);
     expect(sent[2].prompt).toBe('Новая тема');
+    expect(sent[2]).not.toHaveProperty('history');
 });
 
 /**

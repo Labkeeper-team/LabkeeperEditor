@@ -17,7 +17,12 @@ import {
     AgentSessionParams,
     AgentSocket,
 } from '../../model/rpi/agentSocket.ts';
-import { Hunk, LabkeeperFile, Program } from '../../model/domain.ts';
+import {
+    AgentHistoryEntry,
+    Hunk,
+    LabkeeperFile,
+    Program,
+} from '../../model/domain.ts';
 import { LOCK_RETRY_DELAYS_MS } from '../../viewModel/utils/retryWhileLocked.ts';
 import { VoiceRecorder, VoiceRecording } from '../../model/voice.ts';
 
@@ -45,6 +50,8 @@ export const mockAgentSocket = () => {
     const state: {
         handlers: AgentHandlers | null;
         started: AgentSessionParams | null;
+        /** GH-388: прошлые пары, ушедшие с последним запуском гостя */
+        history: AgentHistoryEntry[] | undefined;
         projectId: string | null;
         program: Program | null;
         closeCalls: number;
@@ -54,6 +61,7 @@ export const mockAgentSocket = () => {
     } = {
         handlers: null,
         started: null,
+        history: undefined,
         projectId: null,
         program: null,
         closeCalls: 0,
@@ -80,6 +88,7 @@ export const mockAgentSocket = () => {
             state.startCalls += 1;
             state.started = params;
             state.program = params.program;
+            state.history = params.history;
             state.handlers = handlers;
             return session;
         },
