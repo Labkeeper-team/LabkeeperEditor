@@ -592,12 +592,8 @@ test('loading-overlay-stays-until-current-pdf-is-drawn', async ({
     const secondRequested = page.waitForRequest('**/files/recompiled.pdf');
     await page.getByRole('button', { name: /Run/i }).click();
     await secondRequested;
-    const firstFinished = page.waitForEvent('requestfinished', (request) =>
-        request.url().endsWith('/files/main.pdf')
-    );
     release.first();
-    await firstFinished;
-    // отменённый прогон дочитал свой PDF и не должен гасить заставку: под ней ещё рисуется новый, и клик по ссылке сбросила бы его прокрутка
+    // загрузка отменённого прогона оборвана, и ни её обрыв, ни поздний ответ не должны гасить заставку: под ней ещё рисуется новый, и клик по ссылке сбросила бы его прокрутка
     await page.waitForTimeout(1000);
     await expect(overlay).toBeVisible();
 
@@ -702,19 +698,19 @@ const markPages = (page: Page, mark: string) =>
 test('two-quick-zooms-draw-each-page-once', async ({ page }) => {
     await emulateBrowserZoom(page);
     await openPdf(page);
-    // обе перерисовки получают PDF разом, поэтому вторая начинается посреди первой
+    // вторая перерисовка начинается, пока первая ещё ждёт свой PDF
     const held: (() => void)[] = [];
     await page.route('**/files/main.pdf', async (route) => {
         await new Promise<void>((done) => held.push(done));
         await route.fulfill({ contentType: 'application/pdf', body: PDF });
     });
     await markPages(page, 'data-old');
-    await page.evaluate(() => {
-        const { zoomBy } = window as unknown as ZoomControls;
-        zoomBy(1.1);
-        zoomBy(1.1);
-    });
-    await expect.poll(() => held.length).toBe(2);
+    for (const requests of [1, 2]) {
+        await page.evaluate(() =>
+            (window as unknown as ZoomControls).zoomBy(1.1)
+        );
+        await expect.poll(() => held.length).toBe(requests);
+    }
     held.forEach((release) => release());
     await expect(page.locator('[data-pdf-page][data-old]')).toHaveCount(0);
     await waitForPdfText(page);
@@ -827,10 +823,19 @@ test('leaving-project-while-pdf-draws-leaves-no-selection-listeners', async ({
     await page.evaluate(() =>
         (window as unknown as ZoomControls).releaseFrames()
     );
-    // GH-381: прогон, у которого сняли страницу, замечает это сразу после
-    // холста и текст на ней уже не рисует, а значит, и в выделение не кладёт.
-    // Даём ему время дойти до этого места
-    await page.waitForTimeout(1000);
+    // GH-381: с уходом отрисовка отменяется и холст отдаёт память: дальше
+    // прогон не идёт, текст не рисует и в выделение его не кладёт
+    await expect
+        .poll(() =>
+            page.evaluate(
+                () =>
+                    (
+                        window as unknown as { firstPage: Element }
+                    ).firstPage.querySelectorAll('canvas').length
+            )
+        )
+        .toBe(0);
+    await page.waitForTimeout(300);
     expect(
         await page.evaluate(() =>
             Boolean(
