@@ -223,6 +223,11 @@ export class TextFileEditorService {
             ) {
                 return;
             }
+            // GH-400: набранное поверх пустого поля, пока файл ехал, к файлу не относится
+            if (!silent && this.pendingSaveFileName === fileName) {
+                this.pendingSaveContent = null;
+                this.pendingSaveFileName = null;
+            }
             // правки агента сервер уже записал в файл, hunks их только размечают, как у сегментов
             this.repository.ideViewModelRepository.setTextFileContent(content);
             this.repository.ideViewModelRepository.resetTextFileRevisions();
@@ -502,10 +507,13 @@ export class TextFileEditorService {
             }
         }
 
+        const ide = this.repository.ideViewModelRepository;
+        // GH-400: незагруженный файл не сохраняется, и ждать тут нечего: на
+        // сервере его прежний текст, с ним и работают сборка, экспорт и агент
         return (
-            this.repository.ideViewModelRepository.activeTextFile() !== null &&
-            this.repository.ideViewModelRepository.textFileChangeRevision() ===
-                this.repository.ideViewModelRepository.savedTextFileRevision()
+            ide.activeTextFile() !== null &&
+            (ide.loadTextFileRequestState() !== 'ok' ||
+                ide.textFileChangeRevision() === ide.savedTextFileRevision())
         );
     };
 
@@ -517,21 +525,26 @@ export class TextFileEditorService {
     };
 
     private saveCurrentTextFile = async (): Promise<void> => {
-        const fileName =
-            this.pendingSaveFileName ??
-            this.repository.ideViewModelRepository.activeTextFile();
-        const content =
-            this.pendingSaveContent ??
-            this.repository.ideViewModelRepository.textFileContent();
+        const ide = this.repository.ideViewModelRepository;
+        const fileName = this.pendingSaveFileName ?? ide.activeTextFile();
+        const content = this.pendingSaveContent ?? ide.textFileContent();
+        const changed =
+            this.pendingSaveContent != null ||
+            ide.textFileChangeRevision() !== ide.savedTextFileRevision();
         this.pendingSaveContent = null;
         this.pendingSaveFileName = null;
-        const savingRevision =
-            this.repository.ideViewModelRepository.textFileChangeRevision();
+        const savingRevision = ide.textFileChangeRevision();
 
         if (
             !fileName ||
             this.repository.projectViewModelRepository.projectIsReadonly()
         ) {
+            return;
+        }
+        // GH-400: пока файл грузится или не загрузился, в поле пусто, а не его
+        // текст, и сохранение затёрло бы файл на сервере. Без правок слать
+        // нечего: сборка, экспорт и агент берут файл с сервера как есть
+        if (ide.loadTextFileRequestState() !== 'ok' || !changed) {
             return;
         }
 

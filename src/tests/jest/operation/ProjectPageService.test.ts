@@ -51,6 +51,9 @@ test('run-button-saves-active-text-file-before-latex-project-compilation', async
     repository.projectViewModelRepository.setProject(project);
     repository.projectViewModelRepository.setProjectType('latex');
     repository.ideViewModelRepository.setActiveTextFile('main.tex');
+    repository.ideViewModelRepository.setLoadTextFileRequestState('ok');
+    // GH-400: уходит только файл с несохранёнными правками
+    repository.ideViewModelRepository.markTextFileChanged();
     repository.ideViewModelRepository.setTextFileContent('edited tex');
     programService.setNewProgram(project.program);
 

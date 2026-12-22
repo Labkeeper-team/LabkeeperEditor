@@ -260,6 +260,9 @@ test('file-manager-test-onFileNameChanged-updates-open-text-file', async () => {
     });
 
     repository.ideViewModelRepository.setActiveTextFile('note.txt');
+    repository.ideViewModelRepository.setLoadTextFileRequestState('ok');
+    // GH-400: уходит только загруженный файл с несохранёнными правками
+    repository.ideViewModelRepository.markTextFileChanged();
     repository.ideViewModelRepository.setTextFileContent('edited content');
 
     await fileManagerService.onFileNameChanged('note.txt', 'renamed.txt');
