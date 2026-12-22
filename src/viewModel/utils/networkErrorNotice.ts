@@ -12,7 +12,25 @@ const isNetworkFailure = (answer: unknown): boolean =>
  * GH-337: фоновый опрос, которого человек не просил. Без связи он
  * повторяется сам, и сообщение о сети всплывало бы раз за разом
  */
-const SILENT_METHODS = new Set<string | symbol>(['getAgentStatusRequest']);
+const SILENT_METHODS = new Set<string | symbol>([
+    'getAgentStatusRequest',
+    // GH-383: сборку после обрыва повторяет сам сервис, и о сети он скажет
+    // сам, если не помог и повтор
+    'compileProjectPdfRequest',
+    'compileProjectRequest',
+    'pdfCompilationRequest',
+    'compilationRequest',
+]);
+
+/** Общее сообщение об обрыве связи, если страница не уходит */
+export const notifyNetworkError = (repository: ViewModelRepository): void =>
+    unlessLeavingPage(() =>
+        repository.toast(
+            repository.dictionary.filemanager.errors.noNetwork,
+            'error',
+            { id: NETWORK_ERROR_TOAST_ID }
+        )
+    );
 
 /**
  * GH-326: ответа сервера нет вовсе, и это одна причина для любого запроса.
@@ -40,14 +58,7 @@ export const withNetworkErrorNotice = (
                         isNetworkFailure(answer) &&
                         !SILENT_METHODS.has(property)
                     ) {
-                        unlessLeavingPage(() =>
-                            repository.toast(
-                                repository.dictionary.filemanager.errors
-                                    .noNetwork,
-                                'error',
-                                { id: NETWORK_ERROR_TOAST_ID }
-                            )
-                        );
+                        notifyNetworkError(repository);
                     }
                     return answer;
                 });
