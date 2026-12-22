@@ -377,6 +377,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
     let editorConfig: EditorConfig | null = null;
     let saveProjectQuotas: QuotaViolation[] | null = null;
     let saveTextFileQuotas: QuotaViolation[] | null = null;
+    let mobileView: MobileView = 'editor';
+    let viewerTab: ViewerTab = 'pdf';
     return {
         mockState: () => mockViewModelState,
         scrollEditorToBottom: () => ({}),
@@ -816,9 +818,14 @@ export const mockViewModelState = (): MockViewModelRepository => {
                     mockViewModelState.ephemeralFolders.push(folder);
                 }
             },
-            setMobileView: () => undefined,
-            viewerTab: () => 'pdf',
-            setViewerTab: () => undefined,
+            mobileView: () => mobileView,
+            setMobileView: (view: MobileView) => {
+                mobileView = view;
+            },
+            viewerTab: () => viewerTab,
+            setViewerTab: (tab: ViewerTab) => {
+                viewerTab = tab;
+            },
             viewChosen: () => false,
             forgetViewChoice: () => undefined,
         },
@@ -1015,6 +1022,7 @@ export interface SettingsViewModelRepository {
     setCurrentFolderPath: (path: string) => void;
     setEphemeralFolders: (folders: string[]) => void;
     addEphemeralFolder: (folder: string) => void;
+    mobileView: () => MobileView;
     setMobileView: (view: MobileView) => void;
     viewerTab: () => ViewerTab;
     setViewerTab: (tab: ViewerTab) => void;

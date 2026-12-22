@@ -599,6 +599,7 @@ export const createViewModelStateFromStore = (
                 store.dispatch(setEphemeralFolders(folders)),
             addEphemeralFolder: (folder: string) =>
                 store.dispatch(addEphemeralFolder(folder)),
+            mobileView: () => store.getState().settings.mobileView,
             setMobileView: (view) => store.dispatch(showMobileView(view)),
             viewerTab: () => store.getState().settings.viewerTab,
             setViewerTab: (tab) => store.dispatch(showViewerTab(tab)),
