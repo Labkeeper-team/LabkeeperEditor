@@ -1,14 +1,14 @@
-import { useCallback, useMemo } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import { AppDispatch, StorageState } from '../../../../store';
-import { controller } from '../../../../../main.tsx';
-import { PlusIcon } from '../../../../icons';
+import { useMemo } from 'react';
+import { useSelector } from 'react-redux';
+import { StorageState } from '../../../../store';
+import { EditorHeaderActions } from '../header/EditorHeaderActions.tsx';
+import { FileTitle } from '../header/FileTitle.tsx';
+import { FolderButton } from '../header/FolderButton.tsx';
 import '../ide/style.scss';
 import '../ide/header/style.scss';
 import './style.scss';
 
 export const ImageFilePreview = () => {
-    const dispatch = useDispatch<AppDispatch>();
     const activeImageFile = useSelector(
         (state: StorageState) => state.ide.activeImageFile
     );
@@ -18,10 +18,6 @@ export const ImageFilePreview = () => {
         () => files.find((item) => item.fileName === activeImageFile),
         [activeImageFile, files]
     );
-
-    const onClose = useCallback(() => {
-        dispatch(controller.onImageFilePreviewClosedRequest());
-    }, [dispatch]);
 
     if (!activeImageFile || !file) {
         return null;
@@ -35,22 +31,10 @@ export const ImageFilePreview = () => {
         <div className="ide-container">
             <div className="ide-header">
                 <div className="ide-wrapper">
-                    <span
-                        className="text-file-editor-title"
-                        title={activeImageFile}
-                    >
-                        {fileLabel}
-                    </span>
+                    <FolderButton />
+                    <FileTitle path={activeImageFile} />
                 </div>
-                <div />
-                <button
-                    type="button"
-                    className="text-file-editor-close"
-                    onClick={onClose}
-                    aria-label="Close"
-                >
-                    <PlusIcon style={{ rotate: '45deg' }} />
-                </button>
+                <EditorHeaderActions />
             </div>
             <div className="ide-flexibility-container image-file-preview-body">
                 <img

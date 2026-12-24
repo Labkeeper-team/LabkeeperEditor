@@ -1,0 +1,14 @@
+.no-file-open {
+    min-width: 0;
+
+    .manager-container--fill {
+        flex: 1;
+        min-height: 0;
+    }
+
+    // панель решений и «Выполнить» стоят там же, где под сегментами
+    &__footer {
+        position: relative;
+        flex-shrink: 0;
+    }
+}

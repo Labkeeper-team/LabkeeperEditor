@@ -33,11 +33,34 @@ export class LoaderService {
         this.programService = programService;
     }
 
-    loadFiles = async (projectId: string) => {
+    /** GH-401: номер последнего запроса списка файлов: ответ на прежний его не затирает */
+    private filesRequest = 0;
+    private lastFilesRequest: Promise<void> = Promise.resolve();
+
+    loadFiles = (projectId: string): Promise<void> => {
+        this.lastFilesRequest = this.requestFiles(projectId);
+        return this.lastFilesRequest;
+    };
+
+    private requestFiles = async (projectId: string): Promise<void> => {
         this.repository.ideViewModelRepository.setGetFilesRequestState(
             'loading'
         );
+        const request = ++this.filesRequest;
         const result = await this.rpi.listFilesRequest(projectId);
+        // GH-401: открыт уже другой проект
+        if (
+            this.repository.projectViewModelRepository.project()?.projectId !==
+            projectId
+        ) {
+            return;
+        }
+        // список запросили ещё раз: кто ждал этот, дождётся нового, а не
+        // посмотрит на прежний
+        if (request !== this.filesRequest) {
+            await this.lastFilesRequest;
+            return;
+        }
 
         if (result.isOk) {
             this.repository.projectViewModelRepository.setFiles(
@@ -63,9 +86,10 @@ export class LoaderService {
         }
     };
 
-    segmentEditorSaveProgram = async (): Promise<void> => {
+    /** false, если сервер программу не принял: на нём осталась прежняя */
+    segmentEditorSaveProgram = async (): Promise<boolean> => {
         if (this.repository.projectViewModelRepository.projectIsReadonly()) {
-            return;
+            return true;
         }
         this.saveProgramRequested = true;
         const savePromise =
@@ -79,6 +103,10 @@ export class LoaderService {
                 this.saveProgramPromise = null;
             }
         }
+        return (
+            this.repository.ideViewModelRepository.saveProjectRequestState() !==
+            'error'
+        );
     };
 
     private flushProgramSaveRequests = async (): Promise<void> => {

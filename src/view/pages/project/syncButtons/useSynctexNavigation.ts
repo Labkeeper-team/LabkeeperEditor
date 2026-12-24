@@ -3,6 +3,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch, StorageState } from '../../../store';
 import { useDictionary } from '../../../store/selectors/translations';
 import {
+    selectEditorScreen,
+    selectMainFile,
     useCurrentProgram,
     useCurrentProject,
     useIsProjectReadonly,
@@ -47,14 +49,29 @@ export const useSynctexNavigation = (direction: 'toPdf' | 'toEditor') => {
         Boolean(project?.projectId) &&
         (isLatexMode || (isMobile && mode === 'markdown'));
 
-    const canNavigate = isLatexMode
-        ? Boolean(pdfUri)
-        : isMobile && segmentCount > 0;
-
     const isToPdf = direction === 'toPdf';
-    const title = isToPdf
-        ? dictionary.synctex.to_pdf
-        : dictionary.synctex.to_editor;
+    // GH-401: из текста, которого в PDF нет, перейти туда нельзя. «К коду»
+    // работает всегда: место в PDF само скажет, что открыть
+    const screen = useSelector(selectEditorScreen);
+    const hasMainFile = useSelector(selectMainFile) !== null;
+    const blockedReason =
+        !isToPdf || !isLatexMode
+            ? null
+            : screen === 'segments' && hasMainFile
+              ? dictionary.entry_point.to_pdf_segments
+              : screen === 'none' ||
+                  screen === 'main_loading' ||
+                  screen === 'main_failed'
+                ? dictionary.entry_point.to_pdf_nothing
+                : null;
+
+    const canNavigate =
+        blockedReason === null &&
+        (isLatexMode ? Boolean(pdfUri) : isMobile && segmentCount > 0);
+
+    const title =
+        blockedReason ??
+        (isToPdf ? dictionary.synctex.to_pdf : dictionary.synctex.to_editor);
 
     const resolveMarkdownSegmentIndex = () => {
         if (activeSegmentIndex >= 0) {
@@ -133,6 +150,11 @@ export const useSynctexNavigation = (direction: 'toPdf' | 'toEditor') => {
      */
     const onActivateWithoutTarget = () => {
         if (!isMobile) {
+            return;
+        }
+        // GH-401: подсказку на телефоне не увидеть, и её говорит нажатие
+        if (blockedReason) {
+            dispatch(controller.onSyncBlockedRequest(blockedReason));
             return;
         }
         // в Markdown без PDF стрелка выключена только у пустого документа: PDF тут ни при чём

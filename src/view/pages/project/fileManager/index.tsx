@@ -1,3 +1,4 @@
+import classNames from 'classnames';
 import { useMemo, useState } from 'react';
 import { PlusIcon } from '../../../icons';
 import './style.scss';
@@ -13,6 +14,9 @@ import {
 import { controller } from '../../../../main.tsx';
 import { LabkeeperFile } from '../../../../model/domain.ts';
 import { FileTreeView } from './FileTreeView.tsx';
+import { SegmentsRow } from './SegmentsRow.tsx';
+import { CloneProjectButton } from '../cloneProjectButton';
+import { ProjectSettingsMenu } from '../editor/header/ProjectSettingsMenu.tsx';
 import { useIsMobile } from '../../../hooks/useMobile';
 import { setMobileView } from '../../../store/slices/settings';
 import {
@@ -26,7 +30,8 @@ const EMPTY_FILE_HUNK_ENTRIES: FileHunkEntry[] = [];
 const EMPTY_PHANTOM_FILE_NAMES: string[] = [];
 const EMPTY_FILES_WITH_HUNKS = new Set<string>();
 
-export const FileManager = () => {
+/** fill: GH-401: ничего не открыто, менеджер стоит на месте редактора и не закрывается */
+export const FileManager = ({ fill = false }: { fill?: boolean }) => {
     const dispatch = useDispatch<AppDispatch>();
     const isMobile = useIsMobile();
 
@@ -86,7 +91,7 @@ export const FileManager = () => {
     const showRefreshLoader =
         getFilesRequestState === 'loading' && filesLoadedOnce;
 
-    if (!isMobile && !showFileManager) {
+    if (!fill && !isMobile && !showFileManager) {
         return null;
     }
 
@@ -100,16 +105,36 @@ export const FileManager = () => {
     };
 
     return (
-        <div className="manager-container">
+        <div
+            className={classNames('manager-container', {
+                'manager-container--fill': fill,
+            })}
+        >
             <div className="manager-header">
                 <div className="manager-header-title">
                     {dictionary.filemanager.title}
                 </div>
-                <div onClick={onClose} className="close-icon-container">
-                    <PlusIcon style={{ rotate: '45deg' }} />
-                </div>
+                {fill ? (
+                    isReadonly ? (
+                        <CloneProjectButton />
+                    ) : (
+                        <ProjectSettingsMenu />
+                    )
+                ) : (
+                    <div onClick={onClose} className="close-icon-container">
+                        <PlusIcon style={{ rotate: '45deg' }} />
+                    </div>
+                )}
             </div>
             <div className="manager-body">
+                {/* в дереве своя строка сегментов, эта на время без него */}
+                {showInitialLoader ||
+                getFilesRequestState === 'error' ||
+                getFilesRequestState === 'forbidden' ? (
+                    <div className="manager-body__segments">
+                        <SegmentsRow />
+                    </div>
+                ) : null}
                 {showInitialLoader ? (
                     <div className="ide-loading-wrapper" aria-hidden>
                         <span className="ide-loading-spinner" />
@@ -121,6 +146,15 @@ export const FileManager = () => {
                             <div className="ide-loading-caption">
                                 {dictionary.filemanager.errors.internalError}
                             </div>
+                            <button
+                                type="button"
+                                className="manager-retry"
+                                onClick={() =>
+                                    dispatch(controller.onFilesRetryRequest())
+                                }
+                            >
+                                {dictionary.entry_point.try_again}
+                            </button>
                         </div>
                     </div>
                 ) : getFilesRequestState === 'forbidden' ? (

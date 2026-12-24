@@ -79,6 +79,7 @@ const HTTP_LOCKED = 423;
 // по источнику в аналитике видно, чем человек был занят, когда проект оказался под замком агента
 const RPI_SOURCES: Record<keyof Rpi, string> = {
     setProjectTypeRequest: 'project',
+    setProjectEntryPointRequest: 'project',
     pdfCompilationRequest: 'compile',
     compilationRequest: 'compile',
     contactFormRequest: 'contact',
@@ -288,6 +289,26 @@ export class WebRpi implements Rpi {
             projectId
         );
     }
+
+    setProjectEntryPointRequest(
+        projectId: string,
+        fileName: string | null
+    ): Promise<RequestResult> {
+        return this.requestWrapper(
+            'setProjectEntryPointRequest',
+            // 404: файла уже нет, 423: проект держит другая операция, например прогон агента
+            [200, 401, 404, 423],
+            async () =>
+                axios.post(
+                    URLS.setEntryPoint.replace('{id}', projectId),
+                    null,
+                    // без fileName собираются сегменты
+                    { params: fileName === null ? {} : { fileName } }
+                ),
+            projectId
+        );
+    }
+
     pdfCompilationRequest(
         program: Program
     ): Promise<RequestResult<CompilationResponse>> {
@@ -426,8 +447,9 @@ export class WebRpi implements Rpi {
     ): Promise<RequestResult> {
         return this.requestWrapper(
             'deleteFileRequest',
-            // 423: проект держит другая операция, например прогон агента
-            [200, 401, 404, 423],
+            // 423: проект держит другая операция, например прогон агента.
+            // GH-401: 409 это главный файл, пока он точка входа, удалить его нельзя
+            [200, 401, 404, 409, 423],
             async () =>
                 axios.delete(
                     `${URLS.deleteFile.replace('{id}', projectId)}?name=${name}`
@@ -532,7 +554,8 @@ export class WebRpi implements Rpi {
     ): Promise<RequestResult> {
         return this.requestWrapper(
             'renameFileRequest',
-            [200, 400, 401, 417],
+            // GH-401: 409 главный файл переименовывают не в .tex
+            [200, 400, 401, 409, 417],
             async () =>
                 axios.post(
                     `${URLS.renameFile.replace('{id}', projectId)}?old=${oldName}&new=${newName}`
@@ -569,7 +592,8 @@ export class WebRpi implements Rpi {
             : `/${folderPath}`;
         return this.requestWrapper(
             'deleteFolderRequest',
-            [200, 401],
+            // GH-401: 409 в папке главный файл
+            [200, 401, 409],
             async () =>
                 axios.delete(
                     `${URLS.deleteFolder.replace('{id}', projectId)}?path=${encodeURIComponent(pathParam)}`
@@ -673,7 +697,8 @@ export class WebRpi implements Rpi {
     ): Promise<RequestResult<ExportProjectResponse>> {
         return this.requestWrapper(
             'exportProjectTexRequest',
-            [201, 203, 400, 401, 402, 403, 404, 423],
+            // GH-401: 409 собираются сегменты, а имя main.tex в корне уже занято
+            [201, 203, 400, 401, 402, 403, 404, 409, 423],
             async () =>
                 axios.post(URLS.exportProjectTex.replace('{id}', projectId)),
             projectId
@@ -942,8 +967,9 @@ export class WebRpi implements Rpi {
         // 423 штатный: проект держит сохранение программы или прогон агента
         return this.requestWrapper(
             'deleteHunkRequest',
-            // GH-322: 422 откат вывел бы программу за квоту
-            [200, 401, 423, 422],
+            // GH-322: 422 откат вывел бы программу за квоту.
+            // GH-401: 409 проект остался бы без главного файла
+            [200, 401, 409, 423, 422],
             () =>
                 axios.delete(
                     URLS.deleteHunk

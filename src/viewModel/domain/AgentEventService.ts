@@ -320,7 +320,9 @@ export class AgentEventService {
         let program =
             unknown ||
             SEGMENT_TOOLS.has(toolName) ||
-            PROJECT_TOOLS.has(toolName);
+            PROJECT_TOOLS.has(toolName) ||
+            // GH-401: вместе с удалённым файлом могла смениться точка входа
+            toolName === 'delete_file';
         let files = unknown || FILE_TOOLS.has(toolName);
         for (const hunk of fresh) {
             // сервер сливает соседние правки, и тип hunk не обязан совпадать с вызванным инструментом
@@ -343,6 +345,9 @@ export class AgentEventService {
                 hunk.type === 'deleteFile'
             ) {
                 files = true;
+            }
+            if (hunk.type === 'deleteFile') {
+                program = true;
             }
         }
         return { program, files };

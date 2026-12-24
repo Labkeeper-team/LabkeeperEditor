@@ -12,6 +12,7 @@ import {
     TextOutputSegment,
 } from '../../model/domain.ts';
 import { ResetService } from './ResetService.ts';
+import { EntryPointService, EntryPointTicket } from './EntryPointService.ts';
 import { isImageFilePath } from '../../view/pages/project/fileManager/svarFileTreeAdapter.ts';
 import { isFileLinkedInProgram } from '../utils/fileLinks.ts';
 
@@ -30,7 +31,8 @@ export class IdeService {
     constructor(
         repository: ViewModelRepository,
         programService: ProgramService,
-        resetService: ResetService
+        resetService: ResetService,
+        private entryPoint: EntryPointService
     ) {
         this.repository = repository;
         this.programService = programService;
@@ -271,14 +273,18 @@ export class IdeService {
 
     /**
      * Проект, перечитанный с сервера после правок агента или их отката.
-     * GH-284: агент меняет и тип проекта, а он лежит не в программе
+     * GH-284: агент меняет и тип проекта, а он лежит не в программе.
+     * GH-401: и точку входа. ticket взят перед запросом: пока ответ ехал, её
+     * мог сменить сам человек
      */
     applyServerProject = (
-        project: Pick<Project, 'program' | 'projectType'> & {
+        project: Pick<Project, 'program' | 'projectType' | 'entryPoint'> & {
             lastProgramResult?: CompileSuccessResult;
-        }
+        },
+        ticket: EntryPointTicket
     ) => {
         this.setNewProgram(project.program, project.lastProgramResult);
+        this.entryPoint.applyFrom(ticket, project);
         const projects = this.repository.projectViewModelRepository;
         // старые заглушки и ответы без типа проект не переключают
         if (!project.projectType || projects.mode() === project.projectType) {

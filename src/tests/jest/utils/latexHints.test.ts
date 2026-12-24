@@ -1441,11 +1441,10 @@ describe('whole document in a project file', () => {
         }
     });
 
-    test('no warning with text in the segments, without .tex or with main.tex', () => {
+    test('no warning with text in the segments, or without .tex', () => {
         for (const [segments, files] of [
             [latex('Text'), ['thesis.tex']],
             [latex(''), ['fig.png']],
-            [latex(''), ['main.tex', 'part.tex']],
         ] as const) {
             expect(
                 kinds(

@@ -3,39 +3,36 @@ import { normalizeProjectFilePath } from './projectFilePath.ts';
 import { latexCode } from './latexHints.ts';
 
 /**
- * GH-246: откуда сервер собирает PDF. Если в корне проекта есть main.tex, то
- * из него, а сегменты не учитываются. Иначе сервер склеивает LaTeX-сегменты в
- * свой main.tex, и файл .tex проекта попадает в документ, только если сегмент
- * подключает его через \input. Новичок, открывший файл отдельно от сегментов,
- * этого не видит: правит файл и ждёт его в PDF
+ * GH-246: полоса над файлом .tex. Новичок правит файл отдельно от сегментов и
+ * не понимает, почему PDF не меняется.
  *
- * - mainIgnoresSegments: открыт main.tex в корне. Пользоваться им не советуем:
- *   пока он есть, сегменты в PDF не попадают;
- * - suggestInclude: в проекте нет main.tex, а сегменты не подключают ни одного
- *   файла. Значит, открытый файл в документ точно не попадает, и подсказка
- *   предлагает подключить его;
- * - null: подсказка не нужна. Кто уже подключает файлы или собирает документ
- *   из своего main.tex, понимает, что делает, а лишняя полоса только отнимает
- *   место
+ * GH-401, GH-392: полоса есть, только когда PDF собирается из сегментов, и
+ * решается для каждого файла отдельно. Раньше один \input на любой файл, даже
+ * несуществующий, прятал её у всех
+ *
+ * - suggestInclude: часть документа, которую сегменты не подключают: в PDF она
+ *   не попадёт. Подключение через другой файл не ищем, тогда полоса лишняя;
+ * - null: подсказка не нужна
  */
 export type TexEntryNoteKind =
-    | 'mainIgnoresSegments'
     | 'suggestInclude'
     /**
      * GH-319: файл целый документ со своим \begin{document}. Через \input его
      * не подключить: сервер оборачивает сегменты своей преамбулой, и выходят
-     * десятки «Can be used only in preamble». Его переносят в сегменты
+     * десятки «Can be used only in preamble». Поэтому полоса есть и у
+     * подключённого документа. Его делают главным или переносят в сегменты
      */
     | 'fullDocument';
 
 /** Части документа: их подключают \input и \include. Пакеты и классы (.sty, .cls) подключаются иначе */
 const DOCUMENT_PART_EXTENSIONS = ['.tex', '.ltx', '.latex', '.tikz'];
 
-const PROJECT_MAIN_FILE = 'main.tex';
-
-/** Любая команда, которая подключает файл. \includegraphics и \includeonly сюда не входят */
-const INCLUDE_COMMAND =
-    /\\(?:input|include|subfile|InputIfFileExists)(?![A-Za-z@])/;
+/**
+ * Команда, которая подключает файл, и его имя: в фигурных скобках, а у \input
+ * и просто через пробел. \includegraphics и \includeonly сюда не входят
+ */
+const INCLUDED_FILE =
+    /\\(input|include|subfile|InputIfFileExists)(?![A-Za-z@])\s*(?:\{([^{}]*)\}|([^\s\\{}%]+))/g;
 
 const extensionOf = (path: string): string => {
     const name = path.slice(path.lastIndexOf('/') + 1);
@@ -47,13 +44,6 @@ const extensionOf = (path: string): string => {
 export function isTexDocumentPart(path: string): boolean {
     return DOCUMENT_PART_EXTENSIONS.includes(extensionOf(path));
 }
-
-const isProjectMain = (path: string): boolean =>
-    normalizeProjectFilePath(path) === PROJECT_MAIN_FILE;
-
-/** Строка без комментария: всё после % без обратной косой черты перед ним */
-const withoutComment = (line: string): string =>
-    line.replace(/(^|[^\\])%.*$/, '$1');
 
 const BEGIN_DOCUMENT = /\\begin\s*\{document\}/;
 const END_DOCUMENT = /\\end\s*\{document\}/;
@@ -68,6 +58,10 @@ export const isFullTexDocument = (text: string): boolean => {
     const code = latexCode(text);
     return BEGIN_DOCUMENT.test(code) || DOCUMENT_CLASS.test(code);
 };
+
+/** GH-401: файл с \documentclass можно собирать сам по себе: его предлагаем сделать главным */
+export const hasDocumentClass = (text: string): boolean =>
+    DOCUMENT_CLASS.test(latexCode(text));
 
 /** Есть ли у сегментов своя преамбула с \begin{document} */
 export const segmentsHaveOwnDocument = (
@@ -121,39 +115,58 @@ export const texIncludeLinesOf = (filePath: string): string[] => {
     );
 };
 
-/** Подключает ли хоть один LaTeX-сегмент какой-нибудь файл, не считая комментариев */
-const segmentsIncludeFiles = (segments: ReadonlyArray<Segment>): boolean =>
-    segments.some(
-        (segment) =>
-            segment.type === 'latex' &&
+/** Имя файла так, как его увидит LaTeX: без ./, кавычек и расширения .tex */
+const includedName = (path: string): string =>
+    normalizeProjectFilePath(
+        path
+            .trim()
+            .replace(/^"(.*)"$/, '$1')
+            .replace(/^(?:\.\/)+/, '')
+    ).replace(/\.tex$/i, '');
+
+/** Какими командами LaTeX-сегменты подключают этот файл. Комментарии не в счёт */
+const includeCommandsOf = (
+    segments: ReadonlyArray<Segment>,
+    filePath: string
+): Set<string> => {
+    const name = includedName(filePath);
+    const commands = new Set<string>();
+    for (const segment of segments) {
+        if (segment.type !== 'latex') {
+            continue;
+        }
+        for (const [, command, braced, bare] of latexCode(
             segment.text
-                .split('\n')
-                .some((line) => INCLUDE_COMMAND.test(withoutComment(line)))
-    );
+        ).matchAll(INCLUDED_FILE)) {
+            // без скобок имя файла понимает только \input
+            const file = braced ?? (command === 'input' ? bare : undefined);
+            if (file !== undefined && includedName(file) === name) {
+                commands.add(command);
+            }
+        }
+    }
+    return commands;
+};
 
 export function texEntryNoteKind(
     segments: ReadonlyArray<Segment>,
-    projectFiles: ReadonlyArray<string>,
+    /** Главный файл проекта: с ним сегменты в PDF не попадают, и подключать к ним незачем */
+    mainFile: string | null,
     filePath: string,
     fileText = ''
 ): TexEntryNoteKind | null {
-    if (isProjectMain(filePath)) {
-        return 'mainIgnoresSegments';
-    }
-    if (!isTexDocumentPart(filePath) || projectFiles.some(isProjectMain)) {
+    if (mainFile !== null || !isTexDocumentPart(filePath)) {
         return null;
     }
-    // целый документ не подключить и тогда, когда сегменты уже подключают файлы:
-    // возможно, как раз его, и сборка падает
+    const commands = includeCommandsOf(segments, filePath);
+    // целый документ, подключённый через \input, ломает сборку, а \subfile для
+    // целых документов и сделан
     if (isFullTexDocument(fileText)) {
-        return 'fullDocument';
+        return commands.has('subfile') ? null : 'fullDocument';
     }
-    if (segmentsIncludeFiles(segments)) {
-        return null;
-    }
-    return 'suggestInclude';
+    return commands.size > 0 ? null : 'suggestInclude';
 }
 
-/** Строка, которой подключается файл. Путь как в проекте: файлы лежат рядом с main.tex */
+/** Строка, которой подключается файл. Путь от корня проекта, как его считает сервер */
 export const texIncludeLine = (filePath: string): string =>
     `\\input{${normalizeProjectFilePath(filePath)}}`;

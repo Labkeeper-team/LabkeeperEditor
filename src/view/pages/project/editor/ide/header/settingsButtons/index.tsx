@@ -4,21 +4,15 @@ import { useDispatch, useSelector } from 'react-redux';
 import './style.scss';
 
 import { Input } from '../../../../../../components/input';
-import { InterfaceTourAnchorClassnames } from '../../../../../../components/tour/helpers';
-import {
-    BookIcon,
-    CodeSettingsIcon,
-    SearchIcon,
-} from '../../../../../../icons';
+import { BookIcon, SearchIcon } from '../../../../../../icons';
 import { DropdownMenu } from '../../../../../../components/dropdownMenu';
 import { HeaderHelperItems } from './markdownType';
-import { ProjectSettings } from './projectSettings';
+import { ProjectSettingsMenu } from '../../../header/ProjectSettingsMenu.tsx';
 import {
     useSearchInput,
     useSearchNoMatch,
 } from '../../../../../../store/selectors/program';
 import { useDictionary } from '../../../../../../store/selectors/translations';
-import { selectHasProjectParameterChanges } from '../../../../../../store/selectors/hunks.ts';
 import { AppDispatch, StorageState } from '../../../../../../store';
 import { setShowSearch } from '../../../../../../store/slices/settings';
 import { controller } from '../../../../../../../main.tsx';
@@ -35,7 +29,6 @@ export const SettingsButton = () => {
     const showSearch = useSelector(
         (state: StorageState) => state.settings.showSearch
     );
-    const projectChanged = useSelector(selectHasProjectParameterChanges);
 
     return (
         <div
@@ -43,38 +36,7 @@ export const SettingsButton = () => {
                 'code-settings-header-container--mobile': isMobile,
             })}
         >
-            <div
-                className={classNames(
-                    'action-button',
-                    InterfaceTourAnchorClassnames.CodeSettings
-                )}
-            >
-                <DropdownMenu
-                    icon={
-                        <span className="project-settings-icon">
-                            <CodeSettingsIcon />
-                            {/* GH-284: агент сменил параметры проекта, решение ждёт в меню */}
-                            {projectChanged ? (
-                                <span
-                                    className="project-settings-icon__badge"
-                                    title={
-                                        dictionary.hunks
-                                            .project_parameters_badge
-                                    }
-                                    aria-label={
-                                        dictionary.hunks
-                                            .project_parameters_badge
-                                    }
-                                    role="status"
-                                />
-                            ) : null}
-                        </span>
-                    }
-                    fullScreenOnMobile
-                >
-                    {showSearch ? null : <ProjectSettings />}
-                </DropdownMenu>
-            </div>
+            <ProjectSettingsMenu />
             <div className="action-button">
                 <DropdownMenu icon={<BookIcon />} fullScreenOnMobile>
                     {showSearch ? null : <HeaderHelperItems />}

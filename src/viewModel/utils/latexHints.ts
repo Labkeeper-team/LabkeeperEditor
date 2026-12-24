@@ -1053,18 +1053,15 @@ function includedFullDocument(
 
 /**
  * GH-343: все сегменты пусты (или в одних комментариях), а в проекте лежит
- * файл .tex. Сборка «удаётся», а PDF пустой. С main.tex в корне сервер
- * собирает его, и сегменты не важны
+ * файл .tex. Сборка «удаётся», а PDF пустой. GH-401: main.tex больше не
+ * исключение, а при главном файле подсказок к сегментам нет вовсе
  */
 function emptySegmentsBesideTexFile(
     segments: Segment[],
     files: readonly string[]
 ): string | null {
     const texFiles = files.filter((file) => TEX_PART.test(file));
-    if (
-        texFiles.length === 0 ||
-        texFiles.some((file) => withoutLeadingSlash(file) === 'main.tex')
-    ) {
+    if (texFiles.length === 0) {
         return null;
     }
     const empty = segments.every((segment) =>

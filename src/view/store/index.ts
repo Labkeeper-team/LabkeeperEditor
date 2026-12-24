@@ -45,6 +45,8 @@ import {
     setLoadTextFileRequestState,
     setActiveTextFile,
     setActiveImageFile,
+    setEditorPane,
+    requestEditorFocus,
     setTextFileContent,
     setPendingSegmentEditorCursor,
     setPreviousActiveSegmentIndex,
@@ -128,7 +130,9 @@ import {
     ProjectShort,
     ProjectTemplate,
 } from '../../model/domain.ts';
+import { createElement } from 'react';
 import { downloadFile } from '../utils/downloadFile.ts';
+import { ToastWithAction } from '../components/toastWithAction';
 import {
     setProjects,
     setTemplates,
@@ -159,6 +163,8 @@ import {
     setCurrentFolderPath,
     setEphemeralFolders,
     addEphemeralFolder,
+    setExpandedFolders,
+    requestProjectSettings,
     showMobileView,
     showViewerTab,
     setStartupFailure,
@@ -290,6 +296,7 @@ export const createViewModelStateFromStore = (
                 store.getState().ide.loadTextFileRequestState,
             activeTextFile: () => store.getState().ide.activeTextFile,
             activeImageFile: () => store.getState().ide.activeImageFile,
+            editorPane: () => store.getState().ide.editorPane,
             textFileContent: () => store.getState().ide.textFileContent,
             pdfUpdated: () => store.getState().ide.pdfUpdated,
             activeEditorLine: () => store.getState().ide.activeEditorLine,
@@ -334,6 +341,8 @@ export const createViewModelStateFromStore = (
                 store.dispatch(setActiveTextFile(fileName)),
             setActiveImageFile: (fileName: string | null) =>
                 store.dispatch(setActiveImageFile(fileName)),
+            setEditorPane: (pane) => store.dispatch(setEditorPane(pane)),
+            requestEditorFocus: () => store.dispatch(requestEditorFocus()),
             setTextFileContent: (content: string) =>
                 store.dispatch(setTextFileContent(content)),
             setUndoEnabled: (v: boolean) => store.dispatch(setUndoEnabled(v)),
@@ -619,6 +628,10 @@ export const createViewModelStateFromStore = (
                 return mobileViewChosen || viewerTabChosen;
             },
             forgetViewChoice: () => store.dispatch(forgetViewChoice()),
+            setExpandedFolders: (folders) =>
+                store.dispatch(setExpandedFolders(folders)),
+            requestProjectSettings: () =>
+                store.dispatch(requestProjectSettings(true)),
         },
         userViewModelRepository: {
             email: () => store.getState().user.email,
@@ -642,9 +655,30 @@ export const createViewModelStateFromStore = (
             type: TypeOptions,
             options?: ToastPlacement
         ) => {
+            const action = options?.action;
             // одинаковый id не даёт второй копии, пока первая на экране
-            toast(message, { type, toastId: options?.id });
+            toast(
+                action
+                    ? ({ closeToast }) =>
+                          createElement(ToastWithAction, {
+                              message,
+                              label: action.label,
+                              onClick: () => {
+                                  closeToast();
+                                  action.onClick();
+                              },
+                          })
+                    : message,
+                {
+                    type,
+                    toastId: options?.id,
+                    ...(options?.sticky ? { autoClose: false } : {}),
+                    // иначе щелчок по кнопке закрыл бы сообщение раньше, чем она сработает
+                    ...(action ? { closeOnClick: false } : {}),
+                }
+            );
         },
+        dismissToast: (id) => toast.dismiss(id),
         downloadFile,
         scrollEditorToBottom: () =>
             store.dispatch(setScrollEditorToBottom(true)),

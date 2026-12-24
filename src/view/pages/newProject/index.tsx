@@ -36,7 +36,13 @@ import { AppDispatch, StorageState } from '../../store';
 import { useDictionary } from '../../store/selectors/translations';
 import './style.scss';
 
-const PROJECT_TYPES: ProjectType[] = ['latex', 'markdown'];
+/**
+ * GH-401: «LaTeX-файл» это не третий тип: проект LaTeX из одного main.tex без
+ * сегментов, который назначен точкой входа
+ */
+type NewProjectKind = ProjectType | 'latex_file';
+
+const PROJECT_KINDS: NewProjectKind[] = ['latex', 'latex_file', 'markdown'];
 const LATEX_COMPILERS: LatexCompiler[] = ['pdflatex', 'xelatex'];
 
 /** Архив со стрелкой наверх: проект приходит из файла */
@@ -107,7 +113,8 @@ export const NewProjectPage = () => {
     const [name, setName] = useState('');
     // имя, подставленное из шаблона или архива, меняется вместе с ними, а введённое остаётся
     const [nameFromSource, setNameFromSource] = useState(false);
-    const [projectType, setProjectType] = useState<ProjectType>('latex');
+    const [kind, setKind] = useState<NewProjectKind>('latex');
+    const projectType: ProjectType = kind === 'markdown' ? 'markdown' : 'latex';
     const [latexCompiler, setLatexCompiler] =
         useState<LatexCompiler>('pdflatex');
     const [templateSlug, setTemplateSlug] = useState<string | null>(null);
@@ -124,11 +131,11 @@ export const NewProjectPage = () => {
 
     const template = templates.find((item) => item.slug === templateSlug);
     // тип архива узнаем только после импорта, до тех пор не подсвечен ни один
-    const shownType = template
+    const shownType: NewProjectKind | undefined = template
         ? templateProjectType(template)
         : archive
           ? undefined
-          : projectType;
+          : kind;
     const typeFixed = Boolean(template || archive);
     const filters = useMemo(
         () => availableTemplateFilters(templates),
@@ -190,6 +197,7 @@ export const NewProjectPage = () => {
                     projectName: name,
                     projectType,
                     latexCompiler,
+                    latexFile: kind === 'latex_file',
                     template,
                     archive: archive ?? undefined,
                     agentMode,
@@ -205,6 +213,7 @@ export const NewProjectPage = () => {
             archive,
             creating,
             dispatch,
+            kind,
             latexCompiler,
             name,
             projectType,
@@ -221,7 +230,7 @@ export const NewProjectPage = () => {
                     </Link>
                     <h1 className="new-project__title">{texts.title}</h1>
 
-                    {/* GH-234: проект из архива экспорта или из zip с main.tex.
+                    {/* GH-234: проект из архива экспорта или из zip с документом LaTeX.
                         Это не шаблон, поэтому у импорта своё место над формой */}
                     <div
                         className={classNames('new-project__archive', {
@@ -295,7 +304,7 @@ export const NewProjectPage = () => {
                             role="group"
                             aria-label={texts.project_type}
                         >
-                            {PROJECT_TYPES.map((type) => (
+                            {PROJECT_KINDS.map((type) => (
                                 <button
                                     key={type}
                                     type="button"
@@ -305,15 +314,19 @@ export const NewProjectPage = () => {
                                     })}
                                     aria-pressed={shownType === type}
                                     disabled={typeFixed}
-                                    onClick={() => setProjectType(type)}
+                                    onClick={() => setKind(type)}
                                 >
                                     <span className="new-project__type-name">
-                                        {typeLabel(type)}
+                                        {type === 'latex_file'
+                                            ? texts.type_latex_file
+                                            : typeLabel(type)}
                                     </span>
                                     <span className="new-project__type-hint">
                                         {type === 'latex'
                                             ? texts.type_latex_hint
-                                            : texts.type_markdown_hint}
+                                            : type === 'latex_file'
+                                              ? texts.type_latex_file_hint
+                                              : texts.type_markdown_hint}
                                     </span>
                                 </button>
                             ))}

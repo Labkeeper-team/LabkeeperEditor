@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import { AppDispatch, StorageState } from '../../../../store';
 import {
+    selectMainFile,
     useCompiledErrors,
     useCurrentProgram,
     useFileInFileManager,
@@ -77,6 +78,7 @@ export const LatexHints = () => {
     const texts = useSelector(useDictionary).latex_hints;
     const errors = useSelector(useCompiledErrors);
     const program = useSelector(useCurrentProgram);
+    const mainFile = useSelector(selectMainFile);
     const isReadonly = useSelector(useIsProjectReadonly);
     const isLatex = useSelector(
         (state: StorageState) => state.project.mode === 'latex'
@@ -100,7 +102,8 @@ export const LatexHints = () => {
 
     const hints = useMemo(
         () =>
-            isLatex && program
+            // GH-401: причину ищем в сегментах, а PDF собирается не из них
+            isLatex && program && !mainFile
                 ? detectLatexHints({
                       segments: program.segments,
                       errors: errors ?? [],
@@ -112,7 +115,7 @@ export const LatexHints = () => {
                       ),
                   })
                 : [],
-        [isLatex, program, errors, userFiles, editorConfig]
+        [isLatex, program, mainFile, errors, userFiles, editorConfig]
     );
 
     // в аналитику каждая подсказка один раз на сборку, а не на каждую букву

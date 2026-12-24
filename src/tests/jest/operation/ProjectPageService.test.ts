@@ -3,6 +3,7 @@ import { RequestResult } from '../../../model/rpi';
 import { Events } from '../../../model/service/ObserverService.ts';
 import {
     mockContext,
+    mockListFilesRequestWithDefaultFile,
     mockListHunksRequestWithHunks,
     USER_EMAIL,
     USER_ID,
@@ -403,6 +404,7 @@ test('a-clone-chooses-its-opening-view-again', async () => {
         isUnauth: false,
         isForbidden: false,
     } as RequestResult);
+    mockListFilesRequestWithDefaultFile(rpi);
     const forgetViewChoice = jest.spyOn(
         repository.settingsViewModelRepository,
         'forgetViewChoice'

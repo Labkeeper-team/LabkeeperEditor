@@ -1,0 +1,46 @@
+@use '../../../../styles/colors' as *;
+
+.main-file-placeholder {
+    &__body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        min-height: 0;
+        padding: 24px;
+        text-align: center;
+    }
+
+    &__text {
+        margin: 0;
+        font-size: 14px;
+        line-height: 20px;
+        color: $gray-10;
+        overflow-wrap: anywhere;
+    }
+
+    &__buttons {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+    }
+
+    &__button {
+        padding: 8px 16px;
+        border: 1px solid $blue-10;
+        border-radius: 8px;
+        background: transparent;
+        font: inherit;
+        font-size: 14px;
+        color: $blue-10;
+        cursor: pointer;
+
+        &--primary {
+            background: $blue-10;
+            color: $white;
+        }
+    }
+}

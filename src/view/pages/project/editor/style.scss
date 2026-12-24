@@ -6,6 +6,8 @@
     height: 100%;
     flex: 1;
     gap: 8px;
+    // фокус сюда ставит приложение, а не клавиша Tab: рамка ни к чему
+    outline: none;
     > * {
         border-radius: 8px;
     }

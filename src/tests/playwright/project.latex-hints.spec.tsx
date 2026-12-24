@@ -447,7 +447,7 @@ test('a whole document included with \\input is named and opened from the hint',
 
     // у сегментов своя преамбула: второй документ не собрать, переносят только нужное
     await expect(page.locator('.tex-entry-note')).toContainText(
-        'This file is a whole document: it already has \\documentclass'
+        'this file is a whole document with its own preamble'
     );
 });
 

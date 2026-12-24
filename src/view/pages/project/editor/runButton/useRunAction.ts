@@ -3,6 +3,8 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import { AppDispatch, StorageState } from '../../../../store';
 import {
+    selectEditorScreen,
+    selectMainFile,
     useCurrentProgram,
     useIsEditingLocked,
 } from '../../../../store/selectors/program';
@@ -22,10 +24,18 @@ export const useRunAction = () => {
         (state: StorageState) => state.project.mode === 'latex'
     );
     const isEditingLocked = useSelector(useIsEditingLocked);
+    // GH-393, GH-401: главный файл собирается и без единого сегмента. Гостю в
+    // чужом проекте его исходник не показываем, и собирать ему нечего
+    const mainFile = useSelector(selectMainFile);
+    const signInNeeded = useSelector(
+        (state: StorageState) => selectEditorScreen(state) === 'sign_in'
+    );
+    const nothingToBuild = !program.segments.length && !mainFile;
 
     const disabled = useMemo(
         () =>
-            !program.segments.length ||
+            nothingToBuild ||
+            signInNeeded ||
             isAutocompleteLoading ||
             (!program.segments.find(
                 (s) => s.type === 'computational' || s.type === 'latex'
@@ -38,6 +48,8 @@ export const useRunAction = () => {
             flag,
             isAutocompleteLoading,
             program.segments,
+            nothingToBuild,
+            signInNeeded,
             isEditingLocked,
         ]
     );
@@ -49,14 +61,14 @@ export const useRunAction = () => {
         if (isEditingLocked) {
             return dictionary.agent_chat.run_blocked;
         }
-        if (!program.segments.length) {
+        if (nothingToBuild) {
             return dictionary.add_segment;
         }
         return !disabled ? dictionary.run : dictionary.no_comp_segment;
     }, [
         isAutocompleteLoading,
         flag,
-        program.segments.length,
+        nothingToBuild,
         disabled,
         dictionary,
         isEditingLocked,

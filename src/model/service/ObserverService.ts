@@ -99,6 +99,8 @@ export const Events = {
     EVENT_SEGMENT_DELETED: 'segment_deleted',
     EVENT_SEGMENT_VISIBILITY_CHANGED: 'segment_visibility_changed',
     EVENT_PROJECT_MODE_CHANGED: 'project_mode_changed',
+    // GH-401: сменили точку входа, в to файл или сегменты, в source откуда
+    EVENT_ENTRY_POINT_CHANGED: 'entry_point_changed',
     EVENT_ROUND_STRATEGY_CHANGED: 'round_strategy_changed',
     EVENT_LATEX_COMPILER_CHANGED: 'latex_compiler_changed',
     EVENT_FILES_DROPPED_INTO_SEGMENT: 'files_dropped_into_segment',
@@ -271,6 +273,7 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_SEGMENT_DELETED]: 'Segment deleted',
     [Events.EVENT_SEGMENT_VISIBILITY_CHANGED]: 'Segment visibility changed',
     [Events.EVENT_PROJECT_MODE_CHANGED]: 'Project mode changed',
+    [Events.EVENT_ENTRY_POINT_CHANGED]: 'Entry point changed',
     [Events.EVENT_ROUND_STRATEGY_CHANGED]: 'Round strategy changed',
     [Events.EVENT_LATEX_COMPILER_CHANGED]: 'LaTeX compiler changed',
     [Events.EVENT_FILES_DROPPED_INTO_SEGMENT]: 'Files dropped into segment',

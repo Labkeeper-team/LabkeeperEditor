@@ -13,6 +13,7 @@ import { useLeavePageConfirmation } from '../../hooks/useLeavePageConfirmation';
 import { useLeaveRouteConfirmation } from '../../hooks/useLeaveRouteConfirmation';
 import {
     readIsAgentRunning,
+    selectEditorScreen,
     useCurrentProject,
     useHasUnsavedChanges,
     useIsAgentRunning,
@@ -46,9 +47,7 @@ export const ProjectPage = () => {
     useAgentModeTracking();
     useMobileAgentModeRedirect();
     const mobileView = useSelector(useMobileView);
-    const activeTextFile = useSelector(
-        (state: StorageState) => state.ide.activeTextFile
-    );
+    const editorScreen = useSelector(selectEditorScreen);
     const hasUnsavedChanges = useSelector(useHasUnsavedChanges);
     const isAgentRunning = useSelector(useIsAgentRunning);
     const dictionary = useSelector(useDictionary);
@@ -114,6 +113,15 @@ export const ProjectPage = () => {
 
         refreshCodeMirrorLayout();
     }, [isMobile, mobileView]);
+
+    // GH-401: пустого «Редактора» на телефоне не бывает, чем бы ни был вызван
+    // переход: переключателем, крестиком в «Файлах», стрелкой «К коду», концом
+    // работы агента или сужением окна
+    useEffect(() => {
+        if (isMobile && mobileView === 'editor' && editorScreen === 'none') {
+            dispatch(controller.onMainScreenRequest());
+        }
+    }, [dispatch, editorScreen, isMobile, mobileView]);
 
     // на телефоне редактор и результат скрыты за чатом: после прогона агента открываем собранный документ или последнюю правку
     useEffect(() => {
@@ -228,7 +236,7 @@ export const ProjectPage = () => {
         },
         {
             enableOnFormTags: true,
-            enabled: Boolean(activeTextFile),
+            enabled: editorScreen === 'file',
             enableOnContentEditable: true,
             preventDefault: true,
         }
@@ -278,7 +286,8 @@ export const ProjectPage = () => {
                     'project-pane--active': !isMobile || mobileView === 'files',
                 })}
             >
-                <FileManager />
+                {/* GH-401: ничего не открыто, и менеджер уже стоит на месте редактора */}
+                {editorScreen === 'none' && !isMobile ? null : <FileManager />}
             </div>
             <div
                 className={classNames('project-pane', 'project-pane--editor', {

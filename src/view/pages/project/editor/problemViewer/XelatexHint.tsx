@@ -1,6 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch, StorageState } from '../../../../store';
 import {
+    selectMainFile,
     useCompiledErrors,
     useCurrentProgram,
     useIsProjectReadonly,
@@ -31,6 +32,7 @@ export const XelatexHint = () => {
         (state: StorageState) => state.settings.isCompiling
     );
     const program = useSelector(useCurrentProgram);
+    const mainFile = useSelector(selectMainFile);
 
     // движок чужого проекта не сменить, а XeLaTeX уже выбран: подсказывать нечего.
     // GH-313: документ для pdfLaTeX с одной лишь polyglossia под XeLaTeX потеряет
@@ -40,7 +42,8 @@ export const XelatexHint = () => {
         !isLatex ||
         isXelatex ||
         !requiresXelatex(errors) ||
-        pdflatexDocumentWithPolyglossia(program?.segments ?? [])
+        // GH-401: при главном файле преамбула в нём, а не в сегментах
+        (!mainFile && pdflatexDocumentWithPolyglossia(program?.segments ?? []))
     ) {
         return null;
     }

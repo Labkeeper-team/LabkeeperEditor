@@ -1,5 +1,12 @@
 import { createSelector } from '@reduxjs/toolkit';
 import { StorageState } from '../index.ts';
+import { mainFileOf } from '../../../viewModel/utils/entryPoint.ts';
+import { projectFilePathsMatch } from '../../../viewModel/utils/projectFilePath.ts';
+import {
+    EditorScreen,
+    editorScreenOf,
+    isMainScreen,
+} from '../../../viewModel/utils/editorScreen.ts';
 
 export const useProjects = createSelector(
     (state: StorageState) => state.projects,
@@ -149,3 +156,40 @@ export const useFileInFileManager = createSelector(
     (state: StorageState) => state.project.files,
     (files) => files
 );
+
+/** GH-401: файл, из которого собирается PDF, или null, если собираются сегменты */
+export const selectMainFile = (state: StorageState): string | null =>
+    mainFileOf(state.project.project, state.project.mode);
+
+/** GH-401: гость смотрит чужой публичный проект */
+const isGuestReader = (state: StorageState): boolean =>
+    state.project.projectIsReadonly && !state.user.isAuthenticated;
+
+/** GH-401: что стоит на месте редактора */
+export const selectEditorScreen = (state: StorageState): EditorScreen =>
+    editorScreenOf({
+        activeTextFile: state.ide.activeTextFile,
+        activeImageFile: state.ide.activeImageFile,
+        pane: state.ide.editorPane,
+        mainFile: selectMainFile(state),
+        isGuestReader: isGuestReader(state),
+        projectState: state.ide.getProjectRequestState,
+        filesState: state.ide.getFilesRequestState,
+        fileState: state.ide.loadTextFileRequestState,
+    });
+
+/** GH-401: открыт основной экран, крестик закроет его совсем */
+export const selectIsMainScreen = (state: StorageState): boolean =>
+    isMainScreen(
+        selectEditorScreen(state),
+        projectFilePathsMatch(selectMainFile(state), state.ide.activeTextFile),
+        selectMainFile(state) !== null
+    );
+
+/** GH-401: менять проект можно: он свой, сохранён, и его не держит агент */
+export const selectCanEditProject = (state: StorageState): boolean =>
+    Boolean(state.project.project) &&
+    state.user.isAuthenticated &&
+    !state.project.projectIsReadonly &&
+    !agentIsRunning(state.chat.requestState) &&
+    !state.chat.projectBusy;

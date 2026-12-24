@@ -48,6 +48,7 @@ jest.mock('../../../constants.ts', () => ({
         setTitle: '/api/v4/public/project/{id}/title',
         setVisibility: '/api/v4/public/project/{id}/visibility',
         setType: '/api/v4/public/project/{id}/type',
+        setEntryPoint: '/api/v4/public/project/{id}/entry-point',
         setTags: '/api/v4/public/project/{id}/tags',
         listHunks: '/api/v4/public/project/{id}/hunk',
         deleteHunk: '/api/v4/public/project/{id}/hunk/{hunkId}',
@@ -134,6 +135,14 @@ const RPI_CASES: RpiCase[] = [
         scoped: true,
         expects423: false,
         call: (rpi) => rpi.setProjectTypeRequest(PROJECT_ID, 'latex'),
+    },
+    {
+        method: 'setProjectEntryPointRequest',
+        source: 'project',
+        scoped: true,
+        // проект держит прогон агента или сборка: замок тут штатный ответ
+        expects423: true,
+        call: (rpi) => rpi.setProjectEntryPointRequest(PROJECT_ID, 'a.tex'),
     },
     {
         method: 'pdfCompilationRequest',
@@ -625,6 +634,22 @@ describe('WebRpi', () => {
             '/api/v4/public/project/project-id/tags',
             { tags }
         );
+    });
+
+    // GH-401: без fileName сервер собирает сегменты, а пустая строка это имя файла
+    test('entry point request names the file only when there is one', async () => {
+        const postMock = axios.post as jest.Mock;
+        postMock.mockResolvedValue({ status: 200, data: {} });
+        const { rpi } = createRpi();
+
+        await rpi.setProjectEntryPointRequest('project-id', 'a b/тезис.tex');
+        await rpi.setProjectEntryPointRequest('project-id', null);
+
+        const url = '/api/v4/public/project/project-id/entry-point';
+        expect(postMock.mock.calls.slice(-2)).toEqual([
+            [url, null, { params: { fileName: 'a b/тезис.tex' } }],
+            [url, null, { params: {} }],
+        ]);
     });
 
     test('renameFileRequest passes old and new file names as-is', async () => {

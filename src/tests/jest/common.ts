@@ -128,12 +128,23 @@ export class FakeVoiceRecorder implements VoiceRecorder {
 export const mockContext = () => {
     const mvs = mockViewModelState();
     const rpi: Rpi = mockRpi();
+    // GH-401: точку входа перечитывают после сборки, удаления и переименования.
+    // Опытам не о ней сервер не отвечает, и всё остаётся как было
+    rpi.getProjectRequest = async () => ({
+        code: 503,
+        body: {} as RichProject,
+        isOk: false,
+        isUnauth: false,
+        isForbidden: false,
+    });
     const observerService: ObserverService = mockObserver();
     const agent = mockAgentSocket();
     const voiceRecorder = new FakeVoiceRecorder();
 
     return {
         ...setupContext(rpi, mvs, observerService, agent.socket, voiceRecorder),
+        // тот же репозиторий, но с тем, что видно только опытам
+        repository: mvs,
         agentSocket: agent.socket,
         agentSocketState: agent.state,
         observerService,

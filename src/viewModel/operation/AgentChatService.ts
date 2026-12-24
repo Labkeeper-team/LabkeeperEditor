@@ -21,6 +21,7 @@ import {
     ViewModelRepository,
 } from '../repository';
 import { IdeService } from '../domain/IdeService.ts';
+import { EntryPointService } from '../domain/EntryPointService.ts';
 import { LoaderService } from '../domain/LoaderService.ts';
 import {
     AgentEventService,
@@ -176,6 +177,7 @@ export class AgentChatService {
         private compilationService: CompilationService,
         private agentStatus: AgentStatusService,
         private quota: QuotaService,
+        private entryPoint: EntryPointService,
         private events: AgentEventService = new AgentEventService()
     ) {}
 
@@ -1568,6 +1570,7 @@ export class AgentChatService {
         if (!project) {
             return false;
         }
+        const ticket = this.entryPoint.ticket();
         const result = await this.rpi.getProjectRequest(project.projectId);
         // ответ по проекту, из которого уже ушли, в открытый проект не пишем
         if (token !== this.runToken) {
@@ -1588,10 +1591,12 @@ export class AgentChatService {
             if (!this.runEnded) {
                 this.programMayBeStale = true;
             }
+            // GH-401: точку входа набранный текст не задевает
+            this.entryPoint.applyFrom(ticket, result.body);
             return false;
         }
         // setNewProgram, а не replaceProgram: двадцать итераций дадут двадцать точек отмены
-        this.ideService.applyServerProject(result.body);
+        this.ideService.applyServerProject(result.body, ticket);
         this.programMayBeStale = false;
         await this.textFileEditorService.reloadActiveTextFileIfOpen();
         return true;
@@ -1659,13 +1664,20 @@ export class AgentChatService {
         const stillOpen = () =>
             this.repository.projectViewModelRepository.project()?.projectId ===
             projectId;
+        const ticket = this.entryPoint.ticket();
         const result = await this.rpi.getProjectRequest(projectId);
         if (!stillOpen()) {
             return;
         }
         if (result.isOk) {
-            this.repository.projectViewModelRepository.setProject(result.body);
-            this.ideService.applyServerProject(result.body);
+            // точку входа ставит applyServerProject: ответ мог устареть
+            this.repository.projectViewModelRepository.setProject({
+                ...result.body,
+                entryPoint:
+                    this.repository.projectViewModelRepository.project()
+                        ?.entryPoint,
+            });
+            this.ideService.applyServerProject(result.body, ticket);
             if (result.body.lastPdf) {
                 this.repository.projectViewModelRepository.setPdfUri(
                     result.body.lastPdf
@@ -1681,6 +1693,8 @@ export class AgentChatService {
         if (!stillOpen()) {
             return;
         }
+        // GH-401: открытого файла могло не стать, тогда на его месте основной экран
+        this.textFileEditorService.closeActiveTextFileIfGone();
         await this.textFileEditorService.reloadActiveTextFileAfterAgent();
         const ide = this.repository.ideViewModelRepository;
         if (ide.saveProjectRequestState() === 'error') {

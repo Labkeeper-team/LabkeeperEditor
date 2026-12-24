@@ -35,7 +35,10 @@ import { useIsMobile } from '../../../../hooks/useMobile';
 import { setMobileView } from '../../../../store/slices/settings';
 import { PdfTextSelection } from './textSelection';
 import { controller } from '../../../../../main.tsx';
-import { useIsAgentRunning } from '../../../../store/selectors/program';
+import {
+    selectEditorScreen,
+    useIsAgentRunning,
+} from '../../../../store/selectors/program';
 import {
     agentMarkRects,
     type PageTextBand,
@@ -209,6 +212,10 @@ const agentMarkAt = (
 export const PdfResultViewer = () => {
     const dispatch = useDispatch<AppDispatch>();
     const pdfUri = useSelector((state: StorageState) => state.project.pdfUri);
+    // GH-401: гость в проекте с главным файлом: собрать PDF ему нечем
+    const signInNeeded = useSelector(
+        (state: StorageState) => selectEditorScreen(state) === 'sign_in'
+    );
     // щелчок запоминает, к какому PDF относится его место
     const pdfUriRef = useRef(pdfUri);
     useEffect(() => {
@@ -1146,7 +1153,9 @@ export const PdfResultViewer = () => {
                                 ? dictionary.viewer.compiling
                                 : isAgentMode
                                   ? dictionary.agent_mode.no_pdf
-                                  : dictionary.viewer.no_pdf
+                                  : signInNeeded
+                                    ? dictionary.entry_point.pdf_not_built
+                                    : dictionary.viewer.no_pdf
                         }
                     />
                 </div>

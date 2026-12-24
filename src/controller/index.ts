@@ -23,7 +23,10 @@ import {
 } from '../viewModel/operation/FileManagerService.ts';
 import { TextFileEditorService } from '../viewModel/operation/TextFileEditorService.ts';
 import { ProgramEditorService } from '../viewModel/operation/ProgramEditorService.ts';
-import { ProjectPageService } from '../viewModel/operation/ProjectPageService.ts';
+import {
+    EntryPointSource,
+    ProjectPageService,
+} from '../viewModel/operation/ProjectPageService.ts';
 import {
     NewProjectRequest,
     TagSaveRequest,
@@ -585,6 +588,16 @@ export class Controller {
         }
     );
 
+    /** GH-401: «К PDF» на телефоне над текстом, которого в PDF нет */
+    onSyncBlockedRequest = createAsyncThunk(
+        'onSyncBlockedRequest',
+        async (reason: string) => {
+            await this.wrapper('onSyncBlockedRequest', () =>
+                this.programEditorService.onSyncBlocked(reason)
+            );
+        }
+    );
+
     onSyncPdfToEditorRequest = createAsyncThunk(
         'onSyncPdfToEditorRequest',
         async () => {
@@ -944,11 +957,59 @@ export class Controller {
         }
     );
 
-    onTextFileEditorClosedRequest = createAsyncThunk(
-        'onTextFileEditorClosedRequest',
+    /** GH-401: крестик в шапке файла, картинки и сегментов */
+    onEditorCloseClickedRequest = createAsyncThunk(
+        'onEditorCloseClickedRequest',
+        async ({ isMobile }: { isMobile: boolean }) => {
+            await this.wrapper('onEditorCloseClickedRequest', () =>
+                this.textFileEditorService.onCloseClicked(isMobile)
+            );
+        }
+    );
+
+    /** GH-401: главный файл, а без него сегменты */
+    onMainScreenRequest = createAsyncThunk('onMainScreenRequest', async () => {
+        await this.wrapper('onMainScreenRequest', () =>
+            this.textFileEditorService.openMainScreen()
+        );
+    });
+
+    /** GH-401: строка program.json и «Открыть сегменты» */
+    onSegmentsOpenedRequest = createAsyncThunk(
+        'onSegmentsOpenedRequest',
         async () => {
-            await this.wrapper('onTextFileEditorClosedRequest', () =>
-                this.textFileEditorService.onTextFileEditorClosed()
+            await this.wrapper('onSegmentsOpenedRequest', () =>
+                this.textFileEditorService.openSegments()
+            );
+        }
+    );
+
+    onMainFileRetryRequest = createAsyncThunk(
+        'onMainFileRetryRequest',
+        async () => {
+            await this.wrapper('onMainFileRetryRequest', () =>
+                this.textFileEditorService.onMainFileRetry()
+            );
+        }
+    );
+
+    onFilesRetryRequest = createAsyncThunk('onFilesRetryRequest', async () => {
+        await this.wrapper('onFilesRetryRequest', () =>
+            this.fileManagerService.onFilesRetry()
+        );
+    });
+
+    onEntryPointSelectedRequest = createAsyncThunk(
+        'onEntryPointSelectedRequest',
+        async ({
+            fileName,
+            source,
+        }: {
+            fileName: string | null;
+            source: EntryPointSource;
+        }) => {
+            await this.wrapper('onEntryPointSelectedRequest', () =>
+                this.projectPageService.onEntryPointSelected(fileName, source)
             );
         }
     );
@@ -967,15 +1028,6 @@ export class Controller {
         async ({ fileName }: { fileName: string }) => {
             await this.wrapper('onImageFileOpenedRequest', () =>
                 this.textFileEditorService.onImageFileOpened(fileName)
-            );
-        }
-    );
-
-    onImageFilePreviewClosedRequest = createAsyncThunk(
-        'onImageFilePreviewClosedRequest',
-        async () => {
-            await this.wrapper('onImageFilePreviewClosedRequest', () =>
-                this.textFileEditorService.onImageFilePreviewClosed()
             );
         }
     );

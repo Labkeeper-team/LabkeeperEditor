@@ -85,18 +85,54 @@ export const en: Translations = {
         insert_hint: 'Click to insert an editable segment',
     },
 
+    entry_point: {
+        label: 'Entry point',
+        segments: 'Segments (program.json)',
+        main_icon: 'Main file: the PDF is built from it',
+        make_main: 'Make main',
+        segments_note:
+            'The PDF is built from {file}, the text of the segments does not get into it',
+        open_file: 'Open the file',
+        build_segments: 'Build the segments',
+        open_segments: 'Open the segments',
+        upload_offer: '{file} is a whole document. Build the PDF from it?',
+        built_from: 'The PDF is built from {file}',
+        change: 'Change',
+        not_saved:
+            'The changes are not saved, the PDF would be built from the old text',
+        try_again: 'Try again',
+        to_pdf_segments: 'The text of the segments does not get into the PDF',
+        to_pdf_nothing: 'Open a file or the segments first',
+        load_failed: 'Could not load the main file {file}',
+        sign_in_to_view: 'Sign in to view the source code',
+        sign_in: 'Sign in',
+        pdf_not_built: 'The PDF has not been built yet',
+        delete_main:
+            '{file} is the main file, the PDF is built from it. Choose another entry point in the project settings first',
+        rename_main:
+            '{file} is the main file and has to keep the .tex extension. Choose another entry point in the project settings first',
+        name_taken:
+            'The name program.json is taken: it stands for the segments of the project',
+        revert_conflict:
+            'Some changes could not be reverted: the project would be left without its main file. Choose the entry point in the project settings and try again',
+        export_conflict:
+            'The project already has its own main.tex, and a LaTeX archive of the segments creates a file with the same name. Make main.tex the main file or rename it',
+        file_gone: 'The file {file} is no longer in the project',
+        change_failed: 'Could not change the entry point, please try again',
+        close: 'Close',
+    },
     tex_entry_note: {
         full_document:
-            'This file is a whole document: it already has {class} and its own preamble. It cannot be included with {input}: the server wraps the segments in its own preamble, and the build fails. Better move the whole file into the segments: the preamble becomes the first segment and the text goes after it.',
+            'The PDF is built from the segments, and this file is a whole document with its own preamble: {input} cannot include it. Make it the main file or move it into the segments.',
         full_document_conflict:
-            'This file is a whole document: it already has {class} and its own preamble. It cannot be included with {input}, and the segments already have their own {begin}, so a second document cannot go into the same PDF. Move only what you need into the segments: packages and commands into the preamble, text after {begin}.',
+            'The PDF is built from the segments, and this file is a whole document with its own preamble: {input} cannot include it. Make it the main file. It cannot be moved as a whole: the segments already have their own {begin}, so move only what you need: packages and commands into the preamble, text after {begin}.',
         full_document_preamble:
-            'This file has {class} but no {begin}: it is a preamble without text. It cannot be included with {input}: the server wraps the segments in its own preamble, and a second {class} breaks the build. Click the "LaTeX heading" card above the segments and move the packages and commands you need from this file into it.',
+            'This file has {class} but no {begin}: it is a preamble without text, and {input} cannot include it. Add the text and make the file the main one, or move the packages and commands you need into the "LaTeX heading" card above the segments.',
+        full_document_not_tex:
+            'The PDF is built from the segments, and this file is a whole document with its own preamble: {input} cannot include it. Only a .tex file can be the main one: rename this file or move it into the segments.',
         move: 'Move into segments',
         move_hint:
             'The preamble becomes the first segment, the text the second, and the {input} lines are removed',
-        main_ignores_segments:
-            'We do not recommend using main.tex: while it is in the project, the PDF is built from it and the segments are ignored.',
         not_included:
             'The PDF is built from the segments, and they do not include this file. A line {input} in a segment adds it to the document.',
         include: 'Include',
@@ -144,6 +180,9 @@ export const en: Translations = {
         type_latex: 'LaTeX',
         type_latex_hint:
             'Segments are assembled into LaTeX and the server compiles a PDF. Every LaTeX feature is available, building takes a little longer',
+        type_latex_file: 'LaTeX file',
+        type_latex_file_hint:
+            'A project made of main.tex, without segments. The PDF is built right from the file',
         type_markdown: 'Markdown',
         type_markdown_hint:
             'Segments turn into Markdown and render right in the browser. Fast, but complex LaTeX looks simpler',
@@ -155,7 +194,8 @@ export const en: Translations = {
         empty_project: 'Empty project',
         empty_project_hint: 'A blank page of the chosen type',
         archive: 'Project from an archive',
-        archive_hint: 'A Labkeeper export zip or an archive with main.tex',
+        archive_hint:
+            'A Labkeeper export zip or an archive with a LaTeX document',
         archive_choose: 'Upload an archive',
         archive_replace: 'Another archive',
         archive_remove: 'Remove',
@@ -180,7 +220,7 @@ export const en: Translations = {
             template_unavailable:
                 'This template is unavailable now, please pick another one',
             archive_invalid:
-                'This is not a project archive: use a Labkeeper export zip or an archive with main.tex',
+                'This is not a project archive: use a Labkeeper export zip or an archive with a LaTeX document',
             archive_too_many_files: 'The archive has too many files',
             archive_too_big: 'The archive or a file in it is too large',
             archive_network:
@@ -284,7 +324,7 @@ export const en: Translations = {
             'label= has a Russian letter {command} after the backslash ({place}): it is not a command, so the item letters are gone. Items а) б) в) need the \\asbuk* command: label=\\asbuk*).',
         fix_use_asbuk: 'Replace with \\asbuk*',
         full_document_input:
-            'The file {file} is a whole document with its own preamble ({place}), and \\input cannot include it: the server wraps the segments in its own preamble. Make it the main file main.tex or move only the text between \\begin{document} and \\end{document} into the segments.',
+            'The file {file} is a whole document with its own preamble ({place}), and \\input cannot include it: the server wraps the segments in its own preamble. Make it the main file of the project or move only the text between \\begin{document} and \\end{document} into the segments.',
         empty_document:
             'The segments are empty, so the PDF comes out blank: the file {file} gets into the document only when it is included. Open the file: above it you can include it in the segments or move its text into them.',
         fix_open_file: 'Open {file}',
@@ -575,7 +615,7 @@ export const en: Translations = {
             save: 'Build the project, save an open file',
             undo: 'Undo',
             redo: 'Redo',
-            escape: 'Close search, a panel or a dialog',
+            escape: 'Close the search, a panel or a window, go back to the main screen',
             chat_send: 'Send the request',
             chat_newline: 'New line',
             chat_mode: 'Agent or Ask mode',
@@ -589,6 +629,8 @@ export const en: Translations = {
         tex: 'LaTeX archive',
         tex_hint:
             'main.tex made of all segments, your files and the result images. It builds in any LaTeX editor, Overleaf for example. Before the export the project runs like with the Run button and spends tokens',
+        tex_main_hint:
+            'Your files under their own names and the images made by the segments. The main file is {file}, there is no generated main.tex in the archive. It builds in any LaTeX editor, Overleaf for example. Before the export the project runs like with the Run button and spends tokens',
         preparing: 'Preparing the archive…',
         program_errors:
             'The program has errors, the LaTeX archive was not built. They are shown in the problems list',
@@ -983,6 +1025,8 @@ export const en: Translations = {
         [CompileError.ARRAY_HAVE_ONLY_ZERO_VALUES]:
             'Array may not contain only zero values. Check array error and round mode.',
         [CompileError.LATEX_ERROR]: 'Latex error',
+        [CompileError.MAIN_FILE_NOT_FOUND]:
+            'The main file {file} is not found. Choose another entry point in the project settings',
     },
     error_common: {
         segment: 'Segment',
@@ -1137,6 +1181,8 @@ export const en: Translations = {
                 'The folder is busy with another operation. Please try again shortly',
             delete_file_failed: 'Could not delete the file. Please try again',
             upload_failed: 'Could not upload file. Please try again',
+            file_not_saved:
+                'Could not save the file. Check the connection and try again',
         },
     },
     share_modal: {

@@ -1,6 +1,7 @@
 import { useSelector } from 'react-redux';
 import './style.scss';
 import { IdeHeader } from './header';
+import { SegmentsNote } from './SegmentsNote.tsx';
 import { AddBlock } from './addBlock';
 import { Segments } from './segments';
 import { ProjectParameterHunks } from './segments/parameters-hunk';
@@ -35,6 +36,7 @@ export const Ide = () => {
     return (
         <div className="ide-container">
             <IdeHeader />
+            <SegmentsNote />
 
             <div
                 className={classNames('ide-flexibility-container', {
