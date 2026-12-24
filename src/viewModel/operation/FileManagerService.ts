@@ -3,7 +3,12 @@ import {
     UploadConflictDecision,
     ViewModelRepository,
 } from '../repository';
-import { HTTP_CONFLICT, HTTP_QUOTA_EXCEEDED, Rpi } from '../../model/rpi';
+import {
+    HTTP_CONFLICT,
+    HTTP_QUOTA_EXCEEDED,
+    RequestResult,
+    Rpi,
+} from '../../model/rpi';
 import { ProgramService } from '../../model/service/ProgramService.ts';
 import { LoaderService } from '../domain/LoaderService.ts';
 import { IdeService } from '../domain/IdeService.ts';
@@ -30,6 +35,8 @@ import {
     isSegmentsFileName,
 } from '../utils/entryPoint.ts';
 import { hasDocumentClass } from '../utils/texEntryPoint.ts';
+import { isBrokenUpload } from '../utils/uploadErrors.ts';
+import { withKeptExtension } from '../utils/fileName.ts';
 import type { ProjectPageService } from './ProjectPageService.ts';
 
 /** GH-401: предложение сделать загруженный документ главным файлом */
@@ -123,6 +130,12 @@ export class FileManagerService {
                 'error'
             );
         }
+    };
+
+    /** GH-423: 400 на загрузку это плохое имя или отправка, оборванная по дороге */
+    private badRequestText = (result: RequestResult<unknown>): string => {
+        const { errors } = this.repository.dictionary.filemanager;
+        return isBrokenUpload(result) ? errors.upload_failed : errors.bad_name;
     };
 
     /** GH-401: program.json в корне это сегменты, второго такого не заводим */
@@ -255,10 +268,7 @@ export class FileManagerService {
                 return;
             }
             if (result.code === 400) {
-                this.repository.toast(
-                    this.repository.dictionary.filemanager.errors.bad_name,
-                    'error'
-                );
+                this.repository.toast(this.badRequestText(result), 'error');
                 this.restoreFilesReadyState();
                 return;
             }
@@ -360,10 +370,7 @@ export class FileManagerService {
                     this.fileService.rejectTooBig(file);
                 }
                 if (result.code === 400) {
-                    this.repository.toast(
-                        this.repository.dictionary.filemanager.errors.bad_name,
-                        'error'
-                    );
+                    this.repository.toast(this.badRequestText(result), 'error');
                 }
                 if (result.code === 409) {
                     this.repository.toast(
@@ -1222,10 +1229,15 @@ export class FileManagerService {
             return;
         }
 
-        const normalizedNewPath = oldParentPath
-            ? `${oldParentPath}/${normalizedName}`
-            : normalizedName;
-        await this.renameFilePath(oldName, normalizedNewPath);
+        // GH-376: имя ввели без расширения, и картинка переставала открываться
+        const fileName = withKeptExtension(
+            oldName.slice(oldName.lastIndexOf('/') + 1),
+            normalizedName
+        );
+        await this.renameFilePath(
+            oldName,
+            oldParentPath ? `${oldParentPath}/${fileName}` : fileName
+        );
     };
 
     onFileRenameButtonClicked = () => {

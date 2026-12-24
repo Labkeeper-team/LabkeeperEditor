@@ -30,7 +30,8 @@ import {
     resolveProjectFileName,
 } from '../utils/projectFilePath.ts';
 import { resolveSegmentId } from '../utils/segmentId.ts';
-import { retryWhileLocked } from '../utils/retryWhileLocked.ts';
+import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
+import { isBrokenUpload } from '../utils/uploadErrors.ts';
 import { segmentCreateEvent, trackEvent } from '../utils/observerContext.ts';
 import { createRateLimiter } from '../utils/rateLimit.ts';
 import {
@@ -99,6 +100,21 @@ import {
 
 /** Вставок в сегмент в аналитике не больше трёх в минуту: зажатый Ctrl+V залил бы ленту событий */
 const SEGMENT_PASTE_EVENTS_PER_MINUTE = 3;
+
+/**
+ * GH-422: паузы перед повторами загрузки файла в сегмент. Проект держит
+ * сборка, а она идёт десятки секунд: коротких повторов тут мало
+ */
+export const SEGMENT_UPLOAD_LOCK_DELAYS_MS = [1000, 2000, 4000, 8000, 8000];
+
+/** Место в тексте после того, как его дописали: сдвигается вместе с тем, что стояло рядом */
+const movedPosition = (before: string, after: string, at: number): number => {
+    if (before.slice(0, at) === after.slice(0, at)) {
+        return at;
+    }
+    const tail = before.slice(at);
+    return after.endsWith(tail) ? after.length - tail.length : at;
+};
 
 export const REBUILD_TOAST_ID = 'rebuild-for-synctex';
 
@@ -242,6 +258,9 @@ export class ProgramEditorService {
                       )
                 : undefined;
         let replaceSelection = selectedText !== undefined;
+        const textAtPaste =
+            this.programService.getCurrentProgram()?.segments[segmentIndex]
+                ?.text ?? '';
         const placeFrom =
             selectedText !== undefined && selection
                 ? selection.from
@@ -319,11 +338,24 @@ export class ProgramEditorService {
                     thisCopy.repository.ideViewModelRepository.setGetFilesRequestState(
                         'loading'
                     );
-                    const res = await thisCopy.rpi.uploadFileRequest(
-                        formData,
-                        project.projectId,
-                        name
+                    // GH-422: проект держит сборка или агент. Раньше картинка
+                    // терялась молча, теперь ждём, пока он освободится
+                    const res = await retryWhileLocked(
+                        () =>
+                            thisCopy.rpi.uploadFileRequest(
+                                formData,
+                                project.projectId,
+                                name
+                            ),
+                        SEGMENT_UPLOAD_LOCK_DELAYS_MS
                     );
+                    // пока ждали, открыли другой проект: вставлять уже некуда
+                    if (
+                        thisCopy.repository.projectViewModelRepository.project()
+                            ?.projectId !== project.projectId
+                    ) {
+                        return;
+                    }
 
                     if (res.isOk && kind === 'project_file') {
                         await thisCopy.loaderService.loadFiles(
@@ -362,7 +394,14 @@ export class ProgramEditorService {
                         const targetIndex =
                             bodyStart?.segmentIndex ?? segmentIndex;
                         let targetText = segments[targetIndex]?.text ?? '';
-                        let at = bodyStart?.cursor ?? cursorPosition;
+                        // пока файл загружался, сегмент могли дописать
+                        let at =
+                            bodyStart?.cursor ??
+                            movedPosition(
+                                textAtPaste,
+                                targetText,
+                                cursorPosition
+                            );
                         if (replaceSelection && !bodyStart && selection) {
                             replaceSelection = false;
                             if (
@@ -414,6 +453,15 @@ export class ProgramEditorService {
                             'ok'
                         );
                         thisCopy.fileService.rejectTooBig(file);
+                    } else if (res.code === HTTP_LOCKED) {
+                        thisCopy.repository.ideViewModelRepository.setGetFilesRequestState(
+                            'ok'
+                        );
+                        thisCopy.repository.toast(
+                            thisCopy.repository.dictionary.projects.errors
+                                .project_busy,
+                            'error'
+                        );
                     } else if (res.code === HTTP_QUOTA_EXCEEDED) {
                         // GH-322: о квоте уже сказало окно
                         thisCopy.repository.ideViewModelRepository.setGetFilesRequestState(
@@ -433,8 +481,11 @@ export class ProgramEditorService {
                             'ok'
                         );
                         thisCopy.repository.toast(
-                            thisCopy.repository.dictionary.filemanager.errors
-                                .bad_name,
+                            isBrokenUpload(res)
+                                ? thisCopy.repository.dictionary.filemanager
+                                      .errors.upload_failed
+                                : thisCopy.repository.dictionary.filemanager
+                                      .errors.bad_name,
                             'error'
                         );
                     } else if (res.isUnauth) {
