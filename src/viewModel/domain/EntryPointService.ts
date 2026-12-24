@@ -66,6 +66,8 @@ export class EntryPointService {
     choose = (entryPoint: string | null): void => {
         this.choice += 1;
         this.set(entryPoint);
+        // GH-421: PDF на экране собран из другого
+        this.repository.ideViewModelRepository.markDocumentChanged();
     };
 
     /**

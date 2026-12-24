@@ -284,9 +284,11 @@ test('synctex editor-to-pdf просит собрать проект при 410'
     await programEditorService.onSyncEditorToPdf();
 
     expect(toastSpy).toHaveBeenCalledTimes(1);
+    // GH-399: PDF открыт, поэтому «Собранного PDF нет» было бы неправдой
     expect(toastSpy).toHaveBeenCalledWith(
-        repository.dictionary.synctex.errors.missing,
-        'error'
+        repository.dictionary.synctex.errors.rebuild_to_pdf,
+        'info',
+        expect.objectContaining({ action: expect.anything() })
     );
     expect(repository.ideViewModelRepository.pdfNavigationTarget()).toBeNull();
 });

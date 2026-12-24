@@ -193,3 +193,8 @@ export const selectCanEditProject = (state: StorageState): boolean =>
     !state.project.projectIsReadonly &&
     !agentIsRunning(state.chat.requestState) &&
     !state.chat.projectBusy;
+
+/** GH-421: PDF на экране собран не из того документа, что сейчас в редакторе */
+export const selectPdfIsOutdated = (state: StorageState): boolean =>
+    Boolean(state.project.pdfUri) &&
+    state.ide.documentRevision !== state.ide.builtDocumentRevision;

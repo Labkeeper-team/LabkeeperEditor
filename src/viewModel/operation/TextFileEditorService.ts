@@ -347,6 +347,8 @@ export class TextFileEditorService {
         this.ide.setEditorPane('main');
         this.repository.projectViewModelRepository.setFiles([]);
         this.ide.setGetFilesRequestState('unknown');
+        // GH-421: PDF нового проекта считаем собранным из его документа
+        this.ide.markDocumentBuilt(this.ide.documentRevision());
     };
 
     /** Открытого файла больше нет на экране, а набранное и недогруженное к новому не относится */

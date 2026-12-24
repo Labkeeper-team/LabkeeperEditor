@@ -378,6 +378,8 @@ export class HunkService {
         if (!projectId) {
             return;
         }
+        // GH-421: в PDF остались откаченные правки
+        this.repository.ideViewModelRepository.markDocumentChanged();
         const ticket = this.entryPoint.ticket();
         const projectResult = await this.rpi.getProjectRequest(projectId);
         // GH-401: сначала точка входа, потом файлы и правки: по ней решается,

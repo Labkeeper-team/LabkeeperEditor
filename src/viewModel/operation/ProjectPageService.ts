@@ -312,6 +312,14 @@ export class ProjectPageService {
         this.repository.ideViewModelRepository.setActiveSegmentIndex(-1);
     };
 
+    onPdfDownloadFailed = (): void => {
+        this.repository.toast(
+            this.repository.dictionary.save_pdf_warning.download_failed,
+            'error',
+            { id: 'pdf-download-failed' }
+        );
+    };
+
     onProjectPageEscButtonPressed = (): void => {
         if (this.repository.settingsViewModelRepository.showTour()) {
             this.repository.settingsViewModelRepository.setTourVisibility(
@@ -614,7 +622,7 @@ export class ProjectPageService {
     };
 
     onRunButtonClicked = (
-        trigger: 'button' | 'hotkey' = 'button'
+        trigger: 'button' | 'hotkey' | 'save_pdf' | 'synctex' = 'button'
     ): Promise<void> => this.run({ trigger });
 
     /**

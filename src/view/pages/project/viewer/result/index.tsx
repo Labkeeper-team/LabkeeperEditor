@@ -1,4 +1,4 @@
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 
 import './style.scss';
 import { EmptyResultContainer } from './empty';
@@ -8,13 +8,14 @@ import { Button } from '../../../../components/button';
 import { SavePdfIcon } from '../../../../icons';
 import { InterfaceTourAnchorClassnames } from '../../../../components/tour/helpers';
 import {
+    selectPdfIsOutdated,
     useCompiledErrors,
     useCompiledSuccesInfo,
     useCurrentFullProject,
 } from '../../../../store/selectors/program';
 import { useReactToPrint } from 'react-to-print';
 import { useRef, useState } from 'react';
-import { SavePdfWarning } from './SavePdfWarning.tsx';
+import { SavePdfWarning, SavePdfWarningReason } from './SavePdfWarning.tsx';
 import { useDictionary } from '../../../../store/selectors/translations';
 import { AppDispatch, StorageState } from '../../../../store';
 import { controller } from '../../../../../main.tsx';
@@ -30,15 +31,23 @@ declare global {
 
 export const Result = () => {
     const dispatch = useDispatch<AppDispatch>();
+    const store = useStore<StorageState>();
     const compileResult = useSelector(useCompiledSuccesInfo);
     const { project: currentProject, pdfUri } = useSelector(
         useCurrentFullProject
     );
     const mode = useSelector((state: StorageState) => state.project.mode);
     const dictionary = useSelector(useDictionary);
+    const isCompiling = useSelector(
+        (state: StorageState) => state.settings.isCompiling
+    );
+    const isOutdated = useSelector(selectPdfIsOutdated);
+    const [downloading, setDownloading] = useState(false);
+    // GH-407: во время сборки скачался бы прошлый PDF под тем же именем, а
+    // второе нажатие, пока файл едет, скачало бы его ещё раз
     const isSaveToPdfDisabled =
         mode === 'latex'
-            ? !pdfUri
+            ? !pdfUri || isCompiling || downloading
             : compileResult === undefined ||
               compileResult.segments === undefined ||
               compileResult.segments.length === 0;
@@ -50,36 +59,75 @@ export const Result = () => {
     });
 
     const compileErrors = useSelector(useCompiledErrors);
-    const [warningShown, setWarningShown] = useState(false);
+    const [warning, setWarning] = useState<SavePdfWarningReason | null>(null);
 
-    // GH-315: после сборки с ошибками сначала предупреждаем, что документ может быть неполным
+    const warn = (reason: SavePdfWarningReason) => {
+        controller.trackUiEvent(Events.EVENT_SAVE_PDF_WARNING, {
+            action: 'shown',
+            reason,
+            error_count: compileErrors?.length ?? 0,
+            mode,
+        });
+        setWarning(reason);
+    };
+
     const onPress = () => {
+        // GH-421: PDF собран не из того текста, что на экране
+        if (mode === 'latex' && isOutdated) {
+            warn('outdated');
+            return;
+        }
+        // GH-315: после сборки с ошибками сначала предупреждаем, что документ может быть неполным
         if (compileErrors?.length) {
-            controller.trackUiEvent(Events.EVENT_SAVE_PDF_WARNING, {
-                action: 'shown',
-                error_count: compileErrors.length,
-                mode,
-            });
-            setWarningShown(true);
+            warn('errors');
             return;
         }
         save();
     };
 
+    /** GH-421: «Собрать и сохранить». Не собралось: сохранять нечего, об этом скажет панель ошибок или сообщение */
+    const buildAndSave = async () => {
+        await dispatch(controller.onRunButtonPressedRequest('save_pdf'));
+        const state = store.getState();
+        if (selectPdfIsOutdated(state)) {
+            return;
+        }
+        if (state.project.compileErrorResult?.errors.length) {
+            warn('errors');
+            return;
+        }
+        await downloadPdf(state.project.pdfUri);
+    };
+
+    const downloadPdf = async (uri: string | undefined) => {
+        if (!uri || downloading) {
+            return;
+        }
+        dispatch(controller.onPrintButtonPressedRequest('download'));
+        setDownloading(true);
+        try {
+            const response = await fetch(uri);
+            if (!response.ok) {
+                throw new Error(`pdf-download-${response.status}`);
+            }
+            const link = document.createElement('a');
+            const objectUrl = URL.createObjectURL(await response.blob());
+            link.href = objectUrl;
+            link.download = `result.pdf`;
+            link.click();
+            // ссылку отзываем позже: Safari начинает скачивание не сразу после щелчка
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 60 * 1000);
+        } catch {
+            // GH-407: обрыв связи раньше проходил молча, и кнопку жали снова и снова
+            dispatch(controller.onPdfDownloadFailedRequest());
+        } finally {
+            setDownloading(false);
+        }
+    };
+
     const save = () => {
         if (mode === 'latex') {
-            if (!pdfUri) {
-                return;
-            }
-            dispatch(controller.onPrintButtonPressedRequest('download'));
-            fetch(pdfUri)
-                .then((res) => res.blob())
-                .then((blob) => {
-                    const a = document.createElement('a');
-                    a.href = URL.createObjectURL(blob);
-                    a.download = `result.pdf`;
-                    a.click();
-                });
+            void downloadPdf(pdfUri);
             return;
         }
         dispatch(controller.onPrintButtonPressedRequest('print'));
@@ -179,9 +227,10 @@ export const Result = () => {
                 minimize={false}
             />
             <SavePdfWarning
-                show={warningShown}
+                reason={warning}
                 onSave={save}
-                onClose={() => setWarningShown(false)}
+                onBuildAndSave={() => void buildAndSave()}
+                onClose={() => setWarning(null)}
             />
         </div>
     );

@@ -57,7 +57,17 @@ export type AutoCompileReason =
  * событием auto_run с причиной, иначе в аналитике они считались нажатиями
  */
 export type CompileStart =
-    | { trigger: 'button' | 'hotkey' | 'xelatex_hint' | 'latex_hint' }
+    | {
+          trigger:
+              | 'button'
+              | 'hotkey'
+              | 'xelatex_hint'
+              | 'latex_hint'
+              // GH-421: «Собрать и сохранить»: документ менялся после сборки
+              | 'save_pdf'
+              // GH-399: данных прошлой сборки на сервере уже нет
+              | 'synctex';
+      }
     | { reason: AutoCompileReason };
 
 export class CompilationService {
@@ -173,8 +183,12 @@ export class CompilationService {
     };
 
     /** Разбор общий у кнопки Run и агента, а показать результат просит только кнопка: агенту посреди прогона вкладку не переключают */
-    applyPdfResult = (pdfUri: string) => {
+    applyPdfResult = (
+        pdfUri: string,
+        builtRevision = this.repository.ideViewModelRepository.documentRevision()
+    ) => {
         this.repository.projectViewModelRepository.setPdfUri(pdfUri);
+        this.repository.ideViewModelRepository.markDocumentBuilt(builtRevision);
         this.clearCompileErrors();
     };
 
@@ -185,7 +199,10 @@ export class CompilationService {
     };
 
     /** Окно входа при запрещённом файле открывает только кнопка Run: посреди прогона агента оно перекрыло бы ленту */
-    applyCompileErrors = (result: CompileErrorResultList) => {
+    applyCompileErrors = (
+        result: CompileErrorResultList,
+        builtRevision = this.repository.ideViewModelRepository.documentRevision()
+    ) => {
         this.repository.projectViewModelRepository.setCompileErrorResult({
             ...result,
             errors: inMainFile(
@@ -199,6 +216,9 @@ export class CompilationService {
         if (result.unfinishedPdfUri) {
             this.repository.projectViewModelRepository.setPdfUri(
                 result.unfinishedPdfUri
+            );
+            this.repository.ideViewModelRepository.markDocumentBuilt(
+                builtRevision
             );
         }
     };
@@ -228,6 +248,9 @@ export class CompilationService {
         this.repository.settingsViewModelRepository.setIsCompiling(true);
 
         const mode = this.repository.projectViewModelRepository.mode();
+        // GH-421: набранное во время сборки в этот PDF уже не попадёт
+        const builtRevision =
+            this.repository.ideViewModelRepository.documentRevision();
         // GH-401: признак в событиях итога тот же, что был у старта
         const main_file = this.entryPoint.mainFile() !== null;
         logBreadcrumb('compile', `start ${mode}`, {
@@ -297,7 +320,8 @@ export class CompilationService {
         } else if (result.code === 200) {
             if (mode === 'latex') {
                 this.applyPdfResult(
-                    (result.body as CompileSuccessPdfResponse).pdfUri
+                    (result.body as CompileSuccessPdfResponse).pdfUri,
+                    builtRevision
                 );
             } else {
                 this.applyMarkdownResult(result.body as CompileSuccessResult);
@@ -315,7 +339,7 @@ export class CompilationService {
             }
         } else if (result.code === 203) {
             const compileResult = result.body as CompileErrorResultList;
-            this.applyCompileErrors(compileResult);
+            this.applyCompileErrors(compileResult, builtRevision);
             this.track(Events.EVENT_COMPILE_FAILED, {
                 mode,
                 main_file,

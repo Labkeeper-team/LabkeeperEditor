@@ -178,6 +178,10 @@ interface IdeState {
     /** GH-401: просьба поставить фокус на новый экран редактора: растёт на каждую */
     editorFocusRequest: number;
     textFileContent: string;
+    /** GH-421: растёт с каждой правкой документа, чья бы она ни была */
+    documentRevision: number;
+    /** GH-421: какой документ собран в PDF на экране */
+    builtDocumentRevision: number;
     pdfUpdated: number;
     activeEditorLine: number | null;
     /** Последняя позиция курсора для SyncTeX (сохраняется при blur). */
@@ -312,6 +316,8 @@ export const ideInitialState: IdeState = {
     editorPane: 'main',
     editorFocusRequest: 0,
     textFileContent: '',
+    documentRevision: 0,
+    builtDocumentRevision: 0,
     pdfUpdated: 0,
     activeEditorLine: null,
     synctexEditorPosition: null,

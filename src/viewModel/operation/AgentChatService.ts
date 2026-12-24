@@ -1287,6 +1287,9 @@ export class AgentChatService {
         toolName: Parameters<AgentEventService['describeToolCall']>[0]
     ): Promise<void> => {
         const chat = this.repository.chatViewModelRepository;
+        if (this.events.changesDocument(toolName)) {
+            this.repository.ideViewModelRepository.markDocumentChanged();
+        }
         if (!this.repository.userViewModelRepository.isAuthenticated()) {
             // неавторизованному hunks приезжают одним куском в финале,
             // поэтому строка пишется без файла и номера сегмента
@@ -1678,10 +1681,18 @@ export class AgentChatService {
                         ?.entryPoint,
             });
             this.ideService.applyServerProject(result.body, ticket);
-            if (result.body.lastPdf) {
-                this.repository.projectViewModelRepository.setPdfUri(
-                    result.body.lastPdf
-                );
+            // GH-421: прогон другой вкладки мог поменять документ и после сборки,
+            // отсюда этого не видно. Новый PDF считаем свежим, прежний нет
+            const ide = this.repository.ideViewModelRepository;
+            const projects = this.repository.projectViewModelRepository;
+            if (
+                result.body.lastPdf &&
+                result.body.lastPdf !== projects.pdfUri()
+            ) {
+                projects.setPdfUri(result.body.lastPdf);
+                ide.markDocumentBuilt(ide.documentRevision());
+            } else {
+                ide.markDocumentChanged();
             }
             this.programMayBeStale = false;
         } else {

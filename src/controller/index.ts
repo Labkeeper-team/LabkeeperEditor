@@ -368,9 +368,19 @@ export class Controller {
 
     onRunButtonPressedRequest = createAsyncThunk(
         'onRunButtonPressed',
-        async (trigger?: 'button' | 'hotkey') => {
+        async (trigger?: 'button' | 'hotkey' | 'save_pdf') => {
             await this.wrapper('onRunButtonPressed', () =>
                 this.projectPageService.onRunButtonClicked(trigger ?? 'button')
+            );
+        }
+    );
+
+    /** GH-407: PDF не скачался: связь оборвалась или хранилище отказало */
+    onPdfDownloadFailedRequest = createAsyncThunk(
+        'onPdfDownloadFailed',
+        async () => {
+            await this.wrapper('onPdfDownloadFailed', () =>
+                this.projectPageService.onPdfDownloadFailed()
             );
         }
     );
