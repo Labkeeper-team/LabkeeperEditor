@@ -182,6 +182,8 @@ interface IdeState {
     documentRevision: number;
     /** GH-421: какой документ собран в PDF на экране */
     builtDocumentRevision: number;
+    /** GH-416: из какой правки вышли ошибки на экране; null, пока не собирали */
+    checkedDocumentRevision: number | null;
     pdfUpdated: number;
     activeEditorLine: number | null;
     /** Последняя позиция курсора для SyncTeX (сохраняется при blur). */
@@ -318,6 +320,7 @@ export const ideInitialState: IdeState = {
     textFileContent: '',
     documentRevision: 0,
     builtDocumentRevision: 0,
+    checkedDocumentRevision: null,
     pdfUpdated: 0,
     activeEditorLine: null,
     synctexEditorPosition: null,

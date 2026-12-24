@@ -83,7 +83,17 @@ export type LatexHintKind =
     // GH-397
     | 'percent_comment'
     | 'straight_quotes_russian'
-    | 'macro_missing_arguments';
+    | 'macro_missing_arguments'
+    // GH-424
+    | 'blank_line_in_setup'
+    | 'unclosed_display_math'
+    | 'missing_documentclass'
+    // GH-408
+    | 'preamble_below_text'
+    | 'unknown_command_in_preamble'
+    | 'line_break_without_line'
+    // GH-416
+    | 'tag_in_inner_environment';
 
 /** Что умеет починить кнопка подсказки */
 export type LatexHintFix =
@@ -128,7 +138,17 @@ export type LatexHintFix =
     | 'use_ext_class'
     // GH-397
     | 'escape_percent'
-    | 'replace_straight_quotes';
+    | 'replace_straight_quotes'
+    // GH-424
+    | 'remove_blank_lines_in_setup'
+    | 'close_display_math'
+    | 'add_documentclass'
+    // GH-408
+    | 'move_text_below_header'
+    | 'move_preamble_up'
+    | 'remove_line_break'
+    // GH-416
+    | 'move_tag_out';
 
 export interface LatexHint {
     kind: LatexHintKind;
@@ -155,12 +175,14 @@ export interface LatexHint {
     fonts?: FontFamily[];
     /** GH-340: пакет, который нужно подключить */
     package?: string;
-    /** GH-375: строки, где кнопка меняет _ на \_: только там, где TeX нашёл ошибку */
+    /** Строки, которые правит кнопка: только там, где TeX нашёл ошибку (GH-375, GH-424, GH-408) */
     lines?: { segment: number; line: number }[];
     /** GH-387: опечатки в именах команд и их замены, без обратной косой */
     replacements?: { from: string; to: string }[];
     /** GH-397: сколько аргументов передано в вызове макроса */
     passed?: number;
+    /** GH-416: преамбула написана под pdfLaTeX, и совет собрать XeLaTeX был бы вредным */
+    writtenForPdflatex?: boolean;
 }
 
 /** GH-328: семейство шрифта, у которого нет кириллицы */
@@ -315,6 +337,36 @@ function latexMessages(errors: CompileErrorResult[]): string[] {
                 (error.payload as unknown as Partial<LatexErrorPayload>)
                     .latexErrorMessage ?? ''
         );
+}
+
+interface CodePlace {
+    segment: number;
+    line: number;
+}
+
+/**
+ * Где в сегментах TeX нашёл ошибки с таким текстом, по порядку лога. Сервер
+ * считает строки сегмента с нуля, подсказки с единицы. Ошибки в файлах
+ * проекта и без места не в счёт
+ */
+function errorPlaces(
+    errors: CompileErrorResult[],
+    pattern: RegExp
+): CodePlace[] {
+    return errors.flatMap((error) => {
+        const { segmentId, line, latexFile } = error.payload;
+        const message =
+            (error.payload as unknown as Partial<LatexErrorPayload>)
+                .latexErrorMessage ?? '';
+        return error.code !== CompileError.LATEX_ERROR ||
+            latexFile ||
+            segmentId == null ||
+            line == null ||
+            !Number.isFinite(+line) ||
+            !pattern.test(message)
+            ? []
+            : [{ segment: segmentId, line: +line + 1 }];
+    });
 }
 
 const globalOf = (pattern: RegExp) =>
@@ -522,7 +574,13 @@ function scanMath(code: string): {
             if (next === '(' || next === '[') {
                 const close = next === '(' ? '\\)' : '\\]';
                 const end = code.indexOf(close, at + 2);
-                const stop = end < 0 ? code.length : end + 2;
+                // GH-424: незакрытая \[ кончается со своей формулой, а не с документом
+                const stop =
+                    next === '[' && !closesNext(code, at + 2)
+                        ? displayMathEnd(code, code, at + 2)
+                        : end < 0
+                          ? code.length
+                          : end + 2;
                 ranges.push([at, stop]);
                 at = stop;
                 continue;
@@ -572,6 +630,113 @@ function scanMath(code: string): {
         at++;
     }
     return { ranges, unclosed };
+}
+
+/** \\ и скобка: \\[2pt] это перенос строки с отступом, а не начало формулы */
+const DISPLAY_BRACKET = /\\(?:\\|([[\]]))/g;
+
+/** \[ и \] по порядку */
+const displayBrackets = (code: string): { at: number; opens: boolean }[] =>
+    Array.from(code.matchAll(DISPLAY_BRACKET)).flatMap((match) =>
+        match[1] ? [{ at: match.index, opens: match[1] === '[' }] : []
+    );
+
+/** Закрыта ли формула, открытая \[ прямо перед from: дальше сначала идёт \] */
+function closesNext(code: string, from: number): boolean {
+    const bracket = new RegExp(DISPLAY_BRACKET);
+    bracket.lastIndex = from;
+    for (let match = bracket.exec(code); match; match = bracket.exec(code)) {
+        if (match[1]) {
+            return match[1] === ']';
+        }
+    }
+    return false;
+}
+
+/** Заголовок или пункт списка: внутри формулы их не бывает */
+const AFTER_FORMULA =
+    /^\\(?:(?:sub)*section|chapter|part|(?:sub)?paragraph|item|caption|label\s*\{(?:sec|fig|tab):)(?![A-Za-z@])/;
+
+/**
+ * GH-424: где кончается формула, у которой нет \]: у пустой строки, границы
+ * чужого окружения, заголовка или следующей \[. Пробелы и переносы в конце к
+ * ней не относятся. Строка из одного комментария пустой не считается
+ */
+function displayMathEnd(code: string, raw: string, from: number): number {
+    let at = from;
+    while (at < code.length && /\s/.test(code[at])) {
+        at++;
+    }
+    while (at < code.length) {
+        const rest = code.slice(at, at + 60);
+        const blankLine = /^\n[ \t]*\n/.exec(rest)?.[0].length ?? 0;
+        if (
+            blankLine
+                ? raw.slice(at, at + blankLine).trim() === ''
+                : stopsMath(rest) || AFTER_FORMULA.test(rest)
+        ) {
+            break;
+        }
+        if (code[at] === '\\') {
+            if (code[at + 1] === '[') {
+                break;
+            }
+            at += 2;
+            continue;
+        }
+        at++;
+    }
+    const formula = code.slice(from, Math.min(at, code.length));
+    return from + formula.trimEnd().length;
+}
+
+/**
+ * GH-424: \[ без своей \]. Формула может закрываться в другом сегменте,
+ * поэтому смотрим все подряд. Скобки в определениях макросов не в счёт
+ */
+function unclosedBrackets(sources: LatexSource[]): CodePlace[] {
+    const brackets = sources.flatMap((source) => {
+        const defined = rangeTest(
+            Array.from(
+                source.text.matchAll(DEFINITION),
+                (match): [number, number] => [
+                    match.index,
+                    definitionEnd(source.text, match.index + match[0].length),
+                ]
+            )
+        );
+        return displayBrackets(source.text)
+            .filter(({ at }) => !defined(at))
+            .map((bracket) => ({ ...bracket, source }));
+    });
+    return brackets
+        .filter(
+            (bracket, index) =>
+                bracket.opens && brackets[index + 1]?.opens !== false
+        )
+        .map(({ source, at }) => placeOf(source, at));
+}
+
+/** Исправление GH-424: \] в конец формул, которые открыты на этих строках */
+export function closeDisplayMath(
+    text: string,
+    lines: readonly number[]
+): string {
+    const source = sourceOf(0, text);
+    return insertAt(
+        text,
+        displayBrackets(source.text)
+            .filter(
+                ({ at, opens }) =>
+                    opens &&
+                    lines.includes(lineAt(source, at)) &&
+                    !closesNext(source.text, at + 2)
+            )
+            .map(({ at }) => ({
+                at: displayMathEnd(source.text, text, at + 2),
+                text: '\n\\]',
+            }))
+    );
 }
 
 /** Индексы с кириллицей внутри формул */
@@ -1022,11 +1187,13 @@ function includedFullDocument(
     sources: LatexSource[],
     errors: CompileErrorResult[],
     files: readonly string[]
-): { file: string; place?: { segment: number; line: number } } | null {
+): { file: string; exists: boolean; place?: CodePlace } | null {
     const included = sources.flatMap((source) =>
         Array.from(source.text.matchAll(INCLUDED_FILE)).flatMap((match) => {
             const file = projectTexFile(match[1], files);
-            return file ? [{ file, place: placeOf(source, match.index) }] : [];
+            return file
+                ? [{ file, exists: true, place: placeOf(source, match.index) }]
+                : [];
         })
     );
     const preambleErrors = errors.filter(
@@ -1037,14 +1204,24 @@ function includedFullDocument(
                     .latexErrorMessage ?? ''
             )
     );
-    const named = preambleErrors
-        .map((error) => error.payload.latexFile)
-        .map((file) => (file ? projectTexFile(file, files) : undefined))
-        .find(Boolean);
-    if (named) {
+    // GH-408: файл из ошибки могли удалить уже после сборки: причина всё равно в нём
+    const [reported] = preambleErrors.flatMap(({ payload: { latexFile } }) =>
+        latexFile && TEX_PART.test(latexFile) ? [latexFile] : []
+    );
+    if (reported) {
+        const existing = projectTexFile(reported, files);
+        const file = existing ?? withoutLeadingSlash(reported);
         return {
-            file: named,
-            place: included.find((entry) => entry.file === named)?.place,
+            file,
+            exists: existing !== undefined,
+            place: sources.flatMap((source) =>
+                Array.from(source.text.matchAll(INCLUDED_FILE)).flatMap(
+                    (match) =>
+                        projectTexFile(match[1], [file])
+                            ? [placeOf(source, match.index)]
+                            : []
+                )
+            )[0],
         };
     }
     const distinct = new Set(included.map((entry) => entry.file));
@@ -1118,7 +1295,26 @@ export function detectLatexHints({
     }
     const messages = latexMessages(errors);
     const failed = messages.length > 0;
+    // GH-408: преамбула ниже текста: без неё не работает ничего выше, и советы
+    // про окружения и пакеты были бы ложными
+    const lowPreamble = preambleBelowText(sources, errors);
+    if (lowPreamble) {
+        return [lowPreamble];
+    }
     const hints: LatexHint[] = [];
+    const ownPreamble = hasOwnPreamble(segments);
+    // GH-387, GH-396: сервер называет неизвестную команду: пакет или опечатка
+    const inPaths = commandsInLocalPaths(sources);
+    const unknownCommands = undefinedCommands(messages).filter(
+        (command) => !inPaths.has(command)
+    );
+    const packageHint = commandPackageMissing(
+        sources,
+        unknownCommands,
+        header,
+        ownPreamble
+    );
+    const typos = commandTypos(sources, unknownCommands);
 
     // GH-328: кириллица без T2A даёт сотни ошибок, поэтому её подсказка первая
     const unicode = unicodeCharacters(messages);
@@ -1141,10 +1337,41 @@ export function detectLatexHints({
         });
     }
 
-    if (has(messages, /\\usepackage before \\documentclass/)) {
+    // GH-424: пустая строка в \geometry{…}: TeX читает её как \par и печатает ключи
+    const setupBlank = has(messages, /keyval Error: \\par\b/)
+        ? blankLineInSetup(sources)
+        : null;
+    if (documentclassMissing(sources, messages)) {
+        hints.push({
+            kind: 'missing_documentclass',
+            fix: 'add_documentclass',
+        });
+    } else if (has(messages, /\\usepackage before \\documentclass/)) {
         hints.push({ kind: 'package_without_preamble' });
-    } else if (has(messages, /Missing \\begin\{document\}/)) {
-        hints.push({ kind: 'text_before_begin_document' });
+    } else if (setupBlank) {
+        hints.push(setupBlank);
+    } else if (has(messages, MISSING_BEGIN_DOCUMENT)) {
+        const [place] = errorPlaces(errors, MISSING_BEGIN_DOCUMENT);
+        // GH-408: текстом стал аргумент неизвестной команды: называем её
+        const unknown = place
+            ? unknownCommandBefore(sources, errors, place)
+            : null;
+        if (!unknown) {
+            hints.push({
+                kind: 'text_before_begin_document',
+                ...(place && headerTextBlock(sources, place)
+                    ? { fix: 'move_text_below_header' as const }
+                    : {}),
+                ...(place ?? {}),
+            });
+        } else if (
+            packageHint?.command !== unknown.command &&
+            !typos?.replacements?.some(
+                ({ from }) => `\\${from}` === unknown.command
+            )
+        ) {
+            hints.push({ kind: 'unknown_command_in_preamble', ...unknown });
+        }
     }
 
     if (has(messages, /Can be used only in preamble/)) {
@@ -1157,7 +1384,7 @@ export function detectLatexHints({
             included
                 ? {
                       kind: 'full_document_input',
-                      fix: 'open_file',
+                      ...(included.exists ? { fix: 'open_file' as const } : {}),
                       file: included.file,
                       ...(included.place ?? {}),
                   }
@@ -1277,6 +1504,10 @@ export function detectLatexHints({
         });
     }
 
+    // GH-416: с T2A или inputenc без fontspec XeLaTeX теряет русские буквы
+    const writtenForPdflatex =
+        sources.some((source) => PDFLATEX_ENCODING.test(source.text)) &&
+        !sources.some((source) => FONTSPEC_USED.test(source.text));
     const otherCharacters = unicode.filter((char) => !CYRILLIC.test(char));
     if (compiler !== 'xelatex' && otherCharacters.length > 0) {
         const pattern = new RegExp(
@@ -1297,6 +1528,7 @@ export function detectLatexHints({
                 : {}),
             chars: otherCharacters,
             ...(unknownChars.length ? { unknownChars } : {}),
+            ...(writtenForPdflatex ? { writtenForPdflatex } : {}),
             ...(firstMatch(textSources(segments), pattern) ?? {}),
         });
     }
@@ -1446,21 +1678,9 @@ export function detectLatexHints({
             line: localPath.line,
         });
     }
-    // GH-387, GH-396: сервер называет неизвестную команду: пакет или опечатка
-    const inPaths = commandsInLocalPaths(sources);
-    const unknownCommands = undefinedCommands(messages).filter(
-        (command) => !inPaths.has(command)
-    );
-    const packageHint = commandPackageMissing(
-        sources,
-        unknownCommands,
-        header,
-        hasOwnPreamble(segments)
-    );
     if (packageHint) {
         hints.push(packageHint);
     }
-    const typos = commandTypos(sources, unknownCommands);
     if (typos) {
         hints.push(typos);
     }
@@ -1491,12 +1711,6 @@ export function detectLatexHints({
                 error.code === CompileError.LATEX_ERROR &&
                 /t2aenc\./.test(error.payload.latexFile ?? '')
         );
-        const fontspecUsed = sources.some((source) =>
-            FONTSPEC_USED.test(source.text)
-        );
-        const forPdflatex = sources.some((source) =>
-            PDFLATEX_ENCODING.test(source.text)
-        );
         // GH-389: символа не кириллицы нет в шрифте: какой, где и чем заменить
         const glyphs = missingGlyphs(messages);
         if (glyphs.length > 0) {
@@ -1518,7 +1732,7 @@ export function detectLatexHints({
                 ) ?? {}),
             });
         }
-        if (!fontspecUsed && forPdflatex && (fonts.length > 0 || t2aBroken)) {
+        if (writtenForPdflatex && (fonts.length > 0 || t2aBroken)) {
             hints.push({ kind: 'back_to_pdflatex', fix: 'use_pdflatex' });
         } else if (fonts.length > 0) {
             hints.push({
@@ -1586,22 +1800,37 @@ export function detectLatexHints({
     if (openDollar) {
         hints.push({ kind: 'unclosed_math', ...openDollar });
     }
-    // GH-379: \tag работает только в выключной формуле, и совет обернуть в $…$ не помогал
-    const misplacedTag = has(messages, /\\tag not allowed here/)
-        ? (tagOutsideDisplay(sources) ??
-          firstMatch(sources, /\\tag\*?\s*\{/) ??
-          {})
-        : null;
-    if (misplacedTag) {
-        hints.push({ kind: 'tag_outside_display', ...misplacedTag });
+    // GH-424: незакрытая \[ тянется до конца документа и ломает всё ниже
+    const openBrackets = mathErrors ? unclosedBrackets(sources) : [];
+    if (openBrackets.length > 0) {
+        hints.push({
+            kind: 'unclosed_display_math',
+            fix: 'close_display_math',
+            ...openBrackets[0],
+            lines: openBrackets,
+        });
     }
-    if (!openDollar && !misplacedTag && has(messages, MATH_MODE_ERROR)) {
+    // GH-379: \tag работает только в выключной формуле, и совет обернуть в $…$ не помогал
+    const misplacedTags = misplacedTagHints(sources, errors);
+    hints.push(...misplacedTags);
+    if (
+        !openDollar &&
+        openBrackets.length === 0 &&
+        misplacedTags.length === 0 &&
+        has(messages, MATH_MODE_ERROR)
+    ) {
+        const errorLines = mathModeErrorLines(errors);
         const found =
-            mathInText(sources) ??
-            underscoreInText(sources, mathModeErrorLines(errors));
+            mathInText(sources, errorLines) ??
+            underscoreInText(sources, errorLines);
         if (found) {
             hints.push(found);
         }
+    }
+    // GH-408: \\ в начале абзаца: заканчивать там нечего
+    const lineBreak = lineBreakWithoutLine(sources, errors);
+    if (lineBreak) {
+        hints.push(lineBreak);
     }
 
     // GH-375: пустая строка внутри формулы даёт каскад ошибок без пояснения
@@ -1834,7 +2063,8 @@ const MATH_ONLY_COMMANDS = new Set(
         'Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega ' +
         'rightarrow leftarrow Rightarrow Leftarrow leftrightarrow Leftrightarrow to mapsto ' +
         'in notin subset subseteq supset cup cap forall exists mathbb mathcal mathrm ' +
-        'mathbf mathit vec hat bar dot ddot overline cdots ddots ' +
+        'overset underset oplus ominus otimes ' +
+        'mathbf mathit mathsf mathtt mathfrak mathscr vec hat bar dot ddot overline cdots ddots ' +
         'lim log ln sin cos tan exp max min'
     ).split(' ')
 );
@@ -1888,34 +2118,37 @@ function macroDefinitions(code: string): MacroDefinition[] {
     });
 }
 
-/** Первая команда формулы вне формул: с косой и смещением, или null */
-function mathCommandOutsideMath(
+/**
+ * Команды, чей аргумент сам формула: \ensuremath, и GH-416: \chemfig и \ce,
+ * у них атомы и подписи над стрелками печатаются в режиме формул
+ */
+const MATH_ARGUMENT =
+    /\\(?:ensuremath|chemfig|ce|pu)(?![A-Za-z@])\*?\s*(?:\[[^\]]*\]\s*)*\{/g;
+
+/** Команды формул вне формул: с косой и смещением, по порядку */
+function mathCommandsOutsideMath(
     code: string,
     skip: [number, number][],
     withScripts: boolean
-): { command: string; at: number } | null {
-    // \ensuremath сам ставит формулу: его аргумент уже в ней
-    const ensured = Array.from(
-        code.matchAll(/\\ensuremath\s*\{/g),
+): { command: string; at: number }[] {
+    const inMath = Array.from(
+        code.matchAll(MATH_ARGUMENT),
         (match): [number, number] => [
             match.index,
             groupEnd(code, match.index + match[0].length - 1) + 1 ||
                 code.length,
         ]
     );
-    const ranges = [...mathRanges(code), ...skip, ...ensured];
-    const inRange = (at: number) =>
-        ranges.some(([from, to]) => at >= from && at < to);
+    const inRange = rangeTest([...mathRanges(code), ...skip, ...inMath]);
     const token = withScripts ? /\\([A-Za-z]+)|[\^_]/g : /\\([A-Za-z]+)/g;
-    for (const match of code.matchAll(token)) {
-        if (inRange(match.index) || !isLineBreakAt(code, match.index)) {
-            continue;
-        }
-        if (!match[1] || MATH_ONLY_COMMANDS.has(match[1])) {
-            return { command: match[0], at: match.index };
-        }
-    }
-    return null;
+    return Array.from(code.matchAll(token))
+        .filter(
+            (match) =>
+                (!match[1] || MATH_ONLY_COMMANDS.has(match[1])) &&
+                !inRange(match.index) &&
+                isLineBreakAt(code, match.index)
+        )
+        .map((match) => ({ command: match[0], at: match.index }));
 }
 
 /** Где в коде определения макросов: там команды формул не в тексте */
@@ -1944,15 +2177,22 @@ function usedInText(sources: LatexSource[], command: string): boolean {
  * теле своего макроса, который потом стоит в тексте: такой макрос чинит
  * \ensuremath. Иначе показываем саму команду в тексте
  */
-function mathInText(sources: LatexSource[]): LatexHint | null {
+function mathInText(
+    sources: LatexSource[],
+    errorLines: Map<number, number[]>
+): LatexHint | null {
     const broken = sources.flatMap((source) =>
         macroDefinitions(source.text)
-            .filter((definition) =>
-                mathCommandOutsideMath(
-                    source.text.slice(definition.bodyStart, definition.bodyEnd),
-                    [],
-                    true
-                )
+            .filter(
+                (definition) =>
+                    mathCommandsOutsideMath(
+                        source.text.slice(
+                            definition.bodyStart,
+                            definition.bodyEnd
+                        ),
+                        [],
+                        true
+                    ).length > 0
             )
             .filter((definition) => usedInText(sources, definition.command))
             .map((definition) => ({ definition, source }))
@@ -1966,21 +2206,62 @@ function mathInText(sources: LatexSource[]): LatexHint | null {
             ...placeOf(first.source, first.definition.at),
         };
     }
-    for (const source of sources) {
-        const found = mathCommandOutsideMath(
-            source.text,
-            definitionRanges(source),
-            false
-        );
-        if (found) {
-            return {
-                kind: 'math_command_in_text',
-                command: found.command,
-                ...placeOf(source, found.at),
-            };
-        }
+    const found = nearestToErrors(
+        sources,
+        sources.flatMap((source) =>
+            mathCommandsOutsideMath(
+                source.text,
+                definitionRanges(source),
+                false
+            ).map(({ command, at }) => ({ command, ...placeOf(source, at) }))
+        ),
+        errorLines
+    );
+    return found ? { kind: 'math_command_in_text', ...found } : null;
+}
+
+/**
+ * GH-416: из найденных мест то, что дало ошибку: в абзаце до её строки, а в
+ * таблице или frame, где TeX читает тело целиком, ближайшее выше. Место ниже
+ * всех ошибок причиной быть не может. Строк в логе нет: первое
+ */
+function nearestToErrors<T extends CodePlace>(
+    sources: LatexSource[],
+    found: T[],
+    errorLines: Map<number, number[]>
+): T | undefined {
+    if (errorLines.size === 0) {
+        return found[0];
     }
-    return null;
+    const spans = sources.flatMap((source) => {
+        const rawLines = source.raw.split('\n');
+        return (errorLines.get(source.index + 1) ?? []).map((line) => ({
+            segment: source.index + 1,
+            from: paragraphUpTo(rawLines, line)[0],
+            to: line,
+        }));
+    });
+    return (
+        found.find(({ segment, line }) =>
+            spans.some(
+                (span) =>
+                    span.segment === segment &&
+                    line >= span.from &&
+                    line <= span.to
+            )
+        ) ??
+        spans
+            .map((span) =>
+                found
+                    .filter(
+                        ({ segment, line }) =>
+                            segment < span.segment ||
+                            (segment === span.segment && line <= span.to)
+                    )
+                    .pop()
+            )
+            .find(Boolean)
+    );
 }
 
 /** GH-375: первый незакрытый $ в сегментах: место знака */
@@ -2089,34 +2370,21 @@ function textUnderscores(code: string): number[] {
         .filter((at) => isLineBreakAt(code, at) && !skipped(at));
 }
 
-/** Ошибки, которые даёт _ в тексте: TeX открывает формулу, и команды текста в ней не работают */
-const MATH_MODE_ERROR = /Missing \$ inserted|invalid in math mode/;
-
 /**
- * GH-375: где TeX нашёл такие ошибки: строки по номеру сегмента, с единицы,
- * как у подсказок (сервер считает строки сегмента с нуля). Ошибки в файлах
- * проекта и без места не в счёт: _ тогда не в сегментах
+ * Ошибки, которые даёт _ или команда формулы в тексте: TeX открывает формулу, и
+ * команды текста в ней не работают. GH-416: о \mathrm и других шрифтах формул
+ * он говорит «allowed only in math mode»
  */
+const MATH_MODE_ERROR =
+    /Missing \$ inserted|invalid in math mode|allowed only in math mode/;
+
+/** GH-375: строки таких ошибок по номеру сегмента: _ в файлах проекта не в сегментах */
 function mathModeErrorLines(
     errors: CompileErrorResult[]
 ): Map<number, number[]> {
     const lines = new Map<number, number[]>();
-    for (const error of errors) {
-        const { segmentId, line, latexFile } = error.payload;
-        const message =
-            (error.payload as unknown as Partial<LatexErrorPayload>)
-                .latexErrorMessage ?? '';
-        if (
-            error.code !== CompileError.LATEX_ERROR ||
-            latexFile ||
-            segmentId == null ||
-            line == null ||
-            !Number.isFinite(+line) ||
-            !MATH_MODE_ERROR.test(message)
-        ) {
-            continue;
-        }
-        lines.set(segmentId, [...(lines.get(segmentId) ?? []), +line + 1]);
+    for (const { segment, line } of errorPlaces(errors, MATH_MODE_ERROR)) {
+        lines.set(segment, [...(lines.get(segment) ?? []), line]);
     }
     return lines;
 }
@@ -2200,26 +2468,18 @@ const DISPLAY_MATH_ENVIRONMENT =
     /\\begin\s*\{((?:equation|align|gather|multline|flalign|alignat|eqnarray|displaymath)\*?)\}([\s\S]*?)\\end\s*\{\1\}/g;
 const BLANK_LINE = /\n[ \t]*(?=\n)/g;
 
-/** Тела \[…\]. \\[2pt] это перенос строки с отступом, а не начало формулы */
+/**
+ * Тела \[…\]. GH-424: у незакрытой \[ тела нет, а следующая формула
+ * начинается со своей \[: иначе весь текст между ними казался формулой
+ */
 function displayBracketBodies(code: string): { start: number; body: string }[] {
-    const bodies: { start: number; body: string }[] = [];
-    let at = code.indexOf('\\[');
-    while (at >= 0) {
-        if (!isLineBreakAt(code, at)) {
-            at = code.indexOf('\\[', at + 1);
-            continue;
-        }
-        let end = code.indexOf('\\]', at + 2);
-        while (end >= 0 && !isLineBreakAt(code, end)) {
-            end = code.indexOf('\\]', end + 1);
-        }
-        if (end < 0) {
-            break;
-        }
-        bodies.push({ start: at + 2, body: code.slice(at + 2, end) });
-        at = code.indexOf('\\[', end + 2);
-    }
-    return bodies;
+    const brackets = displayBrackets(code);
+    return brackets.flatMap(({ at, opens }, index) => {
+        const next = brackets[index + 1];
+        return opens && next && !next.opens
+            ? [{ start: at + 2, body: code.slice(at + 2, next.at) }]
+            : [];
+    });
 }
 
 /** Выключные формулы: тела окружений формул и \[…\] */
@@ -2253,24 +2513,163 @@ function blankLinesInMath(
         .sort((a, b) => a.at - b.at);
 }
 
-/** GH-379: первый \tag вне выключной формулы, там он и ломает сборку */
-function tagOutsideDisplay(
-    sources: LatexSource[]
-): { segment: number; line: number } | null {
-    for (const source of sources) {
-        const display = rangeTest(
-            displayMathBodies(source.text).map(({ start, body }) => [
-                start,
-                start + body.length,
-            ])
-        );
-        for (const match of source.text.matchAll(/\\tag\*?\s*\{/g)) {
-            if (!display(match.index)) {
-                return placeOf(source, match.index);
-            }
+const TAG_NOT_ALLOWED = /\\tag not allowed here/;
+const TAG = /\\tag\*?\s*\{/g;
+
+/** Лежит ли точка в выключной формуле */
+const inDisplayMath = (code: string) =>
+    rangeTest(
+        displayMathBodies(code).map(({ start, body }) => [
+            start,
+            start + body.length,
+        ])
+    );
+
+/** GH-379: \tag вне выключной формулы, там он и ломает сборку */
+function tagsOutsideDisplay(sources: LatexSource[]): CodePlace[] {
+    return sources.flatMap((source) => {
+        const display = inDisplayMath(source.text);
+        return Array.from(source.text.matchAll(TAG))
+            .filter((match) => !display(match.index))
+            .map((match) => placeOf(source, match.index));
+    });
+}
+
+/** GH-416: части формулы: номер у них общий с формулой, и \tag внутри запрещён */
+const TAGLESS_ENVIRONMENTS = new Set([
+    'aligned',
+    'alignedat',
+    'gathered',
+    'split',
+    'multlined',
+]);
+
+interface InnerTag {
+    at: number;
+    end: number;
+    environment: string;
+    /** Конец \end{…} внешнего из таких окружений: \tag ставят сразу за ним */
+    after: number;
+    /** \tag в формуле один: второй номер после выноса дал бы новую ошибку */
+    single: boolean;
+}
+
+/** GH-416: \tag внутри aligned, split и похожих окружений выключной формулы */
+function innerTags(code: string): InnerTag[] {
+    const tags = Array.from(code.matchAll(TAG), (match) => match.index);
+    if (tags.length === 0) {
+        return [];
+    }
+    const outer: { environment: string; from: number; to: number }[] = [];
+    const open: { environment: string; at: number }[] = [];
+    for (const token of code.matchAll(ENVIRONMENT_TOKEN)) {
+        const environment = token[2].trim();
+        if (!TAGLESS_ENVIRONMENTS.has(environment)) {
+            continue;
+        }
+        if (token[1] === 'begin') {
+            open.push({ environment, at: token.index });
+            continue;
+        }
+        const opened = open.pop();
+        if (opened && open.length === 0) {
+            outer.push({
+                environment: opened.environment,
+                from: opened.at,
+                to: token.index + token[0].length,
+            });
         }
     }
-    return null;
+    const formulas = displayMathBodies(code);
+    return tags.flatMap((at) => {
+        const inner = outer.find(({ from, to }) => at >= from && at < to);
+        const formula = formulas.find(
+            ({ start, body }) => at >= start && at < start + body.length
+        );
+        const close = groupEnd(code, code.indexOf('{', at));
+        if (!inner || !formula || close < 0) {
+            return [];
+        }
+        const { start, body } = formula;
+        return [
+            {
+                at,
+                end: close + 1,
+                environment: inner.environment,
+                after: inner.to,
+                single:
+                    tags.filter(
+                        (tag) => tag >= start && tag < start + body.length
+                    ).length === 1,
+            },
+        ];
+    });
+}
+
+/**
+ * GH-379, GH-416: «\tag not allowed here»: \tag в тексте и строчной формуле или
+ * внутри aligned. Из нескольких берём тот, что на строке ошибки. Ни одного не
+ * нашли: показываем строку из лога, а не первый \tag, он может стоять верно
+ */
+function misplacedTagHints(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint[] {
+    if (!has(latexMessages(errors), TAG_NOT_ALLOWED)) {
+        return [];
+    }
+    const places = errorPlaces(errors, TAG_NOT_ALLOWED);
+    const nearest = <T extends CodePlace>(found: T[]): T | undefined =>
+        found.find((tag) =>
+            places.some(
+                ({ segment, line }) =>
+                    segment === tag.segment && line === tag.line
+            )
+        ) ?? found[0];
+    const inner = nearest(
+        sources.flatMap((source) =>
+            innerTags(source.text).map((tag) => ({
+                ...tag,
+                ...placeOf(source, tag.at),
+            }))
+        )
+    );
+    const outside = nearest(tagsOutsideDisplay(sources));
+    if (!inner && !outside) {
+        return [{ kind: 'tag_outside_display', ...(places[0] ?? {}) }];
+    }
+    return [
+        ...(outside
+            ? [{ kind: 'tag_outside_display' as const, ...outside }]
+            : []),
+        ...(inner
+            ? [
+                  {
+                      kind: 'tag_in_inner_environment' as const,
+                      ...(inner.single ? { fix: 'move_tag_out' as const } : {}),
+                      environment: inner.environment,
+                      segment: inner.segment,
+                      line: inner.line,
+                  },
+              ]
+            : []),
+    ];
+}
+
+/** Исправление GH-416: единственный \tag формулы выходит из aligned сразу за \end */
+export function moveTagsOut(text: string): string {
+    return innerTags(latexCode(text))
+        .filter(({ single }) => single)
+        .sort((a, b) => b.at - a.at)
+        .reduce((result, { at, end, after }) => {
+            const before = result.slice(0, at).replace(/[ \t]+$/, '');
+            return (
+                before +
+                result.slice(end, after) +
+                ` ${result.slice(at, end)}` +
+                result.slice(after)
+            );
+        }, text);
 }
 
 /** GH-375: первая пустая строка в формуле: её место */
@@ -2287,15 +2686,21 @@ function blankLineInMath(
 }
 
 /** Исправление GH-375: пустые строки внутри формул убираются */
-export function removeBlankLinesInMath(text: string): string {
-    return [...blankLinesInMath(latexCode(text), text)]
+export const removeBlankLinesInMath = (text: string): string =>
+    withoutRanges(text, blankLinesInMath(latexCode(text), text));
+
+/** Текст без этих кусков: они идут по порядку и не пересекаются */
+const withoutRanges = (
+    text: string,
+    ranges: { at: number; end: number }[]
+): string =>
+    [...ranges]
         .reverse()
         .reduce(
-            (result, blank) =>
-                `${result.slice(0, blank.at)}${result.slice(blank.end)}`,
+            (result, { at, end }) =>
+                `${result.slice(0, at)}${result.slice(end)}`,
             text
         );
-}
 
 /** Строка пакета для раскраски таблиц, если xcolor не подключён */
 export const XCOLOR_TABLE_LINE = '\\usepackage[table]{xcolor}';
@@ -3425,6 +3830,414 @@ export function insertBeforeBeginDocument(
 }
 
 /* ------------------------------------------------------------------ */
+/* GH-424, GH-408: преамбула: пустые строки, нет класса, текст в ней   */
+/* ------------------------------------------------------------------ */
+
+const MISSING_BEGIN_DOCUMENT = /Missing \\begin\{document\}/;
+const BEGIN_DOCUMENT = /\\begin\s*\{document\}/;
+const DOCUMENT_CLASS = /\\document(?:class|style)(?![A-Za-z@])/;
+
+/** Команды, которые разбирают свои ключи пакетом keyval: \par в них ошибка */
+const SETUP_COMMAND =
+    /\\(geometry|newgeometry|hypersetup|lstset|captionsetup)\s*\{/g;
+
+/** GH-424: пустые строки в \geometry{…}; строка из одного комментария TeX не мешает */
+function blankLinesInSetup(
+    code: string,
+    raw: string
+): { command: string; at: number; end: number }[] {
+    return Array.from(code.matchAll(SETUP_COMMAND)).flatMap((match) => {
+        const open = match.index + match[0].length - 1;
+        const close = groupEnd(code, open);
+        return close < 0
+            ? []
+            : Array.from(
+                  code.slice(open + 1, close).matchAll(BLANK_LINE),
+                  (blank) => ({
+                      command: `\\${match[1]}`,
+                      at: open + 1 + blank.index,
+                      end: open + 1 + blank.index + blank[0].length,
+                  })
+              ).filter(({ at, end }) => raw.slice(at, end).trim() === '');
+    });
+}
+
+function blankLineInSetup(sources: LatexSource[]): LatexHint | null {
+    for (const source of sources) {
+        const [first] = blankLinesInSetup(source.text, source.raw);
+        if (first) {
+            return {
+                kind: 'blank_line_in_setup',
+                fix: 'remove_blank_lines_in_setup',
+                command: first.command,
+                ...placeOf(source, first.at + 1),
+            };
+        }
+    }
+    return null;
+}
+
+/** Исправление GH-424: пустые строки внутри \geometry{…} убираются */
+export const removeBlankLinesInSetup = (text: string): string =>
+    withoutRanges(text, blankLinesInSetup(latexCode(text), text));
+
+/**
+ * GH-424: преамбула своя, а \documentclass в ней нет. Подключить её мог и файл
+ * через \input, поэтому верим ошибке: класс не загружен
+ */
+const documentclassMissing = (
+    sources: LatexSource[],
+    messages: string[]
+): boolean =>
+    has(
+        messages,
+        /\\usepackage before \\documentclass|font size command \\normalsize is not defined/
+    ) &&
+    sources.some((source) => BEGIN_DOCUMENT.test(source.text)) &&
+    !sources.some((source) => DOCUMENT_CLASS.test(source.text));
+
+/** Исправление GH-424: \documentclass в начало, такой же, как в шапке сервера */
+export function addDocumentclass(
+    segments: Segment[],
+    header: string
+): { index: number; text: string } | null {
+    const index = segments.findIndex((segment) => segment.type === 'latex');
+    if (index < 0) {
+        return null;
+    }
+    const line =
+        /\\documentclass\s*(?:\[[^\]]*\])?\s*\{[^}]*\}/.exec(header)?.[0] ??
+        '\\documentclass{article}';
+    return { index, text: `${line}\n${segments[index].text}` };
+}
+
+/** Где кончаются аргументы команды: [параметры] и {группы} сразу за ней */
+function argumentsEnd(code: string, from: number): number {
+    let at = from;
+    for (;;) {
+        const gap = /^[ \t]*(?:\n[ \t]*)?/.exec(code.slice(at))?.[0] ?? '';
+        const open = at + gap.length;
+        const close =
+            code[open] === '{'
+                ? groupEnd(code, open)
+                : code[open] === '['
+                  ? code.indexOf(']', open)
+                  : -1;
+        if (close < 0) {
+            return at;
+        }
+        at = close + 1;
+    }
+}
+
+/**
+ * GH-408: неизвестная команда преамбулы, в аргументах которой TeX и нашёл
+ * «текст до \begin{document}»: \issuenum{1} без класса, где она описана
+ */
+function unknownCommandBefore(
+    sources: LatexSource[],
+    errors: CompileErrorResult[],
+    place: CodePlace
+): (CodePlace & { command: string }) | null {
+    const source = sources.find(({ index }) => index + 1 === place.segment);
+    if (!source) {
+        return null;
+    }
+    for (const command of undefinedCommands(latexMessages(errors))) {
+        const use = new RegExp(
+            String.raw`\\${escapeRegExp(command)}(?![A-Za-z@])`,
+            'g'
+        );
+        for (const match of source.text.matchAll(use)) {
+            const end = argumentsEnd(
+                source.text,
+                match.index + match[0].length
+            );
+            if (
+                lineAt(source, match.index) <= place.line &&
+                lineAt(source, end) >= place.line
+            ) {
+                return {
+                    command: `\\${command}`,
+                    ...placeOf(source, match.index),
+                };
+            }
+        }
+    }
+    return null;
+}
+
+/**
+ * Строка текста документа, а не настройка преамбулы: обычный текст или команда,
+ * которая что-то печатает. Незнакомую команду считаем настройкой: переносить её
+ * вниз нельзя
+ */
+const BODY_LINE =
+    /^(?:[^\\{}[\]%&#]|\\(?:begin|end|(?:sub)*section|chapter|part|(?:sub)?paragraph|text[a-z]+|emph|underline|includegraphics|caption|label|ref|cite|maketitle|tableofcontents|noindent|indent|par|centering|item|footnote|newpage|clearpage|(?:small|med|big)skip|[vh]space|hfill|today|LaTeX|TeX)(?![A-Za-z@])|\\[[($%&_#])/;
+
+interface HeaderText {
+    index: number;
+    from: number;
+    to: number;
+}
+
+/**
+ * GH-408: текст в карточке заголовка, то есть в сегменте, который кончается на
+ * \begin{document}: строки подряд от места ошибки до следующей настройки. null,
+ * если карточка не заголовок или кусок не отделить: скобки или окружения в нём
+ * не сходятся
+ */
+function headerTextBlock(
+    sources: LatexSource[],
+    place: CodePlace
+): HeaderText | null {
+    const source = sources.find(({ index }) => index + 1 === place.segment);
+    const begin = source && BEGIN_DOCUMENT.exec(source.text);
+    if (
+        !source ||
+        !begin ||
+        source.text.slice(begin.index + begin[0].length).trim()
+    ) {
+        return null;
+    }
+    const from = source.lineStarts[place.line - 1] ?? source.text.length;
+    let to = from;
+    for (const start of source.lineStarts.slice(place.line - 1)) {
+        const next = source.text.indexOf('\n', start);
+        const end = next < 0 ? source.text.length : next + 1;
+        const line = source.text.slice(start, end).trim();
+        if (end > begin.index || (line && !BODY_LINE.test(line))) {
+            break;
+        }
+        if (line) {
+            to = end;
+        }
+    }
+    const block = source.text.slice(from, to);
+    const count = (kind: string) =>
+        Array.from(block.matchAll(ENVIRONMENT_TOKEN)).filter(
+            (token) => token[1] === kind
+        ).length;
+    return to > from &&
+        openBraces(block) === 0 &&
+        count('begin') === count('end')
+        ? { index: source.index, from, to }
+        : null;
+}
+
+/** Исправление GH-408: заголовок без текста и сам текст, которому место ниже */
+export function takeHeaderText(
+    segments: Segment[],
+    place: CodePlace
+): { index: number; header: string; text: string } | null {
+    const block = headerTextBlock(latexSources(segments), place);
+    if (!block) {
+        return null;
+    }
+    const { text } = segments[block.index];
+    return {
+        index: block.index,
+        header: text.slice(0, block.from) + text.slice(block.to),
+        text: text.slice(block.from, block.to).trim(),
+    };
+}
+
+/**
+ * GH-408: \documentclass стоит ниже текста: сегмент с преамбулой сдвинули вниз
+ * или документ вставили под картинкой. Верим месту ошибки: она выше класса
+ */
+function preambleBelowText(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint | null {
+    const [text] = errorPlaces(errors, MISSING_BEGIN_DOCUMENT);
+    const own = firstMatch(sources, DOCUMENT_CLASS);
+    if (
+        !text ||
+        !own ||
+        text.segment > own.segment ||
+        (text.segment === own.segment && text.line >= own.line)
+    ) {
+        return null;
+    }
+    const source = sources.find(({ index }) => index + 1 === own.segment);
+    return {
+        kind: 'preamble_below_text',
+        ...(source && cutPreamble(source.raw)
+            ? { fix: 'move_preamble_up' as const }
+            : {}),
+        ...own,
+    };
+}
+
+/**
+ * Исправление GH-408: преамбула до \begin{document} отдельно, остальное на
+ * месте. Целиком сегмент наверх не едет: в нём бывает и \end{document}, тогда
+ * всё, что стояло выше, оказалось бы после конца документа и пропало из PDF
+ */
+export function cutPreamble(
+    text: string
+): { preamble: string; rest: string } | null {
+    const code = latexCode(text);
+    const start = DOCUMENT_CLASS.exec(code);
+    const begin = start && BEGIN_DOCUMENT.exec(code.slice(start.index));
+    if (!start || !begin) {
+        return null;
+    }
+    const lineStart = code.lastIndexOf('\n', start.index) + 1;
+    const from = !code.slice(0, start.index).trim()
+        ? 0
+        : code.slice(lineStart, start.index).trim()
+          ? start.index
+          : lineStart;
+    const to = start.index + begin.index + begin[0].length;
+    return {
+        preamble: text.slice(from, to),
+        rest: `${text.slice(0, from)}${text.slice(to)}`.replace(
+            /^\s*\n|\s+$/g,
+            ''
+        ),
+    };
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-408: \\ в начале абзаца                                         */
+/* ------------------------------------------------------------------ */
+
+const NO_LINE_TO_END = /There's no line here to end/;
+const LINE_BREAK = /\\\\\*?(?:[ \t]*\[([^\]\n]*)\])?|\\newline(?![A-Za-z@])/g;
+
+/** Команды, которые сами ничего не печатают: абзац с них не начинается */
+const SILENT_COMMAND = new RegExp(
+    `(?:${[
+        String.raw`\\(?:label|vspace\*?|index|pagestyle|thispagestyle)\s*\{[^{}]*\}`,
+        String.raw`\\(?:(?:small|med|big)skip|centering|raggedright|raggedleft)`,
+        LINE_BREAK.source,
+    ].join('|')})\\s*$`
+);
+
+/** Начало окружения, пункт, заголовок: сразу после них абзаца ещё нет */
+const PARAGRAPH_START = new RegExp(
+    `(?:${[
+        String.raw`\\(?:begin|end)\s*\{(?!(?:equation|align|gather|multline|flalign|alignat|eqnarray|displaymath|math)\*?\})[^{}]*\}(?:\s*(?:\[[^\]]*\]|\{[^{}]*\}))*`,
+        String.raw`\\item\s*(?:\[[^\]]*\])?`,
+        String.raw`\\(?:(?:sub)*section|chapter|part|(?:sub)?paragraph)\*?\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}`,
+        String.raw`\\(?:maketitle|tableofcontents|newpage|clearpage|pagebreak|par)`,
+    ].join('|')})$`
+);
+
+/** Ближе этого к \\ и стоит начало абзаца: весь документ не перечитываем */
+const PARAGRAPH_LOOKBACK = 400;
+
+/** Начался ли к этому месту абзац. Строка из одного комментария его не кончает */
+function beforeParagraph(source: LatexSource, at: number): boolean {
+    const from = Math.max(0, at - PARAGRAPH_LOOKBACK);
+    let before = source.text.slice(from, at).trimEnd();
+    for (
+        let silent = SILENT_COMMAND.exec(before);
+        silent;
+        silent = SILENT_COMMAND.exec(before)
+    ) {
+        before = before.slice(0, silent.index).trimEnd();
+    }
+    return (
+        before === '' ||
+        /\n[ \t]*\n/.test(source.raw.slice(from + before.length, at)) ||
+        PARAGRAPH_START.test(before)
+    );
+}
+
+/**
+ * \\ в начале абзаца на строке ошибки или чуть выше: за \\ TeX ищет * и [ и
+ * говорит об ошибке уже на следующей строке. \\ в таблицах и формулах не в счёт
+ */
+function breaksWithoutLine(
+    source: LatexSource,
+    lines: readonly number[]
+): { at: number; end: number; command: string }[] {
+    const skipped = rangeTest([
+        ...tableRanges(source.text),
+        ...mathRanges(source.text),
+    ]);
+    return Array.from(source.text.matchAll(LINE_BREAK)).flatMap((match) => {
+        const at = match.index;
+        const line = lineAt(source, at);
+        if (
+            skipped(at) ||
+            !lines.some((error) => line <= error && line >= error - 2) ||
+            !beforeParagraph(source, at)
+        ) {
+            return [];
+        }
+        // скобка без длины это текст, а не отступ: его не трогаем
+        const skip = match[1] === undefined || DIMENSION.test(match[1]);
+        const length = skip
+            ? match[0].length
+            : match[0].length - `[${match[1]}]`.length;
+        return [
+            {
+                at,
+                end: at + length,
+                command: match[0].startsWith('\\\\') ? '\\\\' : '\\newline',
+            },
+        ];
+    });
+}
+
+function lineBreakWithoutLine(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint | null {
+    if (!has(latexMessages(errors), NO_LINE_TO_END)) {
+        return null;
+    }
+    const places = errorPlaces(errors, NO_LINE_TO_END);
+    const found = sources.flatMap((source) =>
+        breaksWithoutLine(
+            source,
+            places
+                .filter(({ segment }) => segment === source.index + 1)
+                .map(({ line }) => line)
+        ).map(({ at, command }) => ({ command, ...placeOf(source, at) }))
+    );
+    const [first] = found;
+    return first
+        ? {
+              kind: 'line_break_without_line',
+              fix: 'remove_line_break',
+              ...first,
+              lines: found.map(({ segment, line }) => ({ segment, line })),
+          }
+        : {
+              kind: 'line_break_without_line',
+              command: '\\\\',
+              ...(places[0] ?? {}),
+          };
+}
+
+/** Исправление GH-408: \\ в начале абзаца на этих строках убирается, пустая строка от него тоже */
+export function removeLineBreaks(
+    text: string,
+    lines: readonly number[]
+): string {
+    const source = sourceOf(0, text);
+    return withoutRanges(
+        text,
+        breaksWithoutLine(source, lines)
+            .filter(({ at }) => lines.includes(lineAt(source, at)))
+            .map(({ at, end }) => {
+                const start = text.lastIndexOf('\n', at - 1) + 1;
+                const next = text.indexOf('\n', end);
+                const alone =
+                    next >= 0 &&
+                    !text.slice(start, at).trim() &&
+                    !text.slice(end, next).trim();
+                return alone ? { at: start, end: next + 1 } : { at, end };
+            })
+    );
+}
+
+/* ------------------------------------------------------------------ */
 /* GH-384: библиотека TikZ не подключена                              */
 /* ------------------------------------------------------------------ */
 
@@ -4407,7 +5220,10 @@ export function describeLatexHint(
             : '';
     // GH-364: все символы кнопке незнакомы, кнопки нет, и текст о ней не нужен
     const noButtonTexts: Partial<Record<LatexHintKind, string>> = {
-        unicode_character: texts.unicode_character_no_button,
+        // GH-416: под pdfLaTeX написанную преамбулу XeLaTeX только испортит
+        unicode_character: hint.writtenForPdflatex
+            ? texts.unicode_character_no_button_pdflatex
+            : texts.unicode_character_no_button,
         // GH-389
         combining_mark: texts.combining_mark_no_button,
         missing_glyph: texts.missing_glyph_no_button,
@@ -4415,7 +5231,9 @@ export function describeLatexHint(
     const noButton = !hint.fix && noButtonTexts[hint.kind] !== undefined;
     const kindText = noButton
         ? (noButtonTexts[hint.kind] as string)
-        : texts[hint.kind];
+        : hint.kind === 'unicode_character' && hint.writtenForPdflatex
+          ? texts.unicode_character_pdflatex
+          : texts[hint.kind];
     const base = place
         ? kindText.replace('{place}', place)
         : kindText.replace(/\s*\(\{place\}\)|（\{place\}）/, '');
@@ -4425,7 +5243,10 @@ export function describeLatexHint(
         hint.unknownChars?.length &&
         !noButton &&
         hint.kind === 'unicode_character'
-            ? `${base} ${texts.unicode_character_unknown.replace(
+            ? `${base} ${(hint.writtenForPdflatex
+                  ? texts.unicode_character_unknown_pdflatex
+                  : texts.unicode_character_unknown
+              ).replace(
                   '{unknown}',
                   hint.unknownChars.map(displayChar).join(' ')
               )}`
@@ -4435,6 +5256,7 @@ export function describeLatexHint(
         .join(hint.environment ?? '')
         .split('{count}')
         .join(String(hint.count ?? ''))
+        .replace('{segment}', String(hint.segment ?? ''))
         .replace('{passed}', String(hint.passed ?? ''))
         .split('{command}')
         .join(hint.command ?? '')

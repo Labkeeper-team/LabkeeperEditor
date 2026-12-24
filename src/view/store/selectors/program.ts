@@ -194,6 +194,14 @@ export const selectCanEditProject = (state: StorageState): boolean =>
     !agentIsRunning(state.chat.requestState) &&
     !state.chat.projectBusy;
 
+/**
+ * GH-416: документ менялся после сборки, от которой ошибки на экране: причины в
+ * новом тексте к старым ошибкам не относятся. До первой сборки сверять не с чем
+ */
+export const selectErrorsAreOutdated = (state: StorageState): boolean =>
+    state.ide.checkedDocumentRevision !== null &&
+    state.ide.documentRevision !== state.ide.checkedDocumentRevision;
+
 /** GH-421: PDF на экране собран не из того документа, что сейчас в редакторе */
 export const selectPdfIsOutdated = (state: StorageState): boolean =>
     Boolean(state.project.pdfUri) &&

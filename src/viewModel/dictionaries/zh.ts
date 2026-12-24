@@ -274,7 +274,7 @@ export const zh: Translations = {
         non_breaking_spaces:
             '代码中有 {count} 个来自复制文本的不间断空格（{place}）。LaTeX 会把它们当作单词的一部分，导致命令出错。',
         text_before_begin_document:
-            '文本或图片位于 \\begin{document} 之前。请将其移到后面：\\begin{document} 之前只能写 \\documentclass 和 \\usepackage。',
+            '文本或图片位于 \\begin{document} 之前（{place}）。请将其移到后面：\\begin{document} 之前只能写 \\documentclass 和 \\usepackage。',
         package_without_preamble:
             '\\usepackage 只能写在导言区。请点击片段上方的“LaTeX 文首”卡片，并在 \\begin{document} 之前添加宏包。',
         preamble_in_body:
@@ -408,6 +408,34 @@ export const zh: Translations = {
         fix_replace_straight_quotes: '\u66FF\u6362\u4E3A <<\u2026>>',
         macro_missing_arguments:
             '\u5B8F {command} \u9700\u8981 {count} \u4E2A\u53C2\u6570\uFF0C\u4F46\u8C03\u7528\u53EA\u7ED9\u4E86 {passed} \u4E2A\uFF08{place}\uFF09\uFF1ATeX \u4ECE\u540E\u9762\u7684\u6587\u5B57\u4E2D\u53D6\u4E86\u7F3A\u5C11\u7684\u53C2\u6570\u3002\u8BF7\u7528\u82B1\u62EC\u53F7\u8865\u5168\u3002',
+        // GH-424, GH-408, GH-416
+        blank_line_in_setup:
+            '{command}{…} 内有空行（{place}）：LaTeX 会把它当作新段落，无法识别下一个键，并在 \\begin{document} 之前输出它。请删除花括号之间的空行。',
+        fix_remove_blank_lines_in_setup: '删除空行',
+        unclosed_display_math:
+            '公式以 \\[ 开始（{place}），但没有闭合：LaTeX 会把后面的所有内容都当作公式。请在公式后补上 \\]。',
+        fix_close_display_math: '添加 \\]',
+        missing_documentclass:
+            '文档中没有 \\documentclass：片段中既然有自己的 \\begin{document}，导言区就必须以它开头。请把它加为第一行。',
+        fix_add_documentclass: '添加 \\documentclass',
+        fix_move_text_below_header: '将文本移到下方片段',
+        preamble_below_text:
+            '导言区位于文本下方（{place}）：\\documentclass 上方的所有内容都在文档开始之前被读取。请把片段 {segment} 移到最上面。',
+        fix_move_preamble_up: '将导言区移到最上面',
+        unknown_command_in_preamble:
+            'LaTeX 和已加载的宏包中都没有命令 {command}（{place}），因此它的参数会在 \\begin{document} 之前输出。请删除这一行，或加载定义该命令的文档类或宏包。',
+        line_break_without_line:
+            '{command} 位于段落开头（{place}），没有可以结束的行。请删除它，需要间距时使用 \\medskip。',
+        fix_remove_line_break: '删除 {command}',
+        tag_in_inner_environment:
+            '\\tag 不能用在 {environment} 内（{place}）：只有整个公式才有编号。请把它移到 \\end{{environment}} 之后；如果每一行都需要编号，请用 align 代替 equation 和 {environment}。',
+        fix_move_tag_out: '将 \\tag 移到 \\end{{environment}} 之后',
+        unicode_character_pdflatex:
+            'pdfLaTeX 无法输出字符 {chars}（{place}）。按钮会把希腊字母、符号、上标和下标换成公式命令（$\\alpha$、$^{-3}$），并删除表情符号。',
+        unicode_character_unknown_pdflatex:
+            '按钮不认识字符 {unknown}，会保留它们：请自行换成 LaTeX 命令或相近的符号。',
+        unicode_character_no_button_pdflatex:
+            'pdfLaTeX 无法输出字符 {chars}（{place}）。请自行换成 LaTeX 命令或相近的符号。',
     },
     latex_compiler: {
         label: 'LaTeX 编译器',

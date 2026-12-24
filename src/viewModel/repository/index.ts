@@ -539,6 +539,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
             builtDocumentRevision: () => builtDocumentRevision,
             markDocumentChanged: () => (documentRevision += 1),
             markDocumentBuilt: (revision) => (builtDocumentRevision = revision),
+            // на неё смотрит только экран: опыту хватает того, что вызов есть
+            markDocumentChecked: () => {},
             markTextFileRevisionSaved: (revision: number) =>
                 revision <= textFileChangeRevision
                     ? (savedTextFileRevision = Math.max(
@@ -1057,6 +1059,8 @@ export interface IdeViewModelRepository {
     /** Документ поменялся не набором текста: правка агента, откат, другая точка входа */
     markDocumentChanged: () => void;
     markDocumentBuilt: (revision: number) => void;
+    /** GH-416: ошибки на экране от этой правки документа; null: проект ещё не собирали */
+    markDocumentChecked: (revision: number | null) => void;
     markTextFileRevisionSaved: (revision: number) => void;
     resetTextFileRevisions: () => void;
     setLoadTextFileRequestState: (state: SaveProjectRequestState) => void;
