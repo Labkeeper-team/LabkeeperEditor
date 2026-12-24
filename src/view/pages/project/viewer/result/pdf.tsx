@@ -104,6 +104,32 @@ async function renderLinkLayer(
 
 const NO_AGENT_MARKS: HunkMark[] = [];
 
+/**
+ * GH-419: ресурсы pdf.js, которые он качает по надобности. Без декодеров
+ * картинки JPEG2000 и JBIG2 молча пропадали со страницы, хотя в скачанном
+ * файле они есть. Папки кладёт в сборку vite.config.ts
+ */
+const pdfjsResource = (folder: string): string =>
+    new URL(`/pdfjs/${folder}/`, window.location.origin).toString();
+const PDFJS_RESOURCES = {
+    wasmUrl: pdfjsResource('wasm'),
+    cMapUrl: pdfjsResource('cmaps'),
+    cMapPacked: true,
+    standardFontDataUrl: pdfjsResource('standard_fonts'),
+    iccUrl: pdfjsResource('iccs'),
+};
+
+/** Место страницы под её размер на экране; за масштабом тянутся слои текста и ссылок */
+const fitPage = (wrapper: HTMLElement, viewport: pdfjs.PageViewport) => {
+    wrapper.style.width = `${viewport.width}px`;
+    wrapper.style.height = `${viewport.height}px`;
+    // вне PDFViewer pdf_viewer.css не задаёт масштаб, без него span текста получают шрифт страницы и промахиваются мимо букв
+    wrapper.style.setProperty(
+        '--total-scale-factor',
+        String(viewport.scale * viewport.userUnit)
+    );
+};
+
 /** GH-381: страница документа: место на экране есть всегда, холст только у экрана */
 type PageSlot = {
     page: pdfjs.PDFPageProxy;
@@ -111,6 +137,8 @@ type PageSlot = {
     viewport: pdfjs.PageViewport;
     scaledViewport: pdfjs.PageViewport;
     canvas: HTMLCanvasElement | null;
+    /** GH-420: для какого размера нарисован холст: колонку сузили, и его рисуют заново */
+    drawnFor: pdfjs.PageViewport | null;
     /** Идущая отрисовка холста: её отменяют, когда страницу унесли от экрана */
     renderTask: pdfjs.RenderTask | null;
     /** Текстовый слой и ссылки уже есть: их не снимаем, они нужны поиску и переходам */
@@ -124,15 +152,53 @@ type PageSlot = {
 const PAGE_ATTEMPTS = 2;
 
 /** Нулевой размер сразу отдаёт память холста: Safari держит её и у снятого элемента */
+const freeCanvas = (canvas: HTMLCanvasElement) => {
+    canvas.width = 0;
+    canvas.height = 0;
+    canvas.remove();
+};
+
 const dropCanvas = (slot: PageSlot) => {
     if (!slot.canvas) {
         return;
     }
-    slot.canvas.width = 0;
-    slot.canvas.height = 0;
-    slot.canvas.remove();
+    freeCanvas(slot.canvas);
     slot.canvas = null;
+    slot.drawnFor = null;
 };
+
+/**
+ * GH-420: предел холста в браузерах. Больше него холст остаётся пустым без
+ * ошибки: так пропадал лист A0 после маленькой первой страницы. У iPad и
+ * iPhone предел вдвое ниже
+ */
+const MAX_CANVAS_SIDE_PX = 16384;
+const MAX_CANVAS_AREA_PX = 2 ** 25;
+const MAX_IOS_CANVAS_AREA_PX = 2 ** 24;
+
+const isAppleTouchDevice = (): boolean =>
+    navigator.maxTouchPoints > 1 &&
+    /iphone|ipad|ipod|mac/i.test(navigator.userAgent);
+
+/** Размер холста страницы. Слишком большой лист рисуется мельче и растягивается через CSS */
+const canvasViewport = (
+    page: pdfjs.PDFPageProxy,
+    scale: number
+): pdfjs.PageViewport => {
+    const wanted = page.getViewport({ scale });
+    const area = isAppleTouchDevice()
+        ? MAX_IOS_CANVAS_AREA_PX
+        : MAX_CANVAS_AREA_PX;
+    const shrink = Math.min(
+        1,
+        MAX_CANVAS_SIDE_PX / Math.max(wanted.width, wanted.height),
+        Math.sqrt(area / (wanted.width * wanted.height))
+    );
+    return shrink === 1 ? wanted : page.getViewport({ scale: scale * shrink });
+};
+
+/** GH-420: пока колонку тянут, страницы растягиваются сразу, а рисуются заново, когда её отпустили */
+const REDRAW_AFTER_RESIZE_MS = 150;
 
 /**
  * Строки текста страницы в pt от её верха: к ним прижимается отметка правки,
@@ -267,6 +333,8 @@ export const PdfResultViewer = () => {
     const slotsRef = useRef<PageSlot[]>([]);
     /** Дорисовать страницы у экрана и снять холсты дальних: после прокрутки и смены размера колонки */
     const refreshPagesRef = useRef<(() => void) | null>(null);
+    /** GH-420: страницы под новую ширину колонки, без повторной загрузки файла */
+    const resizePagesRef = useRef<(() => void) | null>(null);
     /** Строки текста страницы пришли позже её места: отметки агента встают заново */
     const [geometryEpoch, setGeometryEpoch] = useState(0);
     /** Страницы с отметками агента, с нуля: строки их текста ждут отметки */
@@ -710,8 +778,11 @@ export const PdfResultViewer = () => {
         let latestRun = 0;
         let loadingTask: pdfjs.PDFDocumentLoadingTask | null = null;
         // вместе с документом уходит его воркер: без этого после каждой сборки оставался ещё один
+        let redrawTimer: number | undefined;
         const closeDocument = () => {
+            window.clearTimeout(redrawTimer);
             refreshPagesRef.current = null;
+            resizePagesRef.current = null;
             pdfRef.current = null;
             loadingTask?.destroy().catch(() => undefined);
             loadingTask = null;
@@ -736,7 +807,10 @@ export const PdfResultViewer = () => {
             }
             try {
                 const dpr = window.devicePixelRatio || 1;
-                loadingTask = pdfjs.getDocument({ url: pdfUri });
+                loadingTask = pdfjs.getDocument({
+                    url: pdfUri,
+                    ...PDFJS_RESOURCES,
+                });
                 const pdf = await loadingTask.promise;
                 // здесь и ниже отменённый прогон не гасит заставку: ей уже управляет новый, иначе ссылку нажмут до конца его отрисовки
                 if (isStale()) {
@@ -772,7 +846,7 @@ export const PdfResultViewer = () => {
                 }
                 const unscaledViewport = pdfPages[0].getViewport({ scale: 1 });
 
-                const scale = containerWidth / unscaledViewport.width;
+                let scale = containerWidth / unscaledViewport.width;
                 pdfDisplayScaleRef.current = scale;
                 pdfRef.current = pdf;
                 const restoreScrollTop = scrollTopRef.current;
@@ -790,7 +864,6 @@ export const PdfResultViewer = () => {
                 container.innerHTML = '';
                 pageGeometryRef.current = [];
 
-                const scaledCss = scale * dpr;
                 // GH-381: страницы получают места нужной высоты сразу, а
                 // рисуются только у экрана. Раньше заставка ждала, пока
                 // отрисуются все страницы, и на 150 страницах держалась минутами,
@@ -800,17 +873,11 @@ export const PdfResultViewer = () => {
                     const wrapper = document.createElement('div');
                     wrapper.dataset.pdfPage = String(index);
                     wrapper.style.position = 'relative';
-                    wrapper.style.width = `${viewport.width}px`;
-                    wrapper.style.height = `${viewport.height}px`;
                     wrapper.style.marginBottom = `${PDF_PAGE_GAP_PX}px`;
                     wrapper.style.background = '#fff';
                     wrapper.style.borderRadius = '4px';
                     wrapper.style.boxShadow = '0 1px 4px rgba(0,0,0,0.1)';
-                    // вне PDFViewer pdf_viewer.css не задаёт масштаб, без него span текста получают шрифт страницы и промахиваются мимо букв
-                    wrapper.style.setProperty(
-                        '--total-scale-factor',
-                        String(viewport.scale * viewport.userUnit)
-                    );
+                    fitPage(wrapper, viewport);
                     container.appendChild(wrapper);
                     // высота известна сразу: по ней встают отметки правок, строки текста придут с отрисовкой
                     pageGeometryRef.current[index] = {
@@ -821,8 +888,9 @@ export const PdfResultViewer = () => {
                         page,
                         wrapper,
                         viewport,
-                        scaledViewport: page.getViewport({ scale: scaledCss }),
+                        scaledViewport: canvasViewport(page, scale * dpr),
                         canvas: null,
+                        drawnFor: null,
                         renderTask: null,
                         textLoaded: false,
                         canvasFailures: 0,
@@ -831,12 +899,16 @@ export const PdfResultViewer = () => {
                 });
                 slotsRef.current = slots;
                 const pages = slots.map((slot) => slot.wrapper);
-                // верх каждой страницы в контейнере: высоты известны и не меняются
+                // верх каждой страницы в контейнере: высоты меняются только вместе с шириной колонки
                 const tops: number[] = [];
-                slots.reduce((top, slot) => {
-                    tops.push(top);
-                    return top + slot.viewport.height + PDF_PAGE_GAP_PX;
-                }, 0);
+                const measureTops = () => {
+                    tops.length = 0;
+                    slots.reduce((top, slot) => {
+                        tops.push(top);
+                        return top + slot.viewport.height + PDF_PAGE_GAP_PX;
+                    }, 0);
+                };
+                measureTops();
                 const topOf = (slot: PageSlot) =>
                     tops[slot.page.pageNumber - 1] ?? 0;
 
@@ -850,22 +922,46 @@ export const PdfResultViewer = () => {
 
                 const renderCanvas = async (slot: PageSlot) => {
                     const canvas = document.createElement('canvas');
-                    canvas.width = slot.scaledViewport.width;
-                    canvas.height = slot.scaledViewport.height;
-                    canvas.style.width = `${slot.viewport.width}px`;
-                    canvas.style.height = `${slot.viewport.height}px`;
-                    // холст под текстовым слоем и отметками: они ложатся поверх него
-                    slot.wrapper.insertBefore(canvas, slot.wrapper.firstChild);
-                    slot.canvas = canvas;
+                    const drawnFor = slot.scaledViewport;
+                    canvas.width = drawnFor.width;
+                    canvas.height = drawnFor.height;
+                    // размер в процентах: ширина страницы меняется, а холст едет за ней
+                    canvas.style.width = '100%';
+                    canvas.style.height = '100%';
+                    // GH-420: прежний холст остаётся на экране, пока рисуется новый
+                    const previous = slot.canvas;
+                    if (!previous) {
+                        // холст под текстовым слоем и отметками: они ложатся поверх него
+                        slot.wrapper.insertBefore(
+                            canvas,
+                            slot.wrapper.firstChild
+                        );
+                        slot.canvas = canvas;
+                    }
                     try {
                         slot.renderTask = slot.page.render({
                             canvas,
-                            viewport: slot.scaledViewport,
+                            viewport: drawnFor,
                         });
                         await slot.renderTask.promise;
                         slot.canvasFailures = 0;
+                        // пока рисовали, прежний холст могли снять вместе со страницей
+                        if (previous && slot.canvas === previous) {
+                            previous.replaceWith(canvas);
+                            freeCanvas(previous);
+                            slot.canvas = canvas;
+                        }
+                        if (slot.canvas === canvas) {
+                            slot.drawnFor = drawnFor;
+                        } else {
+                            freeCanvas(canvas);
+                        }
                     } catch (e) {
-                        dropCanvas(slot);
+                        if (previous) {
+                            freeCanvas(canvas);
+                        } else {
+                            dropCanvas(slot);
+                        }
                         // страницу унесли от экрана, вернётся и нарисуется заново
                         if (e instanceof pdfjs.RenderingCancelledException) {
                             return;
@@ -887,8 +983,8 @@ export const PdfResultViewer = () => {
                     textLayer.style.position = 'absolute';
                     textLayer.style.left = '0';
                     textLayer.style.top = '0';
-                    textLayer.style.width = `${viewport.width}px`;
-                    textLayer.style.height = `${viewport.height}px`;
+                    textLayer.style.width = '100%';
+                    textLayer.style.height = '100%';
                     wrapper.appendChild(textLayer);
                     try {
                         const textContent = await page.getTextContent({
@@ -955,7 +1051,8 @@ export const PdfResultViewer = () => {
                 const visible = slotsWithin(0);
                 let near = visible;
                 const canvasPending = (slot: PageSlot) =>
-                    !slot.canvas && slot.canvasFailures < PAGE_ATTEMPTS;
+                    slot.drawnFor !== slot.scaledViewport &&
+                    slot.canvasFailures < PAGE_ATTEMPTS;
                 const textPending = (slot: PageSlot) =>
                     !slot.textLoaded && slot.textFailures < PAGE_ATTEMPTS;
                 // сначала холсты у экрана, потом текст и ссылки там же и у
@@ -1043,6 +1140,51 @@ export const PdfResultViewer = () => {
                     void pump();
                 };
 
+                /**
+                 * GH-420: колонку сузили или расширили. Раньше страница
+                 * оставалась прежней: край обрезан или сбоку серая полоса, и так
+                 * до следующей сборки. Текст и ссылки растягивает масштаб
+                 * страницы, рисовать заново надо только холсты
+                 */
+                resizePagesRef.current = () => {
+                    const width = container.clientWidth - scrollbarWidth;
+                    const nextScale = width / unscaledViewport.width;
+                    if (width <= 0 || Math.abs(nextScale / scale - 1) < 0.001) {
+                        return;
+                    }
+                    // место чтения: страница у верхнего края и доля её высоты
+                    const top = container.scrollTop;
+                    const reading =
+                        [...slots]
+                            .reverse()
+                            .find((slot) => topOf(slot) <= top) ?? slots[0];
+                    const part =
+                        (top - topOf(reading)) / reading.viewport.height;
+                    scale = nextScale;
+                    pdfDisplayScaleRef.current = scale;
+                    for (const slot of slots) {
+                        slot.viewport = slot.page.getViewport({ scale });
+                        fitPage(slot.wrapper, slot.viewport);
+                    }
+                    measureTops();
+                    container.scrollTop =
+                        topOf(reading) + part * reading.viewport.height;
+                    scrollTopRef.current = container.scrollTop;
+                    window.clearTimeout(redrawTimer);
+                    redrawTimer = window.setTimeout(() => {
+                        const ratio = window.devicePixelRatio || 1;
+                        for (const slot of slots) {
+                            slot.scaledViewport = canvasViewport(
+                                slot.page,
+                                scale * ratio
+                            );
+                            slot.canvasFailures = 0;
+                            slot.renderTask?.cancel();
+                        }
+                        refreshPagesRef.current?.();
+                    }, REDRAW_AFTER_RESIZE_MS);
+                };
+
                 setIsPdfLoadingError(false);
                 setPageElements(pages);
                 refreshPagesRef.current();
@@ -1113,6 +1255,7 @@ export const PdfResultViewer = () => {
                 setWidthEpoch((epoch) => epoch + 1);
                 return;
             }
+            resizePagesRef.current?.();
             refreshPagesRef.current?.();
         });
         observer.observe(container);

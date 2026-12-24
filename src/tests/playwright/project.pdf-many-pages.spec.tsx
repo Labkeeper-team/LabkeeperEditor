@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Hunk, Program } from '../../model/domain.ts';
 import {
+    IMAGE_RECT_PT,
     LINE_FROM_TOP_PT,
     LINK_RECT_PT,
     makePdf,
@@ -91,6 +92,15 @@ async function build(page: Page) {
     await expect(page.locator('[data-pdf-page][data-old]')).toHaveCount(0);
     await expect(page.locator('[data-pdf-page]').first()).toBeAttached();
     await expect(page.getByText('Loading PDF…')).toHaveCount(0);
+}
+
+/** Документ из опыта вместо длинного */
+async function openPdf(page: Page, pdf: Buffer) {
+    await openProject(page, [pdf]);
+    await expect(page.locator('#ide-segment-0 .cm-content')).toBeVisible({
+        timeout: 20000,
+    });
+    await build(page);
 }
 
 async function openLongPdf(page: Page) {
@@ -593,4 +603,123 @@ test.describe('телефон', () => {
 
         expect(await canvas?.evaluate((node) => node.isConnected)).toBe(true);
     });
+});
+
+/** Краска в точке страницы (pt от верха и левого края): красный, зелёный и синий */
+const colorAt = (page: Page, pageNumber: number, x: number, y: number) =>
+    page.evaluate(
+        ({ index, x, y, width }) => {
+            const canvas = document.querySelector<HTMLCanvasElement>(
+                `[data-pdf-page="${index}"] canvas`
+            );
+            if (!canvas?.width) {
+                return null;
+            }
+            const scale = canvas.width / width;
+            return [
+                ...canvas
+                    .getContext('2d')!
+                    .getImageData(x * scale, y * scale, 1, 1).data,
+            ].slice(0, 3);
+        },
+        { index: pageNumber - 1, x, y, width: PAGE_WIDTH_PT }
+    );
+
+// GH-419: без декодера из ресурсов pdf.js картинка молча пропадала со страницы
+test('a JPEG2000 image is drawn', async ({ page }) => {
+    await openPdf(page, makePdf([{ jpeg2000: true }]));
+    const middle = IMAGE_RECT_PT.size / 2;
+    await expect
+        .poll(async () => {
+            const color = await colorAt(
+                page,
+                1,
+                IMAGE_RECT_PT.left + middle,
+                IMAGE_RECT_PT.top + middle
+            );
+            return color && color[0] > 150 && color[1] < 90 && color[2] < 90;
+        })
+        .toBe(true);
+});
+
+/** Ширина страницы и колонки без полосы прокрутки */
+const widths = (page: Page, pageNumber = 1) =>
+    page.locator(`[data-pdf-page="${pageNumber - 1}"]`).evaluate((node) => ({
+        page: node.getBoundingClientRect().width,
+        column: node.parentElement!.clientWidth - 8,
+    }));
+/** Сколько пикселей холста приходится на пиксель страницы: один холст растянуть мало */
+const sharpness = (page: Page, pageNumber: number) =>
+    page
+        .locator(`[data-pdf-page="${pageNumber - 1}"] canvas`)
+        .evaluate(
+            (canvas) =>
+                (canvas as HTMLCanvasElement).width /
+                canvas.getBoundingClientRect().width /
+                window.devicePixelRatio
+        );
+
+// GH-420: размер страниц считался один раз, при загрузке PDF
+test('pages follow the width of the column and keep the reading place', async ({
+    page,
+}) => {
+    let downloads = 0;
+    page.on('request', (request) => {
+        downloads += /long-\d+\.pdf/.test(request.url()) ? 1 : 0;
+    });
+    await page.setViewportSize({ width: 1360, height: 800 });
+    await openLongPdf(page);
+    await showPage(page, 60);
+    await expectPainted(page, 60);
+    const loaded = downloads;
+
+    for (const width of [1000, 1500]) {
+        const before = await widths(page, 60);
+        await page.setViewportSize({ width, height: 800 });
+        await expect
+            .poll(async () => {
+                const now = await widths(page, 60);
+                return (
+                    now.column !== before.column &&
+                    Math.abs(now.page - now.column) < 1
+                );
+            })
+            .toBe(true);
+        // та же страница у верхнего края, и холст нарисован под новую ширину
+        expect(Math.abs(await pointOffset(page, 60, 0))).toBeLessThan(3);
+        await expect.poll(() => sharpness(page, 60)).toBeCloseTo(1, 1);
+        await expectPainted(page, 60);
+        // текст едет вместе со страницей
+        const line = page
+            .locator('[data-pdf-page="59"] .textLayer span')
+            .filter({ hasText: 'Page 60' });
+        const box = await line.boundingBox();
+        const column = await scroller(page).boundingBox();
+        const { page: pageWidth } = await widths(page, 60);
+        expect(
+            Math.abs(box!.x - column!.x - (72 / PAGE_WIDTH_PT) * pageWidth)
+        ).toBeLessThan(4);
+    }
+    expect(downloads).toBe(loaded);
+});
+
+// GH-420: холст больше предела браузера остаётся белым без ошибки
+test('a huge sheet after a tiny first page is drawn', async ({ page }) => {
+    await openPdf(
+        page,
+        makePdf([
+            { width: 100, height: 140 },
+            { width: 2384, height: 3370 },
+        ])
+    );
+    await showPage(page, 2);
+    await expectPainted(page, 2);
+    const size = await page
+        .locator('[data-pdf-page="1"] canvas')
+        .evaluate((canvas) => {
+            const { width, height } = canvas as HTMLCanvasElement;
+            return { side: Math.max(width, height), area: width * height };
+        });
+    expect(size.side).toBeLessThanOrEqual(16384);
+    expect(size.area).toBeLessThanOrEqual(2 ** 25 + 16384);
 });
