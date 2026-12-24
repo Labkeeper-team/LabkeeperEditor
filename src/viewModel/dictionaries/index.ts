@@ -108,15 +108,47 @@ export interface Translations {
     };
 
     /** GH-246: подсказка над файлом .tex о том, откуда собирается PDF */
+    /** GH-401: точка входа проекта. {file} это путь главного файла */
+    entry_point: {
+        label: string;
+        segments: string;
+        main_icon: string;
+        make_main: string;
+        segments_note: string;
+        open_file: string;
+        build_segments: string;
+        open_segments: string;
+        upload_offer: string;
+        built_from: string;
+        change: string;
+        not_saved: string;
+        try_again: string;
+        to_pdf_segments: string;
+        to_pdf_nothing: string;
+        load_failed: string;
+        sign_in_to_view: string;
+        sign_in: string;
+        pdf_not_built: string;
+        delete_main: string;
+        rename_main: string;
+        name_taken: string;
+        revert_conflict: string;
+        export_conflict: string;
+        file_gone: string;
+        change_failed: string;
+        close: string;
+    };
+
     tex_entry_note: {
         /** GH-319: файл целый документ, \input его не подключит */
         full_document: string;
         full_document_conflict: string;
         /** GH-343: в файле один \documentclass без \begin{document}, переносить нечего */
         full_document_preamble: string;
+        /** GH-401: файл не .tex, главным его не сделать */
+        full_document_not_tex: string;
         move: string;
         move_hint: string;
-        main_ignores_segments: string;
         /** {input}: строка \input с путём файла */
         not_included: string;
         include: string;
@@ -151,6 +183,8 @@ export interface Translations {
         project_type: string;
         type_latex: string;
         type_latex_hint: string;
+        type_latex_file: string;
+        type_latex_file_hint: string;
         type_markdown: string;
         type_markdown_hint: string;
         type_from_template: string;
@@ -532,6 +566,8 @@ export interface Translations {
         labkeeper_hint: string;
         tex: string;
         tex_hint: string;
+        /** GH-401: то же, когда PDF собирается из главного файла {file} */
+        tex_main_hint: string;
         preparing: string;
         program_errors: string;
         tex_latex_only: string;
@@ -842,6 +878,7 @@ export interface Translations {
         [CompileError.MULTIPLE_ERROR]: string;
         [CompileError.LOGIN_REQUIRED]: string;
         [CompileError.LATEX_ERROR]: string;
+        [CompileError.MAIN_FILE_NOT_FOUND]: string;
         [CompileError.NAME_RESERVED]: string;
         [CompileError.INCORRECT_INFL_DEFINITION_ARRAY_SIZE]: string;
         [CompileError.INCORRECT_INFL_DEFINITION_VALUE_WITH_INFL]: string;
@@ -995,6 +1032,8 @@ export interface Translations {
             folder_locked: string;
             delete_file_failed: string;
             upload_failed: string;
+            /** GH-423: автосохранение не прошло и после повторов */
+            file_not_saved: string;
         };
     };
 

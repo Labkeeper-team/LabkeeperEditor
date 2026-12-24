@@ -9,10 +9,11 @@ import {
     useState,
 } from 'react';
 import classNames from 'classnames';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import { FileIcon, FolderIcon, PencilIcon, PlusIcon } from '../../../icons';
 import { Typography } from '../../../components/typography';
 import { DropdownMenu } from '../../../components/dropdownMenu';
+import { useDropdownClose } from '../../../components/dropdownMenu/context';
 import { colors } from '../../../styles/colors';
 import { useDictionary } from '../../../store/selectors/translations';
 import { AppDispatch, StorageState } from '../../../store';
@@ -33,7 +34,19 @@ import {
     fileHunkEntryForPath,
     type FileHunkEntry,
 } from '../../../../viewModel/utils/hunkGrouping.ts';
-import { setMobileView } from '../../../store/slices/settings';
+import {
+    setExpandedFolders,
+    setMobileView,
+    setShoFileManager,
+} from '../../../store/slices/settings';
+import {
+    selectEditorScreen,
+    selectMainFile,
+} from '../../../store/selectors/program.ts';
+import { canBeMainFile } from '../../../../viewModel/utils/entryPoint.ts';
+import { SegmentsRow } from './SegmentsRow.tsx';
+import { MainFileMark } from './MainFileMark.tsx';
+import { MakeMainMenuItem } from './MakeMainMenuItem.tsx';
 
 const SystemFileRow = (props: { file: LabkeeperFile }) => {
     const slashIndex = props.file.fileName.lastIndexOf('/');
@@ -57,6 +70,27 @@ const SystemFileRow = (props: { file: LabkeeperFile }) => {
             <FileIcon className="tree-file-icon" />
             <div className="tree-row-label">{name}</div>
             <span className="tree-menu-spacer" />
+        </div>
+    );
+};
+
+const DeleteMenuItem = ({ fileName }: { fileName: string }) => {
+    const dispatch = useDispatch<AppDispatch>();
+    const dictionary = useSelector(useDictionary);
+    const closeMenu = useDropdownClose();
+    return (
+        <div
+            className="tree-menu-item tree-menu-item-delete"
+            onClick={() => {
+                dispatch(controller.onDeleteFileRequest({ fileName }));
+                // GH-401: главный файл остаётся на месте, и меню висело бы над отказом
+                closeMenu?.();
+            }}
+        >
+            <div className="tree-delete-icon">
+                <PlusIcon />
+            </div>
+            <Typography color={colors.gray10} text={dictionary.delete} />
         </div>
     );
 };
@@ -145,6 +179,15 @@ const TreeNodeRow = (props: {
     // удалённый файл открыть нечем: на сервере его нет, а редактор не берёт текст из deleteFile, и клик лишь закрыл бы открытый файл.
     // Файл из списка проекта живой, даже если ханк удаления ещё висит: его загрузили заново под тем же именем
     const isRemoved = fileHunkEntry?.state === 'removed' && !props.node.file;
+    // GH-401: из этого файла собирается PDF
+    const isMainFile = useSelector(
+        (state: StorageState) =>
+            !isFolder &&
+            projectFilePathsMatch(selectMainFile(state), props.node.path)
+    );
+    const isLatex = useSelector(
+        (state: StorageState) => state.project.mode === 'latex'
+    );
 
     const handleDragOver = useCallback(
         (event: DragEvent<HTMLElement>) => {
@@ -468,30 +511,23 @@ const TreeNodeRow = (props: {
                                 props.node.name
                             )}
                         </div>
+                        {isMainFile && !editMode ? <MainFileMark /> : null}
                         {!props.readonly &&
                         !editMode &&
                         !fileHunkEntry &&
                         props.node.file ? (
                             <div onClick={(event) => event.stopPropagation()}>
                                 <DropdownMenu fullScreenOnMobile>
-                                    <div
-                                        className="tree-menu-item tree-menu-item-delete"
-                                        onClick={() =>
-                                            dispatch(
-                                                controller.onDeleteFileRequest({
-                                                    fileName: props.node.path,
-                                                })
-                                            )
-                                        }
-                                    >
-                                        <div className="tree-delete-icon">
-                                            <PlusIcon />
-                                        </div>
-                                        <Typography
-                                            color={colors.gray10}
-                                            text={dictionary.delete}
+                                    {isLatex &&
+                                    !isMainFile &&
+                                    canBeMainFile(props.node.path) ? (
+                                        <MakeMainMenuItem
+                                            fileName={props.node.path}
                                         />
-                                    </div>
+                                    ) : null}
+                                    <DeleteMenuItem
+                                        fileName={props.node.path}
+                                    />
                                     <div
                                         className="tree-menu-item"
                                         onClick={onRename}
@@ -579,8 +615,25 @@ export const FileTreeView = (props: {
     const currentFolderPath = useSelector(
         (state: StorageState) => state.settings.currentFolderPath
     );
-    const [expandedPaths, setExpandedPaths] = useState<Set<string>>(
-        () => new Set([''])
+    // GH-401: в сторе, а не здесь: менеджер переезжает из колонки на место
+    // редактора и обратно, а раскрытые папки остаются
+    const expandedFolders = useSelector(
+        (state: StorageState) => state.settings.expandedFolders
+    );
+    const expandedPaths = useMemo(
+        () => new Set(expandedFolders),
+        [expandedFolders]
+    );
+    const store = useStore<StorageState>();
+    const setExpandedPaths = useCallback(
+        (update: (prev: Set<string>) => Set<string>) => {
+            const prev = new Set(store.getState().settings.expandedFolders);
+            const next = update(prev);
+            if (next !== prev) {
+                dispatch(setExpandedFolders([...next]));
+            }
+        },
+        [dispatch, store]
     );
     const [dropTargetPath, setDropTargetPath] = useState<string | null>(null);
     const [creatingFolderIn, setCreatingFolderIn] = useState<string | null>(
@@ -599,27 +652,30 @@ export const FileTreeView = (props: {
         dragExpandTimersRef.current.clear();
     }, []);
 
-    const expandFolderPath = useCallback((path: string) => {
-        setExpandedPaths((prev) => {
-            const next = new Set(prev);
-            next.add('');
-            if (path) {
-                const parts = path.split('/');
-                let current = '';
-                for (const part of parts) {
-                    current = current ? `${current}/${part}` : part;
-                    next.add(current);
+    const expandFolderPath = useCallback(
+        (path: string) => {
+            setExpandedPaths((prev) => {
+                const next = new Set(prev);
+                next.add('');
+                if (path) {
+                    const parts = path.split('/');
+                    let current = '';
+                    for (const part of parts) {
+                        current = current ? `${current}/${part}` : part;
+                        next.add(current);
+                    }
                 }
-            }
-            if (
-                next.size === prev.size &&
-                [...next].every((item) => prev.has(item))
-            ) {
-                return prev;
-            }
-            return next;
-        });
-    }, []);
+                if (
+                    next.size === prev.size &&
+                    [...next].every((item) => prev.has(item))
+                ) {
+                    return prev;
+                }
+                return next;
+            });
+        },
+        [setExpandedPaths]
+    );
 
     const onSelectFile = useCallback(
         (event: ChangeEvent<HTMLInputElement>) => {
@@ -661,17 +717,20 @@ export const FileTreeView = (props: {
 
     useEffect(() => clearDragExpandTimers, [clearDragExpandTimers]);
 
-    const onToggleFolder = useCallback((path: string) => {
-        setExpandedPaths((prev) => {
-            const next = new Set(prev);
-            if (next.has(path)) {
-                next.delete(path);
-            } else {
-                next.add(path);
-            }
-            return next;
-        });
-    }, []);
+    const onToggleFolder = useCallback(
+        (path: string) => {
+            setExpandedPaths((prev) => {
+                const next = new Set(prev);
+                if (next.has(path)) {
+                    next.delete(path);
+                } else {
+                    next.add(path);
+                }
+                return next;
+            });
+        },
+        [setExpandedPaths]
+    );
 
     const onSelectFolder = useCallback(
         (path: string) => {
@@ -723,6 +782,14 @@ export const FileTreeView = (props: {
     const onOpenFile = useCallback(
         (node: FileTreeNode) => {
             const fileName = node.path;
+            // GH-401: менеджер, стоявший на месте редактора, сужается до обычной колонки
+            if (
+                selectEditorScreen(store.getState()) === 'none' &&
+                (isTextFilePath(fileName) ||
+                    (node.file && isImageFilePath(fileName)))
+            ) {
+                dispatch(setShoFileManager(true));
+            }
             if (isTextFilePath(fileName)) {
                 dispatch(
                     controller.onTextFileOpenedRequest({
@@ -753,7 +820,7 @@ export const FileTreeView = (props: {
                 window.open(node.file.url, '_blank');
             }
         },
-        [dispatch, isMobile]
+        [dispatch, isMobile, store]
     );
 
     const onCreateFile = useCallback(() => {
@@ -787,7 +854,12 @@ export const FileTreeView = (props: {
         setExpandedPaths((prev) =>
             expandFolderAncestors(currentFolderPath, prev)
         );
-    }, [creatingFolderIn, currentFolderPath, expandFolderAncestors]);
+    }, [
+        creatingFolderIn,
+        currentFolderPath,
+        expandFolderAncestors,
+        setExpandedPaths,
+    ]);
 
     const onCancelCreateFolder = useCallback(() => {
         setCreatingFolderIn(null);
@@ -835,6 +907,7 @@ export const FileTreeView = (props: {
         dispatch,
         expandFolderAncestors,
         onCancelCreateFolder,
+        setExpandedPaths,
     ]);
 
     const rootLabel = dictionary.filemanager.your_files;
@@ -992,6 +1065,7 @@ export const FileTreeView = (props: {
                                 onDragOver={onRootDragOver}
                                 onDrop={onRootDrop}
                             >
+                                <SegmentsRow />
                                 {tree.length ? (
                                     tree.map((node) => (
                                         <TreeNodeRow

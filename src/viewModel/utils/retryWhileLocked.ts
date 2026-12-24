@@ -12,7 +12,7 @@ export const HTTP_LOCKED = 423;
  */
 export const LOCK_RETRY_DELAYS_MS = [400, 1200];
 
-const pause = (ms: number) =>
+export const pause = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Запрос и его повторы, пока сервер отвечает 423 и паузы не кончились */

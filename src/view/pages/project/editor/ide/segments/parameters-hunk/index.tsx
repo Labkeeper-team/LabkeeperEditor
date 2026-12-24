@@ -1,10 +1,11 @@
 import { memo, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import type {
-    Hunk,
-    ProgramRoundStrategy,
-    Segment,
-    SegmentParameterName,
+import {
+    SEGMENTS_FILE_NAME,
+    type Hunk,
+    type ProgramRoundStrategy,
+    type Segment,
+    type SegmentParameterName,
 } from '../../../../../../../model/domain.ts';
 import {
     parameterChanges,
@@ -124,6 +125,19 @@ const projectChangeLine = (
                 to: modes[to],
             };
         }
+        // GH-401: из чего собирается PDF, program.json это сегменты
+        case 'entryPoint': {
+            const { from, to } = change as ProjectParameterChange<'entryPoint'>;
+            const texts = dictionary.entry_point;
+            const label = (value: string) =>
+                value === SEGMENTS_FILE_NAME ? texts.segments : value;
+            return {
+                name: change.name,
+                label: texts.label,
+                from: label(from),
+                to: label(to),
+            };
+        }
         case 'roundStrategy': {
             const { from, to } =
                 change as ProjectParameterChange<'roundStrategy'>;
@@ -157,30 +171,48 @@ const projectChangeLine = (
 /**
  * GH-284: агент сменил параметры проекта: округление, движок LaTeX, тип.
  * Места в документе у такой правки нет, поэтому карточка стоит в начале
- * документа, под LaTeX-заголовком, и в меню параметров проекта
+ * документа, под LaTeX-заголовком, и в меню параметров проекта. GH-401: смена
+ * точки входа видна и над открытым файлом: сегментов на экране может не быть
  */
-export const ProjectParameterHunks = memo(() => {
-    const dictionary = useSelector(useDictionary);
-    const hunks = useSelector((state: StorageState) => state.ide.hunks);
-    const current = useSelector(selectProjectParameters);
-    const shown = useMemo(() => projectParameterHunks(hunks), [hunks]);
-    return (
-        <>
-            {shown.map((hunk) => (
-                <ParameterChangesCard
-                    key={hunk.id}
-                    hunkId={hunk.id}
-                    title={dictionary.hunks.project_parameters_changed}
-                    lines={projectParameterChanges(
-                        hunk.previousParameters,
-                        current
-                    ).map((change) => projectChangeLine(change, dictionary))}
-                    testId="project-parameters-hunk"
-                />
-            ))}
-        </>
-    );
-});
+export const ProjectParameterHunks = memo(
+    ({ entryPointOnly = false }: { entryPointOnly?: boolean }) => {
+        const dictionary = useSelector(useDictionary);
+        const hunks = useSelector((state: StorageState) => state.ide.hunks);
+        const current = useSelector(selectProjectParameters);
+        const shown = useMemo(
+            () =>
+                projectParameterHunks(hunks)
+                    .map((hunk) => ({
+                        id: hunk.id,
+                        changes: projectParameterChanges(
+                            hunk.previousParameters,
+                            current
+                        ),
+                    }))
+                    .filter(
+                        ({ changes }) =>
+                            !entryPointOnly ||
+                            changes.some(({ name }) => name === 'entryPoint')
+                    ),
+            [hunks, current, entryPointOnly]
+        );
+        return (
+            <>
+                {shown.map(({ id, changes }) => (
+                    <ParameterChangesCard
+                        key={id}
+                        hunkId={id}
+                        title={dictionary.hunks.project_parameters_changed}
+                        lines={changes.map((change) =>
+                            projectChangeLine(change, dictionary)
+                        )}
+                        testId="project-parameters-hunk"
+                    />
+                ))}
+            </>
+        );
+    }
+);
 
 const ParameterChangesCard = ({
     hunkId,

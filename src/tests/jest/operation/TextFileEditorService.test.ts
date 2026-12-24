@@ -261,11 +261,11 @@ describe('reload while typed text is not saved yet', () => {
         global.fetch = mockFileFetch(200, 'stored');
 
         textFileEditorService.onTextFileContentChanged('stored!');
-        // автосохранение ушло и упало, набранное есть только на экране
-        await jest.advanceTimersByTimeAsync(2000);
+        // автосохранение ушло и упало вместе с повторами, набранное есть только на экране
+        await jest.advanceTimersByTimeAsync(10_000);
         await textFileEditorService.reloadActiveTextFileIfOpen();
 
-        expect(rpi.uploadFileRequest).toHaveBeenCalledTimes(1);
+        expect(rpi.uploadFileRequest).toHaveBeenCalledTimes(3);
         expect(global.fetch).not.toHaveBeenCalled();
         expect(repository.ideViewModelRepository.textFileContent()).toBe(
             'stored!'

@@ -44,6 +44,34 @@
         width: 100%;
         border-radius: 0;
     }
+
+    // GH-401: ничего не открыто, и менеджер занимает место редактора
+    &--fill {
+        min-width: 0;
+        max-width: none;
+        width: 100%;
+        height: auto;
+    }
+
+    // строка сегментов видна и тогда, когда список грузится или не загрузился
+    .manager-body__segments {
+        flex-shrink: 0;
+        padding: 8px;
+        border-radius: 6px;
+        background: white;
+    }
+
+    .manager-retry {
+        padding: 6px 12px;
+        border: 1px solid $blue-10;
+        border-radius: 6px;
+        background: transparent;
+        font: inherit;
+        font-size: 12px;
+        color: $blue-10;
+        cursor: pointer;
+    }
+
     .manager-header {
         display: flex;
         align-items: center;
@@ -392,6 +420,35 @@
         flex: 0 0 auto;
         margin-left: 4px;
         margin-bottom: 0;
+    }
+
+    // GH-401: сегменты среди файлов, строка доступна и с клавиатуры
+    .tree-row-segments {
+        color: rgba(0, 0, 0, 0.82);
+
+        &:focus-visible {
+            outline: 2px solid $blue-10;
+            outline-offset: -2px;
+        }
+    }
+
+    .tree-main-file {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+        color: $blue-10;
+
+        // без меню место под него уже: иначе значок стоял бы левее, чем у файлов
+        & + .tree-menu-spacer {
+            width: 28px;
+        }
+
+        &__text {
+            max-width: 140px;
+            font-size: 10px;
+            line-height: 12px;
+        }
     }
 
     .tree-row-file {

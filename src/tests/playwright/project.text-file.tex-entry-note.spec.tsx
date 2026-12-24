@@ -3,9 +3,8 @@ import { Program } from '../../model/domain.ts';
 import { RouteSetup } from './mock.routeSetUp.tsx';
 
 /**
- * GH-246: над файлом .tex подсказка для новичка. Подключить файл она предлагает,
- * пока в проекте нет main.tex и сегменты не подключают ни одного файла, а над
- * main.tex в корне предупреждает, что сегменты при нём не учитываются
+ * GH-246: над файлом .tex подсказка для новичка. GH-392: она решается для
+ * каждого файла отдельно, по тому, подключают ли его сегменты
  */
 
 const uuid = '2cd18704-6c3f-48cb-96f1-9a923930f8cb';
@@ -91,6 +90,8 @@ test('tex-entry-note-offers-a-beginner-to-include-the-file', async ({
     );
     await expect(note(page).locator('code')).toHaveText('\\input{chapter.tex}');
 
+    // дольше таймера сохранения у сегмента, которого на экране уже нет
+    await page.waitForTimeout(1500);
     await note(page).getByRole('button', { name: 'Include' }).click();
 
     // сегменты теперь подключают файл: человек остаётся в нём, полоса уходит
@@ -101,30 +102,24 @@ test('tex-entry-note-offers-a-beginner-to-include-the-file', async ({
         .toBe('Введение\n\\input{chapter.tex}\n\\end{document}');
 });
 
-test('tex-entry-note-is-not-shown-once-segments-include-files', async ({
+// GH-392: один \input на любой файл прятал полосу у всех файлов
+test('tex-entry-note-stays-over-files-the-segments-do-not-include', async ({
     page,
 }) => {
-    await openProject(page, 'Введение\n\\input{other}', [CHAPTER]);
+    await openProject(page, 'Введение\n\\input{chapter}\n\\input{no-such}', [
+        CHAPTER,
+        MAIN,
+    ]);
     await openFile(page, CHAPTER.fileName);
-
     await expect(note(page)).toHaveCount(0);
-});
 
-test('tex-entry-note-warns-that-main-tex-turns-segments-off', async ({
-    page,
-}) => {
-    await openProject(page, 'Введение', [CHAPTER, MAIN]);
+    // GH-401: main.tex обычный файл, пока его не выбрали точкой входа
     await openFile(page, MAIN.fileName);
-
-    await expect(note(page)).toHaveClass(/tex-entry-note--mainIgnoresSegments/);
-    await expect(note(page)).toHaveText(
-        'We do not recommend using main.tex: while it is in the project, the PDF is built from it and the segments are ignored.'
-    );
-    await expect(note(page).getByRole('button')).toHaveCount(0);
-
-    // при main.tex подключать другие файлы к сегментам незачем
-    await openFile(page, CHAPTER.fileName);
-    await expect(note(page)).toHaveCount(0);
+    await expect(note(page)).toContainText('they do not include this file');
+    await expect(note(page).getByRole('button')).toHaveText([
+        'Include',
+        'Make main',
+    ]);
 });
 
 // GH-319: целый документ через \input ломал сборку. Его переносят в сегменты
@@ -147,7 +142,7 @@ test('tex-entry-note-moves-a-whole-document-into-the-segments', async ({
         .click();
 
     await expect(note(page)).toContainText(
-        'This file is a whole document: it already has \\documentclass and its own preamble.'
+        'this file is a whole document with its own preamble'
     );
     await expect(
         note(page).getByRole('button', { name: 'Include' })
@@ -188,7 +183,8 @@ test('tex-entry-note-explains-why-a-whole-document-cannot-join-own-preamble', as
     await expect(note(page)).toContainText(
         'the segments already have their own \\begin{document}'
     );
-    await expect(note(page).getByRole('button')).toHaveCount(0);
+    // перенести некуда, а главным файлом сделать можно
+    await expect(note(page).getByRole('button')).toHaveText(['Make main']);
 });
 
 // GH-343: в файле одна преамбула без \begin{document}, а у сегментов своего документа нет
@@ -205,8 +201,8 @@ test('tex-entry-note-explains-a-preamble-without-begin-document', async ({
         .click();
 
     await expect(note(page)).toContainText(
-        'This file has \\documentclass but no \\begin{document}: it is a preamble without text.'
+        'This file has \\documentclass but no \\begin{document}: it is a preamble without text'
     );
     await expect(note(page)).not.toContainText('already have their own');
-    await expect(note(page).getByRole('button')).toHaveCount(0);
+    await expect(note(page).getByRole('button')).toHaveText(['Make main']);
 });

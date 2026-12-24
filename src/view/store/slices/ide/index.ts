@@ -6,6 +6,7 @@ import type { HunkMarks } from '../../../../model/domain.ts';
 import { ideInitialState } from '../index.ts';
 import {
     CloneRequestState,
+    EditorPane,
     GetFilesRequestState,
     GetProjectRequestState,
     GetProjectsRequestState,
@@ -147,6 +148,12 @@ export const ideSlice = createSlice({
         ) => {
             state.activeImageFile = payload;
         },
+        setEditorPane: (state, { payload }: PayloadAction<EditorPane>) => {
+            state.editorPane = payload;
+        },
+        requestEditorFocus: (state) => {
+            state.editorFocusRequest += 1;
+        },
         setTextFileContent: (state, { payload }: PayloadAction<string>) => {
             state.textFileContent = payload;
         },
@@ -228,6 +235,8 @@ export const {
     setLoadTextFileRequestState,
     setActiveTextFile,
     setActiveImageFile,
+    setEditorPane,
+    requestEditorFocus,
     setTextFileContent,
     setPdfUpdated,
     setActiveEditorLine,

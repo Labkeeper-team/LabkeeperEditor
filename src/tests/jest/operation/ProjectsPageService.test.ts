@@ -739,7 +739,7 @@ describe('GH-234 проект из архива', () => {
     test.each([
         [
             400,
-            'This is not a project archive: use a Labkeeper export zip or an archive with main.tex',
+            'This is not a project archive: use a Labkeeper export zip or an archive with a LaTeX document',
         ],
         [409, 'The archive has too many files'],
         [413, 'The archive or a file in it is too large'],

@@ -4,6 +4,7 @@ import { ObserverService } from '../model/service/ObserverService.ts';
 import { ProgramService } from '../model/service/ProgramService.ts';
 import { ProjectListWrites } from './domain/ProjectListWrites.ts';
 import { LoaderService } from './domain/LoaderService.ts';
+import { EntryPointService } from './domain/EntryPointService.ts';
 import { StartupService } from './operation/StartupService.ts';
 import { CompilationService } from './domain/CompilationService.ts';
 import { IdeService } from './domain/IdeService.ts';
@@ -63,10 +64,13 @@ export function setupContext(
         repository,
         programService
     );
+    // GH-401: из чего собирается PDF: главный файл или сегменты
+    const entryPointService = new EntryPointService(repository, rpi);
     const ideService: IdeService = new IdeService(
         repository,
         programService,
-        resetService
+        resetService,
+        entryPointService
     );
     const searchService: SearchService = new SearchService();
     const editingLockService: EditingLockService = new EditingLockService(
@@ -90,7 +94,8 @@ export function setupContext(
         programService,
         loaderService,
         observerService,
-        ideService
+        ideService,
+        entryPointService
     );
 
     /*
@@ -124,8 +129,11 @@ export function setupContext(
             rpi,
             ideService,
             observerService,
-            editingLockService
+            editingLockService,
+            loaderService,
+            entryPointService
         );
+    resetService.addBeforeProjectReset(textFileEditorService.forgetProject);
     const hunkService = new HunkService(
         repository,
         rpi,
@@ -133,7 +141,8 @@ export function setupContext(
         loaderService,
         textFileEditorService,
         editingLockService,
-        observerService
+        observerService,
+        entryPointService
     );
     textFileEditorService.setHunkService(hunkService);
     const fileManagerService: FileManagerService = new FileManagerService(
@@ -145,7 +154,8 @@ export function setupContext(
         fileService,
         textFileEditorService,
         editingLockService,
-        observerService
+        observerService,
+        entryPointService
     );
     const programEditorService: ProgramEditorService = new ProgramEditorService(
         repository,
@@ -173,10 +183,13 @@ export function setupContext(
         searchService,
         hunkService,
         editingLockService,
-        projectListWrites
+        projectListWrites,
+        entryPointService
     );
     startupService.setProjectPageService(projectPageService);
+    fileManagerService.setProjectPageService(projectPageService);
     startupService.setHunkService(hunkService);
+    startupService.setTextFileEditorService(textFileEditorService);
     compilationService.setHunkService(hunkService);
     // GH-337: проект держит прогон агента, который ведёт не эта вкладка
     const agentStatusService = new AgentStatusService(
@@ -199,6 +212,7 @@ export function setupContext(
         compilationService,
         agentStatusService,
         quotaService,
+        entryPointService,
         new AgentEventService()
     );
     agentStatusService.setOwnRunCheck(agentChatService.isRunning);
@@ -214,7 +228,7 @@ export function setupContext(
     });
     serverRpi.setProjectLockedListener(agentStatusService.onProjectLocked);
     startupService.setAgentChatService(agentChatService);
-    resetService.setBeforeProjectReset(agentChatService.closeSession);
+    resetService.addBeforeProjectReset(agentChatService.closeSession);
     const agentFilesService: AgentFilesService = new AgentFilesService(
         repository,
         fileManagerService,
@@ -242,7 +256,9 @@ export function setupContext(
         observerService,
         resetService,
         compilationService,
-        projectListWrites
+        projectListWrites,
+        textFileEditorService,
+        entryPointService
     );
 
     /*
@@ -291,6 +307,7 @@ export function setupContext(
         projectsPageService,
         tokenPageService,
         hunkService,
+        entryPointService,
         /*
         DOMAIN
          */

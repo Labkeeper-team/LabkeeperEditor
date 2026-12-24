@@ -21,6 +21,14 @@ import {
     ObserverService,
 } from '../../model/service/ObserverService.ts';
 import { ResetService } from '../domain/ResetService.ts';
+import { EntryPointService } from '../domain/EntryPointService.ts';
+import { TextFileEditorService } from './TextFileEditorService.ts';
+import { mainFileOf } from '../utils/entryPoint.ts';
+import { isAgentModePath } from '../utils/agentModePath.ts';
+import {
+    NEW_LATEX_FILE_NAME,
+    newLatexDocument,
+} from '../utils/latexFileTemplate.ts';
 import {
     AutoCompileReason,
     CompilationService,
@@ -40,7 +48,10 @@ const TEMPLATES_PAGE_SIZE = 100;
 // страховка на случай, если сервер станет отдавать страницы бесконечно
 const TEMPLATES_MAX_PAGES = 10;
 
-type ProjectSource = 'empty' | 'template' | 'archive';
+type ProjectSource = 'empty' | 'latex_file' | 'template' | 'archive';
+
+/** GH-401: сообщение после импорта, из какого файла собирается PDF */
+export const IMPORTED_MAIN_FILE_TOAST_ID = 'imported-main-file';
 
 // Labkeeper-team/LabkeeperServer#669: pdflatex — значение по умолчанию на сервере, поле кладём только для другого движка
 const emptyProgramFor = (
@@ -162,8 +173,13 @@ export interface NewProjectRequest {
      * на сервере; у проекта из шаблона или архива движок свой
      */
     latexCompiler?: LatexCompiler;
+    /**
+     * GH-401: проект «LaTeX-файл»: без сегментов, PDF собирается из одного
+     * main.tex. projectType у него latex
+     */
+    latexFile?: boolean;
     template?: ProjectTemplate;
-    /** GH-234: архив экспорта или zip с main.tex */
+    /** GH-234: архив экспорта или zip с документом LaTeX */
     archive?: File;
     /** Открыть созданный проект сразу в агентском режиме */
     agentMode: boolean;
@@ -188,7 +204,9 @@ export class ProjectsPageService {
         observerService: ObserverService,
         resetService: ResetService,
         compilationService: CompilationService,
-        private projectWrites: ProjectListWrites
+        private projectWrites: ProjectListWrites,
+        private textFileEditorService: TextFileEditorService,
+        private entryPoint: EntryPointService
     ) {
         this.rpi = rpi;
         this.loaderService = loaderService;
@@ -774,6 +792,7 @@ export class ProjectsPageService {
             projectName,
             projectType,
             latexCompiler,
+            latexFile,
             template,
             archive,
             agentMode,
@@ -794,7 +813,9 @@ export class ProjectsPageService {
             ? 'archive'
             : template
               ? 'template'
-              : 'empty';
+              : latexFile
+                ? 'latex_file'
+                : 'empty';
         const startedAt = Date.now();
         const result = archive
             ? await this.withTitle(
@@ -806,11 +827,13 @@ export class ProjectsPageService {
                     await this.rpi.cloneProjectRequest(template.projectId),
                     title
                 )
-              : await this.rpi.createProjectRequest(
-                    title,
-                    emptyProgramFor(projectType, latexCompiler),
-                    projectType
-                );
+              : latexFile
+                ? await this.createLatexFileProject(title, latexCompiler)
+                : await this.rpi.createProjectRequest(
+                      title,
+                      emptyProgramFor(projectType, latexCompiler),
+                      projectType
+                  );
         const templateSlug =
             source === 'template' && template
                 ? { template: template.slug }
@@ -829,9 +852,12 @@ export class ProjectsPageService {
                 source,
                 ...templateSlug,
             });
-            const build = source !== 'empty';
+            const build = source === 'template' || source === 'archive';
             await this.openCreatedProject(project, agentMode, build);
             onFinished();
+            if (source === 'archive') {
+                this.tellImportedMainFile(project);
+            }
             // страница создания ждёт только открытия, собирается проект уже в редакторе
             if (build) {
                 await this.buildCreatedProject(
@@ -903,6 +929,106 @@ export class ProjectsPageService {
         }
     };
 
+    /**
+     * GH-401: проект из одного main.tex это три запроса: создать, загрузить
+     * файл, назначить его точкой входа. Если шаг не удался, недосозданный
+     * проект удаляем. При обрыве связи он может остаться, это принято
+     */
+    private createLatexFileProject = async (
+        title: string,
+        latexCompiler: LatexCompiler = 'pdflatex'
+    ): Promise<RequestResult<Project>> => {
+        const created = await this.rpi.createProjectRequest(
+            title,
+            emptyProgramFor('latex', latexCompiler),
+            'latex'
+        );
+        if (!created.isOk) {
+            return created;
+        }
+        const { projectId } = created.body;
+        const formData = new FormData();
+        formData.append(
+            'file',
+            new Blob(
+                [
+                    newLatexDocument(
+                        latexCompiler,
+                        this.repository.persistenceViewModelRepository.language()
+                    ),
+                ],
+                { type: 'text/plain' }
+            ),
+            NEW_LATEX_FILE_NAME
+        );
+        const uploaded = await this.rpi.uploadFileRequest(
+            formData,
+            projectId,
+            NEW_LATEX_FILE_NAME
+        );
+        const failed = uploaded.isOk
+            ? await this.rpi.setProjectEntryPointRequest(
+                  projectId,
+                  NEW_LATEX_FILE_NAME
+              )
+            : uploaded;
+        if (!failed.isOk) {
+            await this.rpi.deleteProjectRequest(projectId);
+            return { ...failed, body: created.body };
+        }
+        // сервер мог что-то дополнить: проект берём с него, как при открытии
+        const project = await this.rpi.getProjectRequest(projectId);
+        return {
+            ...created,
+            body: project.isOk
+                ? project.body
+                : { ...created.body, entryPoint: NEW_LATEX_FILE_NAME },
+        };
+    };
+
+    /**
+     * GH-401: главный файл архива выбрал сервер. main.tex человек и ждёт, а о
+     * другом говорим и даём сменить
+     */
+    private tellImportedMainFile = (project: Project): void => {
+        const mainFile = mainFileOf(project, project.projectType);
+        if (!mainFile || mainFile === NEW_LATEX_FILE_NAME) {
+            return;
+        }
+        const texts = this.repository.dictionary.entry_point;
+        this.repository.toast(
+            texts.built_from.replace('{file}', () => mainFile),
+            'info',
+            {
+                id: IMPORTED_MAIN_FILE_TOAST_ID,
+                sticky: true,
+                action: {
+                    label: texts.change,
+                    onClick: () => this.openProjectSettings(project.projectId),
+                },
+            }
+        );
+    };
+
+    /** «Изменить» в сообщении об импорте: настройки проекта живут в редакторе */
+    private openProjectSettings = (projectId: string): void => {
+        // сообщение могло провисеть, пока открывали другой проект
+        if (
+            this.repository.projectViewModelRepository.project()?.projectId !==
+            projectId
+        ) {
+            return;
+        }
+        if (isAgentModePath(this.repository.location())) {
+            this.repository.setLocation(
+                Routes.Project.replace(':id', projectId)
+            );
+        }
+        const settings = this.repository.settingsViewModelRepository;
+        settings.setMobileView('editor');
+        settings.requestProjectSettings();
+    };
+
     /** Копия шаблона и импорт приходят со своим именем, введённое ставится вторым запросом */
     private withTitle = async (
         result: RequestResult<Project>,
@@ -940,6 +1066,8 @@ export class ProjectsPageService {
             );
         }
         const projects = this.repository.projectViewModelRepository;
+        // GH-401: файл прежнего проекта дописывается до сброса
+        await this.textFileEditorService.leaveProject();
         this.resetService.resetProject();
         this.repository.setLocation(route.replace(':id', project.projectId));
         projects.setProject(project);
@@ -952,7 +1080,21 @@ export class ProjectsPageService {
             settings.setViewerTab('pdf');
             settings.setMobileView('pdf');
         }
-        await this.loaderService.loadProjects();
+        await Promise.all([
+            this.loaderService.loadProjects(),
+            this.openCreatedMainScreen(project),
+        ]);
+    };
+
+    /**
+     * GH-401: главный файл открывается, когда придёт список файлов. Без точки
+     * входа список нужен только сборке, она и загрузит его
+     */
+    private openCreatedMainScreen = async (project: Project): Promise<void> => {
+        if (this.entryPoint.mainFile()) {
+            await this.loaderService.loadFiles(project.projectId);
+        }
+        await this.textFileEditorService.openMainScreenIfUntouched();
     };
 
     /**
@@ -965,7 +1107,9 @@ export class ProjectsPageService {
         reason: AutoCompileReason
     ) => {
         // у копии шаблона и у импорта свои файлы: картинки, классы, библиография
-        await this.loaderService.loadFiles(project.projectId);
+        if (!this.entryPoint.mainFile()) {
+            await this.loaderService.loadFiles(project.projectId);
+        }
         await this.compilationService.runCompilation({ reason });
     };
 

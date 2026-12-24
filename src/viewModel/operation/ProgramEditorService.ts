@@ -1229,6 +1229,13 @@ export class ProgramEditorService {
      * а подсказка над ним пропадает: сегменты теперь подключают файл
      */
     includeTextFileInSegments = async (filePath: string) => {
+        await this.insertInclude(filePath);
+        // правку сегмента сохраняет таймер самого сегмента, а над открытым файлом
+        // сегментов на экране нет, и строка оставалась бы только в этой вкладке
+        await this.loaderService.segmentEditorSaveProgram();
+    };
+
+    private insertInclude = async (filePath: string) => {
         if (
             this.repository.projectViewModelRepository.projectIsReadonly() ||
             this.editingLock.rejectEdit()
@@ -1316,7 +1323,7 @@ export class ProgramEditorService {
             added_end: !hasEnd,
         });
         // документ теперь в сегментах, их и показываем
-        await this.textFileEditorService.onTextFileEditorClosed();
+        await this.textFileEditorService.openSegments();
     };
 
     onFocusSegment = async (segmentIndex: number) => {
@@ -1517,12 +1524,10 @@ export class ProgramEditorService {
         if (segmentIndex < 0 || segmentIndex >= segments.length) {
             return false;
         }
-        if (this.repository.ideViewModelRepository.activeTextFile()) {
-            const closed =
-                await this.textFileEditorService.onTextFileEditorClosed();
-            if (!closed) {
-                return false;
-            }
+        // GH-401: сегменты открываются явно и тогда, когда поверх стоит главный
+        // файл или картинка: раньше картинка оставалась на экране
+        if (!(await this.textFileEditorService.openSegments())) {
+            return false;
         }
         this.ideService.setActiveSegmentIndexAndPreviousSegmentIndex(
             segmentIndex
@@ -1550,6 +1555,15 @@ export class ProgramEditorService {
             this.repository.dictionary.synctex.errors.no_pdf,
             'info'
         );
+    };
+
+    /** GH-401: из этого места в PDF не перейти: говорим почему, экран не меняем */
+    onSyncBlocked = (reason: string) => {
+        this.track(Events.EVENT_SYNC_TO_PDF, {
+            direction: 'toPdf',
+            outcome: 'blocked',
+        });
+        this.repository.toast(reason, 'info');
     };
 
     onSyncEditorToPdf = async () => {

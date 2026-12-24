@@ -32,6 +32,9 @@ export interface RequestResult<T = object> {
 /** GH-326: код результата без ответа сервера, как status у XMLHttpRequest */
 export const NETWORK_ERROR_CODE = 0;
 
+/** GH-401: удаление, переименование или откат оставили бы проект без главного файла */
+export const HTTP_CONFLICT = 409;
+
 /** GH-322: запрос превысил квоту, и сервер ничего из него не сохранил */
 export const HTTP_QUOTA_EXCEEDED = 422;
 
@@ -291,7 +294,7 @@ export interface Rpi {
 
     cloneProjectRequest(projectId: string): Promise<RequestResult<Project>>;
 
-    /** GH-234: проект из архива экспорта или из zip с main.tex */
+    /** GH-234: проект из архива экспорта или из zip с документом LaTeX */
     importProjectRequest(archive: File): Promise<RequestResult<Project>>;
 
     listTemplatesRequest(params: {
@@ -322,6 +325,12 @@ export interface Rpi {
     setProjectTypeRequest(
         projectId: string,
         type: ProjectType
+    ): Promise<RequestResult>;
+
+    /** GH-401: из чего собирать PDF: файл .tex или, если fileName null, сегменты */
+    setProjectEntryPointRequest(
+        projectId: string,
+        fileName: string | null
     ): Promise<RequestResult>;
 
     /** Список меток проекта заменяется целиком, в ответе он же */
@@ -486,6 +495,9 @@ export const mockRpi = (): Rpi => {
             throw new Error('Not implemented');
         },
         setProjectVisibilityRequest: () => {
+            throw new Error('Not implemented');
+        },
+        setProjectEntryPointRequest: () => {
             throw new Error('Not implemented');
         },
         sendEmailWithCodeRequest: () => {

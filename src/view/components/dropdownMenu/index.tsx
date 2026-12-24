@@ -119,9 +119,27 @@ export const DropdownMenu = (
         containerClassname?: string;
         clickable?: boolean;
         fullScreenOnMobile?: boolean;
+        /** GH-401: меню просят открыть со стороны, например из сообщения */
+        openRequested?: boolean;
+        onOpenRequestHandled?: () => void;
     }>
 ) => {
     const [showMenu, setShowMenu] = useState(false);
+    const { openRequested = false, onOpenRequestHandled } = props;
+    // просьба открыть меню приходит пропом: состояние меняем прямо в рендере, а
+    // эффект только сообщает, что просьба выполнена
+    const [seenRequest, setSeenRequest] = useState(false);
+    if (openRequested !== seenRequest) {
+        setSeenRequest(openRequested);
+        if (openRequested) {
+            setShowMenu(true);
+        }
+    }
+    useEffect(() => {
+        if (openRequested) {
+            onOpenRequestHandled?.();
+        }
+    }, [openRequested, onOpenRequestHandled]);
     const [widthOfStopDefaulKistener, setWidth] = useState(0);
     const ref = useRef<HTMLDivElement>(null);
     const rootRef = useRef<HTMLDivElement>(null);

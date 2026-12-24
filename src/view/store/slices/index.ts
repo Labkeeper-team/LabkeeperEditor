@@ -56,6 +56,7 @@ import {
     AgentRequestState,
     ChatMessage,
     EditorNavigationTarget,
+    EditorPane,
     HistoryRequestState,
     FilesToDeleteReason,
     MobileView,
@@ -98,6 +99,10 @@ interface SettingsState {
     captchaBypassToken: string | undefined;
     currentFolderPath: string;
     ephemeralFolders: string[];
+    /** GH-401: раскрытые папки: менеджер файлов встаёт то в колонку, то на место редактора */
+    expandedFolders: string[];
+    /** GH-401: меню настроек проекта просят открыть: оно само снимет просьбу, когда появится */
+    projectSettingsRequested: boolean;
     mobileView: MobileView;
     viewerTab: ViewerTab;
     /** Экран и вкладку выбрал человек: начальный выбор при открытии проекта их не меняет */
@@ -168,6 +173,10 @@ interface IdeState {
     loadTextFileRequestState: SaveProjectRequestState;
     activeTextFile: string | null;
     activeImageFile: string | null;
+    /** GH-401: что в редакторе, когда не открыты ни файл, ни картинка */
+    editorPane: EditorPane;
+    /** GH-401: просьба поставить фокус на новый экран редактора: растёт на каждую */
+    editorFocusRequest: number;
     textFileContent: string;
     pdfUpdated: number;
     activeEditorLine: number | null;
@@ -300,6 +309,8 @@ export const ideInitialState: IdeState = {
     loadTextFileRequestState: 'unknown',
     activeTextFile: null,
     activeImageFile: null,
+    editorPane: 'main',
+    editorFocusRequest: 0,
     textFileContent: '',
     pdfUpdated: 0,
     activeEditorLine: null,
@@ -417,6 +428,8 @@ export const settingsInitialState: SettingsState = {
     captchaBypassToken: undefined,
     currentFolderPath: '',
     ephemeralFolders: [],
+    expandedFolders: [''],
+    projectSettingsRequested: false,
     mobileView: 'editor',
     viewerTab: 'pdf',
     mobileViewChosen: false,

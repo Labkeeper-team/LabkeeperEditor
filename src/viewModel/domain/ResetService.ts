@@ -8,8 +8,11 @@ export class ResetService {
     /**
      * Что сделать перед сбросом проекта. Сюда подключается закрытие сокета агента:
      * очистить ленту мало, живой сокет продолжит писать в неё после логаута.
+     * GH-401: и таймер автосохранения открытого файла
      */
-    private beforeProjectReset: (() => void) | null = null;
+    private beforeProjectReset: (() => void)[] = [];
+    /** GH-401: какое по счёту открытие проекта: поздний ответ прежнего не нужен */
+    private openings = 0;
 
     constructor(
         repository: ViewModelRepository,
@@ -19,8 +22,26 @@ export class ResetService {
         this.programService = programService;
     }
 
-    setBeforeProjectReset(hook: () => void): void {
-        this.beforeProjectReset = hook;
+    addBeforeProjectReset(hook: () => void): void {
+        this.beforeProjectReset.push(hook);
+    }
+
+    /**
+     * GH-401: открывается другой проект или уходим из этого. Проект запрашивают
+     * список, «В редактор», вход и копия, и ответ, который обогнали, на экран
+     * не попадает
+     */
+    beginOpening(): number {
+        this.openings += 1;
+        return this.openings;
+    }
+
+    currentOpening(): number {
+        return this.openings;
+    }
+
+    isCurrentOpening(opening: number): boolean {
+        return opening === this.openings;
     }
 
     resetAll(): void {
@@ -94,10 +115,12 @@ export class ResetService {
     resetFileManagerProjectState(): void {
         this.repository.settingsViewModelRepository.setCurrentFolderPath('');
         this.repository.settingsViewModelRepository.setEphemeralFolders([]);
+        this.repository.settingsViewModelRepository.setExpandedFolders(['']);
     }
 
     resetProject(): void {
-        this.beforeProjectReset?.();
+        this.beginOpening();
+        this.beforeProjectReset.forEach((hook) => hook());
         this.programService.clearHistory();
         this.resetFileManagerProjectState();
         this.resetSearchState();
@@ -121,6 +144,7 @@ export class ResetService {
         );
         this.repository.ideViewModelRepository.setActiveTextFile(null);
         this.repository.ideViewModelRepository.setActiveImageFile(null);
+        this.repository.ideViewModelRepository.setEditorPane('main');
         this.repository.ideViewModelRepository.setTextFileContent('');
         this.repository.ideViewModelRepository.setHunks([]);
         this.repository.ideViewModelRepository.setPendingHunkIds([]);

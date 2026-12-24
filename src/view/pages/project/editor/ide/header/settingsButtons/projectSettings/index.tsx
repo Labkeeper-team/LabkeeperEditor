@@ -16,7 +16,11 @@ import {
     ProjectType,
 } from '../../../../../../../../model/domain.ts';
 import { useAgentModeNavigation } from '../../../../../../../hooks/useAgentMode';
-import { useIsProjectReadonly } from '../../../../../../../store/selectors/program';
+import {
+    selectMainFile,
+    useIsProjectReadonly,
+} from '../../../../../../../store/selectors/program';
+import { EntryPointSettings } from './EntryPointSettings.tsx';
 import { useIsMobile } from '../../../../../../../hooks/useMobile';
 import { HintTooltip } from '../../../../../../../components/hintTooltip';
 import { ProjectParameterHunks } from '../../../segments/parameters-hunk';
@@ -51,7 +55,7 @@ const EXPORT_FORMATS: {
     { format: 'tex', title: 'tex', hint: 'tex_hint' },
 ];
 
-// GH-241: main.tex собирается только из проекта LaTeX, Markdown сервер не выгружает в tex
+// GH-241: в LaTeX сервер выгружает только проект LaTeX, а Markdown нет
 const exportFormatsFor = (mode: ProjectType) =>
     mode === 'markdown'
         ? EXPORT_FORMATS.filter(({ format }) => format !== 'tex')
@@ -68,6 +72,16 @@ export const ProjectSettings = () => {
     );
     const isMobile = useIsMobile();
     const { enterAgentMode } = useAgentModeNavigation();
+
+    const mainFile = useSelector(selectMainFile);
+    const exportHint = (hint: 'labkeeper_hint' | 'tex_hint') =>
+        // GH-401: с главным файлом main.tex из сегментов в архиве нет
+        hint === 'tex_hint' && mainFile
+            ? dictionary.project_export.tex_main_hint.replace(
+                  '{file}',
+                  () => mainFile
+              )
+            : dictionary.project_export[hint];
 
     const dispatch = useDispatch<AppDispatch>();
     const onTypeChange = (projectType: ProjectType) => {
@@ -101,6 +115,7 @@ export const ProjectSettings = () => {
                     title={dictionary.viewer.mode.latex}
                 />
             </div>
+            <EntryPointSettings />
             <Typography
                 type="body-large"
                 text={dictionary.rounding_mode.label}
@@ -218,9 +233,7 @@ export const ProjectSettings = () => {
                         data-export-format={format}
                         // на компьютере описание всплывает, чтобы кнопки не занимали полменю
                         data-tooltip-content={
-                            isMobile
-                                ? undefined
-                                : dictionary.project_export[hint]
+                            isMobile ? undefined : exportHint(hint)
                         }
                         data-tooltip-id={
                             isMobile ? undefined : EXPORT_HINT_TOOLTIP_ID
@@ -238,7 +251,7 @@ export const ProjectSettings = () => {
                         {/* на телефоне наведения нет, а меню во весь экран: описание прямо под названием */}
                         {isMobile ? (
                             <small className="project-export__hint">
-                                {dictionary.project_export[hint]}
+                                {exportHint(hint)}
                             </small>
                         ) : null}
                     </button>

@@ -1,6 +1,7 @@
 import { createSelector } from '@reduxjs/toolkit';
 import { StorageState } from '../index.ts';
 import type { ProjectParameters } from '../../../model/domain.ts';
+import { entryPointValue } from '../../../viewModel/utils/entryPoint.ts';
 import {
     buildFileHunkEntries,
     expandGroupsForDisplay,
@@ -154,9 +155,16 @@ export const selectProjectParameters = createSelector(
             state.project.currentProgram?.parameters?.roundStrategy,
         (state: StorageState) =>
             state.project.currentProgram?.parameters?.latexCompiler,
+        (state: StorageState) => state.project.project?.entryPoint,
     ],
-    (projectType, roundStrategy, latexCompiler): ProjectParameters => ({
+    (
         projectType,
+        roundStrategy,
+        latexCompiler,
+        entryPoint
+    ): ProjectParameters => ({
+        projectType,
+        entryPoint: entryPointValue(entryPoint),
         roundStrategy: roundStrategy ?? 'noRound',
         // у программ до выбора движка поля нет: сервер собирает их pdflatex
         latexCompiler: latexCompiler ?? 'pdflatex',

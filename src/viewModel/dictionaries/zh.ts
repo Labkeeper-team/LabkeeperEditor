@@ -90,18 +90,51 @@ export const zh: Translations = {
         insert_hint: '\u70B9\u51FB\u63D2\u5165\u53EF\u7F16\u8F91\u7247\u6BB5',
     },
 
+    entry_point: {
+        label: '入口文件',
+        segments: '片段 (program.json)',
+        main_icon: '主文件：PDF 由它生成',
+        make_main: '设为主文件',
+        segments_note: 'PDF 由 {file} 生成，片段中的文字不会进入 PDF',
+        open_file: '打开文件',
+        build_segments: '改为由片段生成',
+        open_segments: '打开片段',
+        upload_offer: '{file} 是一份完整文档。要由它生成 PDF 吗？',
+        built_from: 'PDF 由 {file} 生成',
+        change: '更改',
+        not_saved: '更改尚未保存，PDF 会由旧文本生成',
+        try_again: '重试',
+        to_pdf_segments: '片段中的文字不会进入 PDF',
+        to_pdf_nothing: '请先打开文件或片段',
+        load_failed: '无法加载主文件 {file}',
+        sign_in_to_view: '登录后即可查看源代码',
+        sign_in: '登录',
+        pdf_not_built: 'PDF 尚未生成',
+        delete_main:
+            '{file} 是主文件，PDF 由它生成。请先在项目设置中选择其他入口文件',
+        rename_main:
+            '{file} 是主文件，必须保留 .tex 扩展名。请先在项目设置中选择其他入口文件',
+        name_taken: '名称 program.json 已被占用：它代表项目的片段',
+        revert_conflict:
+            '部分更改无法撤销：否则项目将没有主文件。请在项目设置中选择入口文件后重试',
+        export_conflict:
+            '项目中已有自己的 main.tex，而由片段生成的 LaTeX 压缩包会创建同名文件。请将 main.tex 设为主文件或将其重命名',
+        file_gone: '项目中已没有文件 {file}',
+        change_failed: '无法更改入口文件，请重试',
+        close: '关闭',
+    },
     tex_entry_note: {
         full_document:
-            '\u6B64\u6587\u4EF6\u662F\u5B8C\u6574\u6587\u6863\uFF1A\u5176\u4E2D\u5DF2\u6709 {class} \u548C\u81EA\u5DF1\u7684\u5BFC\u8A00\u533A\u3002\u4E0D\u80FD\u7528 {input} \u5F15\u5165\uFF1A\u670D\u52A1\u5668\u4F1A\u7528\u81EA\u5DF1\u7684\u5BFC\u8A00\u533A\u5305\u88C5\u7247\u6BB5\uFF0C\u7F16\u8BD1\u4F1A\u5931\u8D25\u3002\u6700\u597D\u628A\u6574\u4E2A\u6587\u4EF6\u79FB\u5165\u7247\u6BB5\uFF1A\u5BFC\u8A00\u533A\u6210\u4E3A\u7B2C\u4E00\u4E2A\u7247\u6BB5\uFF0C\u6B63\u6587\u5728\u5176\u540E\u3002',
+            'PDF 由片段生成，而此文件是带有自己导言区的完整文档：无法用 {input} 引入。请将它设为主文件，或移入片段。',
         full_document_conflict:
-            '\u6B64\u6587\u4EF6\u662F\u5B8C\u6574\u6587\u6863\uFF1A\u5176\u4E2D\u5DF2\u6709 {class} \u548C\u81EA\u5DF1\u7684\u5BFC\u8A00\u533A\u3002\u4E0D\u80FD\u7528 {input} \u5F15\u5165\uFF0C\u800C\u7247\u6BB5\u4E2D\u5DF2\u6709\u81EA\u5DF1\u7684 {begin}\uFF0C\u7B2C\u4E8C\u4E2A\u6587\u6863\u65E0\u6CD5\u653E\u5165\u540C\u4E00\u4E2A PDF\u3002\u8BF7\u53EA\u628A\u9700\u8981\u7684\u5185\u5BB9\u79FB\u5165\u7247\u6BB5\uFF1A\u5B8F\u5305\u548C\u547D\u4EE4\u653E\u5165\u5BFC\u8A00\u533A\uFF0C\u6B63\u6587\u653E\u5728 {begin} \u4E4B\u540E\u3002',
+            'PDF 由片段生成，而此文件是带有自己导言区的完整文档：无法用 {input} 引入。请将它设为主文件。它不能整体移入：片段中已有自己的 {begin}，因此只移入需要的内容：宏包和命令放入导言区，正文放在 {begin} 之后。',
         full_document_preamble:
-            '\u6B64\u6587\u4EF6\u6709 {class}\uFF0C\u4F46\u6CA1\u6709 {begin}\uFF1A\u8FD9\u662F\u6CA1\u6709\u6B63\u6587\u7684\u5BFC\u8A00\u533A\u3002\u4E0D\u80FD\u7528 {input} \u5F15\u5165\uFF1A\u670D\u52A1\u5668\u4F1A\u7528\u81EA\u5DF1\u7684\u5BFC\u8A00\u533A\u5305\u88C5\u7247\u6BB5\uFF0C\u7B2C\u4E8C\u4E2A {class} \u4F1A\u5BFC\u81F4\u7F16\u8BD1\u5931\u8D25\u3002\u8BF7\u70B9\u51FB\u7247\u6BB5\u4E0A\u65B9\u7684\u201CLaTeX \u6587\u9996\u201D\u5361\u7247\uFF0C\u628A\u6B64\u6587\u4EF6\u4E2D\u9700\u8981\u7684\u5B8F\u5305\u548C\u547D\u4EE4\u79FB\u5230\u5176\u4E2D\u3002',
+            '此文件有 {class}，但没有 {begin}：这是没有正文的导言区，无法用 {input} 引入。请补充正文并将它设为主文件，或把需要的宏包和命令移到片段上方的“LaTeX 文首”卡片中。',
+        full_document_not_tex:
+            'PDF 由片段生成，而此文件是带有自己导言区的完整文档：无法用 {input} 引入。只有 .tex 文件才能设为主文件：请重命名此文件，或将它移入片段。',
         move: '\u79FB\u5165\u7247\u6BB5',
         move_hint:
             '\u5BFC\u8A00\u533A\u6210\u4E3A\u7B2C\u4E00\u4E2A\u7247\u6BB5\uFF0C\u6B63\u6587\u6210\u4E3A\u7B2C\u4E8C\u4E2A\uFF0C{input} \u884C\u5C06\u88AB\u5220\u9664',
-        main_ignores_segments:
-            '不建议使用 main.tex：只要项目中有它，PDF 就由它生成，片段会被忽略。',
         not_included:
             'PDF 由片段生成，而片段没有引入此文件。在片段中写入 {input} 即可把它加入文档。',
         include: '引入',
@@ -152,6 +185,9 @@ export const zh: Translations = {
         type_latex: 'LaTeX',
         type_latex_hint:
             '\u7247\u6BB5\u4F1A\u7EC4\u88C5\u4E3A LaTeX\uFF0C\u7531\u670D\u52A1\u5668\u7F16\u8BD1\u6210 PDF\u3002\u652F\u6301\u5168\u90E8 LaTeX \u529F\u80FD\uFF0C\u4F46\u6784\u5EFA\u7A0D\u6162',
+        type_latex_file: 'LaTeX 文件',
+        type_latex_file_hint:
+            '仅由 main.tex 组成的项目，没有片段。PDF 直接由该文件生成',
         type_markdown: 'Markdown',
         type_markdown_hint:
             '\u7247\u6BB5\u4F1A\u8F6C\u6362\u4E3A Markdown \u5E76\u76F4\u63A5\u5728\u6D4F\u89C8\u5668\u4E2D\u6E32\u67D3\u3002\u901F\u5EA6\u5FEB\uFF0C\u4F46\u590D\u6742\u7684 LaTeX \u6548\u679C\u4F1A\u6709\u6240\u7B80\u5316',
@@ -164,8 +200,7 @@ export const zh: Translations = {
         empty_project_hint:
             '\u6240\u9009\u7C7B\u578B\u7684\u7A7A\u767D\u9875\u9762',
         archive: '\u4ECE\u538B\u7F29\u5305\u521B\u5EFA\u9879\u76EE',
-        archive_hint:
-            'Labkeeper \u5BFC\u51FA\u7684 zip \u6587\u4EF6\u6216\u5305\u542B main.tex \u7684\u538B\u7F29\u5305',
+        archive_hint: 'Labkeeper 导出的 zip 文件或包含 LaTeX 文档的压缩包',
         archive_choose: '\u4E0A\u4F20\u538B\u7F29\u5305',
         archive_replace: '\u66F4\u6362\u538B\u7F29\u5305',
         archive_remove: '\u79FB\u9664',
@@ -192,7 +227,7 @@ export const zh: Translations = {
             template_unavailable:
                 '\u6B64\u6A21\u677F\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u9009\u62E9\u5176\u4ED6\u6A21\u677F',
             archive_invalid:
-                '\u8FD9\u4E0D\u662F\u9879\u76EE\u538B\u7F29\u5305\uFF1A\u8BF7\u4F7F\u7528 Labkeeper \u5BFC\u51FA\u7684 zip \u6587\u4EF6\u6216\u5305\u542B main.tex \u7684\u538B\u7F29\u5305',
+                '\u8FD9\u4E0D\u662F\u9879\u76EE\u538B\u7F29\u5305\uFF1A\u8BF7\u4F7F\u7528 Labkeeper \u5BFC\u51FA\u7684 zip \u6587\u4EF6\u6216\u5305\u542B LaTeX \u6587\u6863\u7684\u538B\u7F29\u5305',
             archive_too_many_files:
                 '\u538B\u7F29\u5305\u4E2D\u7684\u6587\u4EF6\u8FC7\u591A',
             archive_too_big:
@@ -301,7 +336,7 @@ export const zh: Translations = {
             'label= \u4E2D\u53CD\u659C\u6760\u540E\u9762\u662F\u4FC4\u6587\u5B57\u6BCD {command}\uFF08{place}\uFF09\uFF1A\u8FD9\u4E0D\u662F\u547D\u4EE4\uFF0C\u6240\u4EE5\u6761\u76EE\u7684\u5B57\u6BCD\u6D88\u5931\u4E86\u3002\u6761\u76EE \u0430) \u0431) \u0432) \u9700\u8981 \\asbuk* \u547D\u4EE4\uFF1Alabel=\\asbuk*)\u3002',
         fix_use_asbuk: '\u6362\u6210 \\asbuk*',
         full_document_input:
-            '\u6587\u4EF6 {file} \u662F\u5E26\u6709\u81EA\u5DF1\u5BFC\u8A00\u533A\u7684\u5B8C\u6574\u6587\u6863\uFF08{place}\uFF09\uFF0C\u65E0\u6CD5\u901A\u8FC7 \\input \u5F15\u5165\uFF1A\u670D\u52A1\u5668\u4F1A\u7528\u81EA\u5DF1\u7684\u5BFC\u8A00\u533A\u5305\u88F9\u7247\u6BB5\u3002\u8BF7\u628A\u5B83\u8BBE\u4E3A\u4E3B\u6587\u4EF6 main.tex\uFF0C\u6216\u53EA\u628A \\begin{document} \u548C \\end{document} \u4E4B\u95F4\u7684\u6B63\u6587\u79FB\u5230\u7247\u6BB5\u4E2D\u3002',
+            '\u6587\u4EF6 {file} \u662F\u5E26\u6709\u81EA\u5DF1\u5BFC\u8A00\u533A\u7684\u5B8C\u6574\u6587\u6863\uFF08{place}\uFF09\uFF0C\u65E0\u6CD5\u901A\u8FC7 \\input \u5F15\u5165\uFF1A\u670D\u52A1\u5668\u4F1A\u7528\u81EA\u5DF1\u7684\u5BFC\u8A00\u533A\u5305\u88F9\u7247\u6BB5\u3002\u8BF7\u628A\u5B83\u8BBE\u4E3A\u9879\u76EE\u4E3B\u6587\u4EF6\uFF0C\u6216\u53EA\u628A \\begin{document} \u548C \\end{document} \u4E4B\u95F4\u7684\u6B63\u6587\u79FB\u5230\u7247\u6BB5\u4E2D\u3002',
         empty_document:
             '\u7247\u6BB5\u4E3A\u7A7A\uFF0CPDF \u5C06\u662F\u7A7A\u767D\u7684\uFF1A\u6587\u4EF6 {file} \u53EA\u6709\u88AB\u5F15\u5165\u540E\u624D\u4F1A\u8FDB\u5165\u6587\u6863\u3002\u6253\u5F00\u6587\u4EF6\uFF1A\u5728\u6587\u4EF6\u4E0A\u65B9\u53EF\u4EE5\u628A\u5B83\u5F15\u5165\u7247\u6BB5\uFF0C\u6216\u628A\u5176\u4E2D\u7684\u6B63\u6587\u79FB\u5230\u7247\u6BB5\u4E2D\u3002',
         fix_open_file: '\u6253\u5F00 {file}',
@@ -609,7 +644,7 @@ export const zh: Translations = {
             save: '\u6784\u5EFA\u9879\u76EE\uFF0C\u4FDD\u5B58\u6253\u5F00\u7684\u6587\u4EF6',
             undo: '\u64A4\u9500',
             redo: '\u91CD\u505A',
-            escape: '\u5173\u95ED\u641C\u7D22\u3001\u9762\u677F\u6216\u5BF9\u8BDD\u6846',
+            escape: '关闭搜索、面板或窗口，返回主界面',
             chat_send: '\u53D1\u9001\u8BF7\u6C42',
             chat_newline: '\u6362\u884C',
             chat_mode:
@@ -624,6 +659,8 @@ export const zh: Translations = {
         tex: 'LaTeX \u538B\u7F29\u5305',
         tex_hint:
             '\u5305\u542B\u7531\u6240\u6709\u7247\u6BB5\u751F\u6210\u7684 main.tex\u3001\u4F60\u7684\u6587\u4EF6\u4EE5\u53CA\u7ED3\u679C\u56FE\u7247\uFF0C\u53EF\u5728\u4EFB\u610F LaTeX \u7F16\u8F91\u5668\uFF08\u4F8B\u5982 Overleaf\uFF09\u4E2D\u6784\u5EFA\u3002\u5BFC\u51FA\u524D\u9879\u76EE\u4F1A\u50CF\u70B9\u51FB\u201C\u8FD0\u884C\u201D\u6309\u94AE\u4E00\u6837\u6267\u884C\u4E00\u6B21\uFF0C\u5E76\u6D88\u8017\u4EE3\u5E01',
+        tex_main_hint:
+            '你的文件（保留原名）以及片段生成的图片。主文件为 {file}，压缩包中没有自动生成的 main.tex。可在任意 LaTeX 编辑器（例如 Overleaf）中构建。导出前项目会像点击“运行”按钮一样执行一次，并消耗代币',
         preparing: '\u6B63\u5728\u51C6\u5907\u538B\u7F29\u5305\u2026',
         program_errors:
             '\u7A0B\u5E8F\u5B58\u5728\u9519\u8BEF\uFF0C\u672A\u80FD\u751F\u6210 LaTeX \u538B\u7F29\u5305\u3002\u9519\u8BEF\u5DF2\u663E\u793A\u5728\u95EE\u9898\u5217\u8868\u4E2D',
@@ -1059,6 +1096,8 @@ export const zh: Translations = {
         [CompileError.ARRAY_HAVE_ONLY_ZERO_VALUES]:
             '\u6570\u7EC4\u4E0D\u80FD\u53EA\u5305\u542B\u96F6\u503C\u3002\u8BF7\u68C0\u67E5\u6570\u7EC4\u8BEF\u5DEE\u548C\u820D\u5165\u6A21\u5F0F\u3002',
         [CompileError.LATEX_ERROR]: 'Latex \u9519\u8BEF',
+        [CompileError.MAIN_FILE_NOT_FOUND]:
+            '未找到主文件 {file}。请在项目设置中选择其他入口文件',
     },
     error_common: {
         segment: '\u7247\u6BB5',
@@ -1234,6 +1273,7 @@ export const zh: Translations = {
                 '\u65E0\u6CD5\u5220\u9664\u6587\u4EF6\uFF0C\u8BF7\u91CD\u8BD5',
             upload_failed:
                 '\u65E0\u6CD5\u4E0A\u4F20\u6587\u4EF6\uFF0C\u8BF7\u91CD\u8BD5',
+            file_not_saved: '无法保存文件。请检查网络连接后重试',
         },
     },
     share_modal: {

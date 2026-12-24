@@ -88,6 +88,30 @@ export const withoutPlaceForLoginErrors = (
     });
 };
 
+/**
+ * GH-401: сегменты в PDF при главном файле не попадают, поэтому ошибка LaTeX
+ * без имени файла относится к нему, а не к сегменту
+ */
+export const inMainFile = (
+    errors: CompileErrorResult[],
+    mainFile: string | null
+): CompileErrorResult[] =>
+    mainFile === null
+        ? errors
+        : errors.map((error) =>
+              error.code === CompileError.LATEX_ERROR &&
+              !error.payload.latexFile
+                  ? {
+                        ...error,
+                        payload: {
+                            ...error.payload,
+                            segmentId: null,
+                            latexFile: mainFile,
+                        },
+                    }
+                  : error
+          );
+
 /** Текст ошибки без места, тот же, что в панели ошибок */
 export const describeCompileError = (
     { code, payload }: CompileErrorResult,
@@ -119,6 +143,10 @@ export const describeCompileError = (
             return `${base}: ${functionPayload.description}`;
         }
         return base;
+    }
+    // GH-401: имя главного файла сервер присылает в описании
+    if (code === CompileError.MAIN_FILE_NOT_FOUND) {
+        return text.replace('{file}', () => payload.description ?? '');
     }
     if (code === CompileError.LATEX_ERROR) {
         return `${text}: ${(payload as unknown as LatexErrorPayload).latexErrorMessage}`;

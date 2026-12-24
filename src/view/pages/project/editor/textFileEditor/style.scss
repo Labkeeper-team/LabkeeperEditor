@@ -8,12 +8,25 @@
         overflow: hidden;
         text-overflow: ellipsis;
         max-width: 100%;
+        min-width: 0;
+    }
+
+    // GH-401: длинное имя сокращается, а кнопки справа остаются на месте
+    .ide-wrapper:has(> .text-file-editor-title) {
+        flex: 1;
+        min-width: 0;
+
+        > :not(.text-file-editor-title) {
+            flex-shrink: 0;
+        }
     }
 
     .text-file-editor-header-actions {
         display: flex;
+        flex-shrink: 0;
         align-items: center;
-        gap: 8px;
+        gap: 12px;
+        margin-left: 8px;
     }
 
     .text-file-editor-save-status {
@@ -179,7 +192,15 @@
         }
     }
 
-    &--mainIgnoresSegments,
+    // GH-401: у полосы бывает две кнопки, они держатся вместе справа
+    &__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        margin-left: auto;
+    }
+
+    &--segments,
     &--fullDocument {
         background: #fff8e5;
         color: $gray-10;

@@ -54,3 +54,4 @@ export const GithubIcon = _GithubLogo;
 export const SparkleIcon = _SparkleIcon;
 export { InfoIcon } from './InfoIcon.tsx';
 export { YandexLogoIcon } from './YandexLogoIcon.tsx';
+export { MainFileIcon } from './MainFileIcon.tsx';

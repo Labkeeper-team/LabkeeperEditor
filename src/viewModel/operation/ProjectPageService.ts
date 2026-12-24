@@ -3,7 +3,7 @@ import {
     ObserverService,
 } from '../../model/service/ObserverService.ts';
 import { ViewModelRepository } from '../repository';
-import { HTTP_QUOTA_EXCEEDED, Rpi } from '../../model/rpi';
+import { HTTP_CONFLICT, HTTP_QUOTA_EXCEEDED, Rpi } from '../../model/rpi';
 import { ProgramService } from '../../model/service/ProgramService.ts';
 import { LoaderService } from '../domain/LoaderService.ts';
 import { IdeService } from '../domain/IdeService.ts';
@@ -17,6 +17,7 @@ import {
 import { ResetService } from '../domain/ResetService.ts';
 import {
     CompileErrorResultList,
+    Project,
     ProjectExportFormat,
     ProjectType,
 } from '../../model/domain.ts';
@@ -26,6 +27,7 @@ import {
     RichProject,
 } from '../../model/rpi';
 import { TextFileEditorService } from './TextFileEditorService.ts';
+import { MAKE_MAIN_TOAST_ID } from './FileManagerService.ts';
 import { SearchService } from '../domain/SearchService.ts';
 import { HunkService } from './HunkService.ts';
 import { EditingLockService } from '../domain/EditingLockService.ts';
@@ -38,6 +40,14 @@ import {
 import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
 import { ProjectListWrites } from '../domain/ProjectListWrites.ts';
 import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
+import { EntryPointService } from '../domain/EntryPointService.ts';
+import { isAgentModePath } from '../utils/agentModePath.ts';
+
+/** GH-401: откуда сменили точку входа */
+export type EntryPointSource =
+    'settings' | 'file_menu' | 'tex_note' | 'segments_note' | 'upload_offer';
+
+export const NOT_SAVED_BEFORE_BUILD_TOAST_ID = 'not-saved-before-build';
 
 // в имени файла не бывает этих знаков ни на одной системе
 const UNSAFE_FILE_NAME = /[\\/:*?"<>|]+/g;
@@ -80,7 +90,8 @@ export class ProjectPageService {
         searchService: SearchService,
         hunkService: HunkService,
         editingLock: EditingLockService,
-        private projectWrites: ProjectListWrites
+        private projectWrites: ProjectListWrites,
+        private entryPoint: EntryPointService
     ) {
         this.rpi = rpi;
         this.programService = programService;
@@ -140,6 +151,7 @@ export class ProjectPageService {
 
     onBackButtonClicked = async () => {
         this.track(Events.EVENT_BACK_TO_PROJECTS);
+        await this.textFileEditorService.leaveProject();
         this.resetService.resetProject();
         this.repository.projectViewModelRepository.setReadOnly(false);
         if (this.repository.userViewModelRepository.isAuthenticated()) {
@@ -331,12 +343,12 @@ export class ProjectPageService {
             );
             return;
         }
-        if (this.repository.ideViewModelRepository.activeTextFile()) {
-            void this.textFileEditorService.onTextFileEditorClosed();
+        // GH-401: в агентском режиме редактора на экране нет, и открытое в нём
+        // от нажатия не меняется
+        if (isAgentModePath(this.repository.location())) {
             return;
         }
-        if (this.repository.ideViewModelRepository.activeImageFile()) {
-            this.textFileEditorService.onImageFilePreviewClosed();
+        if (this.textFileEditorService.onEscape()) {
             return;
         }
         if (this.repository.settingsViewModelRepository.showFileManager()) {
@@ -473,12 +485,22 @@ export class ProjectPageService {
 
         if (result.isOk) {
             this.track(Events.EVENT_PROJECT_VISIBILITY_CHANGED, { visible });
-            this.repository.projectViewModelRepository.setProject({
-                ...project,
-                isPublic: visible,
-            });
-            this.repository.projectViewModelRepository.setReadOnly(false);
+            this.patchProject(project.projectId, { isPublic: visible });
         }
+    };
+
+    /**
+     * Поле открытого проекта. GH-401: берём проект, какой он сейчас, а не
+     * каким был до запроса: пока ответ ехал, могла смениться точка входа
+     */
+    private patchProject = (projectId: string, patch: Partial<Project>) => {
+        const projects = this.repository.projectViewModelRepository;
+        const current = projects.project();
+        if (current?.projectId !== projectId) {
+            return;
+        }
+        projects.setProject({ ...current, ...patch });
+        projects.setReadOnly(false);
     };
 
     onCloneProject = async () => {
@@ -503,6 +525,7 @@ export class ProjectPageService {
         }
 
         this.repository.ideViewModelRepository.setCloneRequestState('loading');
+        const opening = this.resetService.currentOpening();
         const result = await this.rpi.cloneProjectRequest(project.projectId);
 
         if (result.isOk) {
@@ -510,15 +533,28 @@ export class ProjectPageService {
                 source_project_id: project.projectId,
             });
             this.repository.ideViewModelRepository.setCloneRequestState('ok');
+            // GH-401: пока копия создавалась, человек ушёл в другой проект
+            if (!this.resetService.isCurrentOpening(opening)) {
+                await this.loaderService.loadProjects();
+                return;
+            }
+            this.resetService.beginOpening();
+            await this.textFileEditorService.leaveProject();
             this.repository.setLocation(
                 Routes.Project.replace(':id', result.body.projectId)
             );
             this.repository.settingsViewModelRepository.forgetViewChoice();
             this.resetService.resetFileManagerProjectState();
             this.repository.projectViewModelRepository.setProject(result.body);
-            this.ideService.setNewProgram(result.body.program);
-            await this.loaderService.loadProjects();
             this.repository.projectViewModelRepository.setReadOnly(false);
+            this.ideService.setNewProgram(result.body.program);
+            // GH-401: раньше в копии оставались файлы исходного проекта
+            await Promise.all([
+                this.loaderService.loadProjects(),
+                this.loaderService
+                    .loadFiles(result.body.projectId)
+                    .then(this.textFileEditorService.openMainScreenIfUntouched),
+            ]);
         } else {
             this.repository.ideViewModelRepository.setCloneRequestState(
                 'error'
@@ -592,10 +628,13 @@ export class ProjectPageService {
         }
         this.programService.changeLatexCompiler('xelatex');
         // своя преамбула с fontspec без шрифта: шрифт по умолчанию без
-        // кириллицы, и без этого сборка упала бы на вторую подсказку
-        const fonts = cyrillicFontsForXelatex(
-            this.programService.getCurrentProgram().segments
-        );
+        // кириллицы, и без этого сборка упала бы на вторую подсказку.
+        // GH-401: при главном файле преамбула в нём, а сегменты ни при чём
+        const fonts = this.entryPoint.mainFile()
+            ? null
+            : cyrillicFontsForXelatex(
+                  this.programService.getCurrentProgram().segments
+              );
         if (fonts) {
             this.programService.changeSegmentTextByPositionIndex(
                 fonts.index,
@@ -643,20 +682,23 @@ export class ProjectPageService {
         const thisRun = ++this.lastRun;
         try {
             this.repository.settingsViewModelRepository.setIsCompiling(true);
-            if (this.repository.ideViewModelRepository.activeTextFile()) {
-                await this.textFileEditorService.onTextFileSaveTimeout();
-            }
-
-            const lastProgram = this.programService.getCurrentProgram();
             const project =
                 this.repository.projectViewModelRepository.project();
-            if (
+            const ownProject =
                 this.repository.userViewModelRepository.isAuthenticated() &&
-                project &&
-                !this.repository.projectViewModelRepository.projectIsReadonly() &&
-                lastProgram
+                project !== undefined &&
+                !this.repository.projectViewModelRepository.projectIsReadonly();
+            if (
+                !(await this.saveBeforeBuild(ownProject, () => this.run(start)))
             ) {
-                await this.loaderService.segmentEditorSaveProgram();
+                return;
+            }
+            // пока сохраняли, открыли другой проект: собирать его не просили
+            if (
+                project?.projectId !==
+                this.repository.projectViewModelRepository.project()?.projectId
+            ) {
+                return;
             }
             await this.compilationService.runCompilation(start);
         } finally {
@@ -670,6 +712,38 @@ export class ProjectPageService {
                 }
             }, 1000);
         }
+    };
+
+    /**
+     * GH-401: сборка и экспорт берут проект с сервера. Если набранное туда не
+     * попало, вышел бы PDF из старого текста, и раньше так и было, молча. false:
+     * не сохранилось, человек видит почему и может повторить
+     */
+    private saveBeforeBuild = async (
+        saveProgram: boolean,
+        retry: () => Promise<void>
+    ): Promise<boolean> => {
+        this.repository.dismissToast(NOT_SAVED_BEFORE_BUILD_TOAST_ID);
+        const fileSaved = await this.textFileEditorService.saveForBuild();
+        const programSaved =
+            !saveProgram ||
+            (await this.loaderService.segmentEditorSaveProgram());
+        if (fileSaved && programSaved) {
+            return true;
+        }
+        // сессия кончилась: об этом уже сказано, и сохранять больше некуда
+        if (!this.repository.userViewModelRepository.isAuthenticated()) {
+            return false;
+        }
+        const texts = this.repository.dictionary.entry_point;
+        this.repository.toast(texts.not_saved, 'error', {
+            id: NOT_SAVED_BEFORE_BUILD_TOAST_ID,
+            action: {
+                label: texts.try_again,
+                onClick: () => void retry(),
+            },
+        });
+        return false;
     };
 
     private showPdfTab = () => {
@@ -714,7 +788,13 @@ export class ProjectPageService {
         }
         settings.setExportingProject(format);
         try {
-            await this.saveBeforeExport();
+            const saved = await this.saveBeforeBuild(
+                !this.repository.projectViewModelRepository.projectIsReadonly(),
+                () => this.onExportProject(format)
+            );
+            if (!saved) {
+                return;
+            }
             const result =
                 format === 'tex'
                     ? await this.rpi.exportProjectTexRequest(project.projectId)
@@ -727,18 +807,6 @@ export class ProjectPageService {
             await this.applyExportResult(format, project.title, result);
         } finally {
             settings.setExportingProject(null);
-        }
-    };
-
-    private saveBeforeExport = async () => {
-        if (this.repository.ideViewModelRepository.activeTextFile()) {
-            await this.textFileEditorService.onTextFileSaveTimeout();
-        }
-        if (
-            !this.repository.projectViewModelRepository.projectIsReadonly() &&
-            this.programService.getCurrentProgram()
-        ) {
-            await this.loaderService.segmentEditorSaveProgram();
         }
     };
 
@@ -792,6 +860,13 @@ export class ProjectPageService {
             case 404:
                 this.repository.toast(errors.notFound, 'error');
                 return;
+            // GH-401: собираются сегменты, а имя main.tex в корне занял свой файл
+            case HTTP_CONFLICT:
+                this.repository.toast(
+                    this.repository.dictionary.entry_point.export_conflict,
+                    'error'
+                );
+                return;
             // занята сессия сборки, как у кнопки Run
             case 423:
                 this.repository.toast(
@@ -836,11 +911,71 @@ export class ProjectPageService {
         }
 
         if (result.isOk) {
-            this.repository.projectViewModelRepository.setProject({
-                ...project,
-                projectType: type,
-            });
-            this.repository.projectViewModelRepository.setReadOnly(false);
+            this.patchProject(project.projectId, { projectType: type });
+            // GH-401: её могли сменить в другой вкладке, а в LaTeX она снова действует
+            await this.entryPoint.refresh();
         }
+    };
+
+    /**
+     * GH-401: из чего собирать PDF. Экран не переключается: меняется только то,
+     * куда вернёт закрытие. fileName null значит сегменты
+     */
+    onEntryPointSelected = async (
+        fileName: string | null,
+        source: EntryPointSource
+    ): Promise<void> => {
+        const projects = this.repository.projectViewModelRepository;
+        const project = projects.project();
+        if (
+            !project ||
+            projects.projectIsReadonly() ||
+            this.editingLock.rejectEdit()
+        ) {
+            return;
+        }
+        const errors = this.repository.dictionary.filemanager.errors;
+        const texts = this.repository.dictionary.entry_point;
+        const result = await retryWhileLocked(() =>
+            this.rpi.setProjectEntryPointRequest(project.projectId, fileName)
+        );
+        if (result.isUnauth) {
+            this.repository.toast(errors.sessionExpired, 'error');
+            this.ideService.resetEditor();
+            return;
+        }
+        // пока сервер отвечал, открыли другой проект
+        if (projects.project()?.projectId !== project.projectId) {
+            return;
+        }
+        if (result.isOk) {
+            this.track(Events.EVENT_ENTRY_POINT_CHANGED, {
+                to: fileName === null ? 'segments' : 'file',
+                source,
+            });
+            this.entryPoint.choose(fileName);
+            this.repository.dismissToast(MAKE_MAIN_TOAST_ID);
+            // GH-284: свой выбор человека важнее отката правки агента
+            this.hunkService.acceptProjectParameterHunks();
+            return;
+        }
+        if (result.code === 404 && fileName !== null) {
+            this.repository.toast(
+                texts.file_gone.replace('{file}', () => fileName),
+                'error'
+            );
+            await this.entryPoint.refresh();
+            await this.loaderService.loadFiles(project.projectId);
+            this.textFileEditorService.closeActiveTextFileIfGone();
+            return;
+        }
+        this.repository.toast(
+            result.code === HTTP_LOCKED
+                ? this.repository.dictionary.projects.errors.project_busy
+                : result.isForbidden
+                  ? errors.notEnoughRights
+                  : texts.change_failed,
+            'error'
+        );
     };
 }

@@ -3,10 +3,11 @@ import {
     UploadConflictDecision,
     ViewModelRepository,
 } from '../repository';
-import { HTTP_QUOTA_EXCEEDED, Rpi } from '../../model/rpi';
+import { HTTP_CONFLICT, HTTP_QUOTA_EXCEEDED, Rpi } from '../../model/rpi';
 import { ProgramService } from '../../model/service/ProgramService.ts';
 import { LoaderService } from '../domain/LoaderService.ts';
 import { IdeService } from '../domain/IdeService.ts';
+import { EntryPointService } from '../domain/EntryPointService.ts';
 import { FileService } from '../domain/FileService.ts';
 import {
     joinFolderPath,
@@ -23,6 +24,16 @@ import { fileExtension, trackEvent } from '../utils/observerContext.ts';
 import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
 import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
 import { RenamedPath, replaceFileReferences } from '../utils/fileReferences.ts';
+import {
+    canBeMainFile,
+    isInsideFolder,
+    isSegmentsFileName,
+} from '../utils/entryPoint.ts';
+import { hasDocumentClass } from '../utils/texEntryPoint.ts';
+import type { ProjectPageService } from './ProjectPageService.ts';
+
+/** GH-401: предложение сделать загруженный документ главным файлом */
+export const MAKE_MAIN_TOAST_ID = 'make-main-file';
 
 /** Как файл попал в проект: выбор в окне, бросок или вставка из буфера (GH-244) */
 export type FileUploadMethod = 'picker' | 'drop' | 'paste';
@@ -38,6 +49,7 @@ export class FileManagerService {
     editingLock: EditingLockService;
     observerService: ObserverService;
     private hunkService: import('./HunkService.ts').HunkService | null = null;
+    private projectPageService: ProjectPageService | null = null;
 
     constructor(
         repository: ViewModelRepository,
@@ -48,7 +60,8 @@ export class FileManagerService {
         fileService: FileService,
         textFileEditorService: TextFileEditorService,
         editingLock: EditingLockService,
-        observerService: ObserverService
+        observerService: ObserverService,
+        private entryPoint: EntryPointService
     ) {
         this.rpi = rpi;
         this.programService = programService;
@@ -63,6 +76,65 @@ export class FileManagerService {
 
     setHunkService = (hunkService: import('./HunkService.ts').HunkService) => {
         this.hunkService = hunkService;
+    };
+
+    setProjectPageService = (projectPageService: ProjectPageService) => {
+        this.projectPageService = projectPageService;
+    };
+
+    /**
+     * GH-401: главный файл нельзя удалить или сделать не .tex: проекту стало бы
+     * нечего собирать. Сервер ответил бы 409, а человеку надо сказать, что
+     * делать. true, если отказали
+     */
+    private refuseForMainFile = (
+        action: 'delete' | 'rename',
+        touched: boolean
+    ): boolean => {
+        const mainFile = this.entryPoint.mainFile();
+        if (!mainFile || !touched) {
+            return false;
+        }
+        const texts = this.repository.dictionary.entry_point;
+        this.repository.toast(
+            (action === 'delete'
+                ? texts.delete_main
+                : texts.rename_main
+            ).replace('{file}', () => mainFile),
+            'error'
+        );
+        return true;
+    };
+
+    /**
+     * Сервер отказал 409: файл главный, а эта вкладка об этом ещё не знала.
+     * Узнаём и объясняем так же, как если бы знали
+     */
+    private explainMainFileConflict = async (
+        action: 'delete' | 'rename'
+    ): Promise<void> => {
+        await this.entryPoint.refresh();
+        if (!this.refuseForMainFile(action, true)) {
+            const errors = this.repository.dictionary.filemanager.errors;
+            this.repository.toast(
+                action === 'delete'
+                    ? errors.delete_file_failed
+                    : errors.rename_file_failed,
+                'error'
+            );
+        }
+    };
+
+    /** GH-401: program.json в корне это сегменты, второго такого не заводим */
+    private refuseSegmentsName = (path: string): boolean => {
+        if (!isSegmentsFileName(path)) {
+            return false;
+        }
+        this.repository.toast(
+            this.repository.dictionary.entry_point.name_taken,
+            'error'
+        );
+        return true;
     };
 
     private track(event: string, properties?: Record<string, unknown>) {
@@ -91,6 +163,16 @@ export class FileManagerService {
                 'file_manager'
             );
         }
+    };
+
+    /** GH-401: «Повторить» на месте списка файлов, который не загрузился */
+    onFilesRetry = async (): Promise<void> => {
+        const project = this.repository.projectViewModelRepository.project();
+        if (!project) {
+            return;
+        }
+        await this.loaderService.loadFiles(project.projectId);
+        await this.textFileEditorService.openMainScreenIfUntouched();
     };
 
     onCrossButtonInFileManagerClicked = () => {
@@ -208,17 +290,7 @@ export class FileManagerService {
                     ext: fileExtension(fileName),
                 });
                 await this.loaderService.loadFiles(project.projectId);
-                this.repository.ideViewModelRepository.setActiveImageFile(null);
-                this.repository.ideViewModelRepository.setActiveTextFile(
-                    fileName
-                );
-                this.repository.ideViewModelRepository.setTextFileContent('');
-                this.repository.ideViewModelRepository.setLoadTextFileRequestState(
-                    'ok'
-                );
-                this.repository.ideViewModelRepository.setSaveTextFileRequestState(
-                    'ok'
-                );
+                await this.textFileEditorService.openCreatedFile(fileName);
             } else if (
                 result.code !== 413 &&
                 result.code !== 400 &&
@@ -347,6 +419,13 @@ export class FileManagerService {
                 if (active && replaced.includes(active)) {
                     await this.textFileEditorService.reloadActiveTextFileAfterAgent();
                 }
+                if (!source) {
+                    void this.offerMainFile(
+                        project.projectId,
+                        planned,
+                        uploaded
+                    );
+                }
             } else {
                 this.restoreFilesReadyState();
             }
@@ -355,6 +434,61 @@ export class FileManagerService {
             throw error;
         }
         return uploaded;
+    };
+
+    /**
+     * GH-401: загрузили целый документ, а собираются сегменты: предлагаем
+     * собирать PDF из него. Несколько таких документов человек выберет сам, а
+     * уже выбранную точку входа не оспариваем
+     */
+    private offerMainFile = async (
+        projectId: string,
+        planned: { file: File; name: string }[],
+        uploaded: string[]
+    ): Promise<void> => {
+        const projects = this.repository.projectViewModelRepository;
+        const isWanted = () =>
+            projects.project()?.projectId === projectId &&
+            projects.mode() === 'latex' &&
+            this.entryPoint.mainFile() === null &&
+            !this.editingLock.isLocked();
+        if (!isWanted()) {
+            return;
+        }
+        const documents: string[] = [];
+        for (const { file, name } of planned) {
+            if (
+                uploaded.includes(name) &&
+                canBeMainFile(name) &&
+                hasDocumentClass(await file.text())
+            ) {
+                documents.push(name);
+            }
+        }
+        if (documents.length !== 1 || !isWanted()) {
+            return;
+        }
+        const texts = this.repository.dictionary.entry_point;
+        this.repository.toast(
+            texts.upload_offer.replace('{file}', () => documents[0]),
+            'info',
+            {
+                id: MAKE_MAIN_TOAST_ID,
+                sticky: true,
+                action: {
+                    label: texts.make_main,
+                    onClick: () => {
+                        // вопрос мог провисеть, пока открывали другой проект
+                        if (projects.project()?.projectId === projectId) {
+                            void this.projectPageService?.onEntryPointSelected(
+                                documents[0],
+                                'upload_offer'
+                            );
+                        }
+                    },
+                },
+            }
+        );
     };
 
     /** Ответ на вопрос о занятом имени, пока окно открыто */
@@ -393,14 +527,16 @@ export class FileManagerService {
             ) {
                 continue;
             }
-            checked.push({
-                file,
-                normalized,
-                target: this.fileService.joinWithFolderPrefix(
-                    prefix,
-                    normalized
-                ),
-            });
+            const target = this.fileService.joinWithFolderPrefix(
+                prefix,
+                normalized
+            );
+            // уже лежащий в проекте program.json остаётся обычным файлом, но
+            // заменить его или добавить копию значит завести новый
+            if (this.refuseSegmentsName(target)) {
+                continue;
+            }
+            checked.push({ file, normalized, target });
         }
         let remaining = checked.filter(({ target }) =>
             this.fileService.existingFile(target)
@@ -684,7 +820,7 @@ export class FileManagerService {
                 oldPath,
                 normalizedNewPath
             );
-            await this.loaderService.loadFiles(project.projectId);
+            await this.refreshAfterRename(project.projectId);
         } else if (result.code === 400) {
             this.repository.toast(
                 this.repository.dictionary.filemanager.errors.bad_name,
@@ -728,6 +864,15 @@ export class FileManagerService {
         if (!project) {
             return;
         }
+        const mainFile = this.entryPoint.mainFile();
+        if (
+            this.refuseForMainFile(
+                'delete',
+                mainFile !== null && isInsideFolder(mainFile, folderPath)
+            )
+        ) {
+            return;
+        }
 
         this.repository.ideViewModelRepository.setGetFilesRequestState(
             'loading'
@@ -763,9 +908,12 @@ export class FileManagerService {
             }
             this.pruneEphemeralFolders(folderPath);
             this.remapCurrentFolderAfterDelete(folderPath);
-            await this.loaderService.loadFiles(project.projectId);
+            await this.refreshAfterDelete(project.projectId);
         } else {
             this.restoreFilesReadyState();
+            if (result.code === HTTP_CONFLICT) {
+                await this.explainMainFileConflict('delete');
+            }
         }
     };
 
@@ -805,6 +953,14 @@ export class FileManagerService {
         if (!project) {
             return;
         }
+        if (
+            this.refuseForMainFile(
+                'delete',
+                this.entryPoint.isMainFile(fileName)
+            )
+        ) {
+            return;
+        }
         this.repository.ideViewModelRepository.setGetFilesRequestState(
             'loading'
         );
@@ -828,8 +984,12 @@ export class FileManagerService {
                     ext: fileExtension(fileName),
                 });
             }
+            // сразу: таймер автосохранения загрузил бы удалённый файл обратно
             this.textFileEditorService.onOpenFileDeleted(fileName);
-            await this.loaderService.loadFiles(project.projectId);
+            await this.refreshAfterDelete(project.projectId);
+        } else if (result.code === HTTP_CONFLICT) {
+            this.restoreFilesReadyState();
+            await this.explainMainFileConflict('delete');
         } else if (!result.isUnauth) {
             // раньше отказ проходил молча: файл оставался, а человек не знал почему
             this.restoreFilesReadyState();
@@ -847,9 +1007,14 @@ export class FileManagerService {
         if (this.editingLock.rejectEdit()) {
             return;
         }
-        const files =
-            this.repository.settingsViewModelRepository.filesToDelete();
-        if (!files?.length) {
+        const asked =
+            this.repository.settingsViewModelRepository.filesToDelete() ?? [];
+        // GH-401: главный файл остаётся, остальные удаляем
+        const files = asked.filter(
+            (file) => !this.entryPoint.isMainFile(file.fileName)
+        );
+        this.refuseForMainFile('delete', files.length < asked.length);
+        if (!files.length) {
             this.repository.settingsViewModelRepository.setFilesToDelete([]);
             return;
         }
@@ -863,6 +1028,7 @@ export class FileManagerService {
         );
         let deleted = 0;
         let failed = false;
+        let conflict = false;
         for (const file of files) {
             // 423: проект держит сохранение программы или прогон агента
             const result = await retryWhileLocked(() =>
@@ -903,6 +1069,8 @@ export class FileManagerService {
             if (result.isOk) {
                 deleted++;
                 this.textFileEditorService.onOpenFileDeleted(file.fileName);
+            } else if (result.code === HTTP_CONFLICT) {
+                conflict = true;
             } else {
                 failed = true;
             }
@@ -915,10 +1083,13 @@ export class FileManagerService {
                 'error'
             );
         }
+        if (conflict) {
+            await this.explainMainFileConflict('delete');
+        }
         if (deleted) {
             this.track(Events.EVENT_FILE_DELETED, { count: deleted });
         }
-        await this.loaderService.loadFiles(project.projectId);
+        await this.refreshAfterDelete(project.projectId);
         this.repository.settingsViewModelRepository.setFilesToDelete([]);
     };
 
@@ -926,9 +1097,42 @@ export class FileManagerService {
         this.repository.settingsViewModelRepository.setFilesToDelete([]);
     };
 
+    /**
+     * GH-401: вместе с файлом сервер переименовал его в точке входа и в
+     * непринятых правках агента. Порядок важен: по точке входа сверяется правка
+     * параметров проекта
+     */
+    private refreshAfterRename = async (projectId: string): Promise<void> => {
+        await this.entryPoint.refresh();
+        await this.loaderService.loadFiles(projectId);
+        await this.hunkService?.loadHunks();
+    };
+
+    /**
+     * GH-401: в Markdown-проекте вместе с файлом сбрасывается точка входа. На
+     * месте удалённого открытого файла основной экран: главный файл ждёт список
+     */
+    private refreshAfterDelete = async (projectId: string): Promise<void> => {
+        await this.entryPoint.refresh();
+        await this.loaderService.loadFiles(projectId);
+        await this.textFileEditorService.openMainScreenIfUntouched();
+    };
+
     private renameFilePath = async (oldName: string, newName: string) => {
         const project = this.repository.projectViewModelRepository.project();
         if (!project || oldName === newName) {
+            return;
+        }
+        // сам program.json, если он уже есть, переименовать можно, а получить нельзя
+        if (this.refuseSegmentsName(newName)) {
+            return;
+        }
+        if (
+            this.refuseForMainFile(
+                'rename',
+                this.entryPoint.isMainFile(oldName) && !canBeMainFile(newName)
+            )
+        ) {
             return;
         }
         // GH-188: имя файла, удалённого агентом, человек занял сам, и удаление этим решено
@@ -967,7 +1171,10 @@ export class FileManagerService {
                 oldName,
                 newName
             );
-            await this.loaderService.loadFiles(project.projectId);
+            await this.refreshAfterRename(project.projectId);
+        } else if (result.code === HTTP_CONFLICT) {
+            this.restoreFilesReadyState();
+            await this.explainMainFileConflict('rename');
         } else if (result.code === 400) {
             this.repository.toast(
                 this.repository.dictionary.filemanager.errors.bad_name,

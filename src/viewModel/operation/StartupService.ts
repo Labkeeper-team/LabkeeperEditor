@@ -26,6 +26,7 @@ import { ResetService } from '../domain/ResetService.ts';
 import { HunkService } from './HunkService.ts';
 import type { AgentChatService } from './AgentChatService.ts';
 import type { ProjectPageService } from './ProjectPageService.ts';
+import type { TextFileEditorService } from './TextFileEditorService.ts';
 import { logBreadcrumb } from '../utils/logBreadcrumb.ts';
 import { reportToSentry } from '../utils/reportUnexpectedError.ts';
 import { trackEvent } from '../utils/observerContext.ts';
@@ -76,6 +77,7 @@ export class StartupService {
     private hunkService: HunkService | null = null;
     private agentChatService: AgentChatService | null = null;
     private projectPageService: ProjectPageService | null = null;
+    private textFileEditorService: TextFileEditorService | null = null;
     /** GH-398: с чем запускались, чтобы «Повторить» запустил то же самое */
     private lastStartup: {
         captcha?: string;
@@ -113,6 +115,10 @@ export class StartupService {
 
     setHunkService = (hunkService: HunkService) => {
         this.hunkService = hunkService;
+    };
+
+    setTextFileEditorService = (service: TextFileEditorService) => {
+        this.textFileEditorService = service;
     };
 
     setProjectPageService = (projectPageService: ProjectPageService) => {
@@ -568,10 +574,23 @@ export class StartupService {
     }
 
     async openProjectById(userInfo: UserInfo, id: string): Promise<void> {
+        // GH-401: пока проект едет, из списка могли открыть другой, и поздний
+        // ответ первого заменял бы второй
+        const opening = this.resetService.beginOpening();
+        const isCurrent = () => this.resetService.isCurrentOpening(opening);
         this.repository.ideViewModelRepository.setGetProjectRequestState(
             'loading'
         );
+        // GH-401: файл прежнего проекта дописывается и уходит с экрана до
+        // открытия нового. Тот же проект тоже открывается с основного экрана
+        await this.textFileEditorService?.leaveProject();
+        if (!isCurrent()) {
+            return;
+        }
         const result = await this.rpi.getProjectRequest(id);
+        if (!isCurrent()) {
+            return;
+        }
         if (result.isUnauth) {
             this.repository.toast(
                 this.repository.dictionary.filemanager.errors.sessionExpired,
@@ -654,15 +673,28 @@ export class StartupService {
             }
             if (userInfo.isAuthenticated) {
                 await this.loader.loadFiles(project.projectId);
+                if (!isCurrent()) {
+                    return;
+                }
                 this.useBuiltPdfFileIfNoLastPdf(project);
+                // GH-401: правки файл не ждут: он грузится из хранилища и может долго
+                const mainScreen =
+                    this.textFileEditorService?.openMainScreenIfUntouched();
                 if (
                     !this.repository.projectViewModelRepository.projectIsReadonly()
                 ) {
                     await this.hunkService?.loadHunks();
+                    if (!isCurrent()) {
+                        return;
+                    }
                     // GH-337: прогон другой вкладки может ещё держать проект
                     this.agentChatService?.onProjectOpened();
                 } else {
                     this.hunkService?.clearHunks();
+                }
+                await mainScreen;
+                if (!isCurrent()) {
+                    return;
                 }
             } else {
                 this.hunkService?.clearHunks();
@@ -765,6 +797,13 @@ export class StartupService {
         open?: OpenParams,
         query: StartupQuery = {}
     ): Promise<void> {
+        const opening = this.resetService.beginOpening();
+        const isCurrent = () => this.resetService.isCurrentOpening(opening);
+        // GH-401: файл прежнего проекта дописывается и уходит с экрана первым
+        await this.textFileEditorService?.leaveProject();
+        if (!isCurrent()) {
+            return;
+        }
         this.repository.projectViewModelRepository.setReadOnly(false);
         if (query.exampleProgram && (open === 'latex' || open === 'markdown')) {
             this.repository.projectViewModelRepository.setProjectType(open);
@@ -780,6 +819,9 @@ export class StartupService {
                 // пример из ссылки не программа гостя, и его правки к нему не относятся
                 query.exampleProgram ? undefined : this.guestAgentState(program)
             );
+            if (!isCurrent()) {
+                return;
+            }
             if (result.isOk) {
                 // программа гостя теперь проект (или забыта ради примера): второй раз не переносим
                 this.forgetGuestAgentState();
@@ -827,6 +869,10 @@ export class StartupService {
                 );
                 // сегмент из ссылки должен быть на экране, а не под чатом агента
                 if (this.hasExampleProgram(query)) {
+                    // GH-401: и не под главным файлом
+                    this.repository.ideViewModelRepository.setEditorPane(
+                        'segments'
+                    );
                     this.focusLastSegment();
                 } else {
                     // у проекта по умолчанию pdf из файлов не берётся, поэтому решаем до их загрузки
@@ -834,15 +880,24 @@ export class StartupService {
                 }
                 if (userInfo.isAuthenticated) {
                     await this.loader.loadFiles(project.projectId);
+                    if (!isCurrent()) {
+                        return;
+                    }
                 }
+                const mainScreen =
+                    this.textFileEditorService?.openMainScreenIfUntouched();
                 if (
                     !this.repository.projectViewModelRepository.projectIsReadonly()
                 ) {
                     await this.hunkService?.loadHunks();
+                    if (!isCurrent()) {
+                        return;
+                    }
                     this.agentChatService?.onProjectOpened();
                 } else {
                     this.hunkService?.clearHunks();
                 }
+                await mainScreen;
             }
             if (result.isUnauth) {
                 this.setEditorLocation(Routes.ProjectDefault);

@@ -23,6 +23,25 @@
                 gap: 6px;
             }
         }
+        // GH-401: крестик у сегментов рядом с настройками
+        &__right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+
+            // с крестиком в шапке на кнопку больше, а рядом с менеджером файлов она узкая
+            &:has(.text-file-editor-close) .code-settings-header-container {
+                gap: 12px;
+            }
+
+            @media screen and (max-width: 1024px) {
+                gap: 7px;
+
+                &:has(.text-file-editor-close) .code-settings-header-container {
+                    gap: 7px;
+                }
+            }
+        }
         .history-code-header-container {
             display: flex;
             flex-direction: row;

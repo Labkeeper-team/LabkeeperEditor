@@ -40,7 +40,7 @@ export const segmentAcceptsFiles = (type: SegmentType | undefined): boolean =>
 
 // Viewer/Project display mode for result rendering
 export type ProjectType = 'markdown' | 'latex';
-/** GH-211: архив проекта для Labkeeper или LaTeX-архив с main.tex */
+/** GH-211: архив проекта для Labkeeper или архив для сборки в другом редакторе LaTeX */
 export type ProjectExportFormat = 'labkeeper' | 'tex';
 export const PROJECT_TITLE_MAX_LENGTH = 60;
 export type StatementType =
@@ -90,7 +90,8 @@ export type HunkType =
     /** Агент сменил параметры сегмента: previousParameters прежние значения, новые стоят в сегменте */
     | 'changeSegmentParameters'
     /**
-     * GH-284: агент сменил параметры проекта (округление, движок LaTeX, тип).
+     * GH-284: агент сменил параметры проекта (округление, движок LaTeX, тип,
+     * GH-401: точку входа).
      * Ни сегмента, ни файла у него нет: previousParameters прежние значения,
      * новые стоят в программе и в типе проекта
      */
@@ -113,14 +114,24 @@ export type SegmentParameterName = (typeof SEGMENT_PARAMETER_NAMES)[number];
 /** Параметры проекта в порядке меню проекта (GH-284) */
 export const PROJECT_PARAMETER_NAMES = [
     'projectType',
+    'entryPoint',
     'roundStrategy',
     'latexCompiler',
 ] as const;
 
 export type ProjectParameterName = (typeof PROJECT_PARAMETER_NAMES)[number];
 
+/**
+ * GH-401: так в проекте называются сегменты. Этой же строкой сервер пишет в
+ * правке агента, что раньше PDF собирался из сегментов. С файлом не спутать:
+ * главный файл всегда .tex
+ */
+export const SEGMENTS_FILE_NAME = 'program.json';
+
 export interface ProjectParameters {
     projectType: ProjectType;
+    /** GH-401: путь главного файла или program.json, если собираются сегменты */
+    entryPoint: string;
     roundStrategy: ProgramRoundStrategy;
     latexCompiler: LatexCompiler;
 }
@@ -230,6 +241,12 @@ export interface Project {
      * гостю такой проект копией не открыть, его файлы гостю не достанутся
      */
     hasFiles?: boolean;
+    /**
+     * GH-401: файл .tex, из которого собирается PDF, путь от корня проекта.
+     * null или поля нет: собираются сегменты. В Markdown-проекте значение
+     * хранится, но не действует
+     */
+    entryPoint?: string | null;
 }
 
 /** Метка проекта в списке: имя уникально в пределах проекта, цвет это CSS-цвет */
@@ -328,6 +345,8 @@ export enum CompileError {
 
     // Latex
     LATEX_ERROR = 700,
+    /** GH-401: файла, из которого собирается PDF, нет в проекте, путь в description */
+    MAIN_FILE_NOT_FOUND = 701,
 }
 
 export interface CalcStatement extends Statement {

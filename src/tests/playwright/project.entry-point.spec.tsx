@@ -1,0 +1,602 @@
+import { expect, test, type Page } from '@playwright/test';
+import {
+    closeButton,
+    DOCUMENT,
+    fileTitle,
+    filler,
+    openProject,
+    segments,
+    serveProject,
+    treeRow,
+} from './entryPointServer.ts';
+
+/** GH-401: точка входа проекта: главный файл .tex или сегменты */
+
+const FILES = {
+    'thesis.tex': DOCUMENT,
+    'chapter.tex': 'Глава',
+    'parts/intro.tex': 'Вступление',
+    'fig.svg': null,
+};
+
+/** Как в редакторе: по платформе, которую видит страница */
+const mod = (page: Page) =>
+    page.evaluate(() =>
+        /mac/i.test(navigator.userAgent) &&
+        !/iphone|ipad|ipod/i.test(navigator.userAgent)
+            ? 'Meta'
+            : 'Control'
+    );
+const note = (page: Page) => page.locator('.tex-entry-note');
+const openManager = (page: Page) =>
+    page.locator('div.file-manager-button').click();
+const openSettings = (page: Page) =>
+    page.locator('.code-settings-anchor .dropdown-menu-container').click();
+const entryPointOption = (page: Page, name: string) =>
+    page.locator(`[data-entry-point="${name}"] .labkeeper-radio`);
+const openMenuOf = (page: Page, name: string) =>
+    treeRow(page, name).locator('.dropdown-menu-container').click();
+const mainMark = (page: Page, name: string) =>
+    treeRow(page, name).locator('.tree-main-file');
+const runButton = (page: Page) =>
+    page.locator('.editor-container').getByRole('button', { name: 'Run' });
+const toast = (page: Page, text: string) =>
+    page.locator('.Toastify__toast').filter({ hasText: text });
+
+test.describe('desktop', () => {
+    test.use({ viewport: { width: 1360, height: 850 } });
+
+    test('settings change the entry point and keep the open screen', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, { files: FILES });
+        await openProject(page);
+        await expect(segments(page)).toBeVisible();
+
+        await openSettings(page);
+        await expect(
+            page.getByTestId('project-entry-point').locator('.labkeeper-radio')
+        ).toHaveText([
+            'Segments (program.json)',
+            'chapter.tex',
+            'parts/intro.tex',
+            'thesis.tex',
+        ]);
+        await entryPointOption(page, 'thesis.tex').click();
+
+        await expect.poll(() => server.entryPoint).toBe('thesis.tex');
+        // сегменты остались на экране, над ними сказано, что PDF не из них
+        await expect(segments(page)).toBeVisible();
+        await expect(note(page)).toContainText(
+            'The PDF is built from thesis.tex, the text of the segments does not get into it'
+        );
+        // меню настроек закрывается, когда курсор ушёл с него
+        await page.locator('.viewer-container').hover();
+        await note(page).getByRole('button', { name: 'Open the file' }).click();
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+    });
+
+    test('the example of section 2: the build goes from the main file', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            segments: [],
+        });
+        await openProject(page);
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+
+        await expect(runButton(page)).toBeEnabled();
+        await page.keyboard.press(`${await mod(page)}+Enter`);
+        await expect.poll(() => server.compiles).toBe(1);
+        await expect(
+            page.locator('.viewer-container canvas').first()
+        ).toBeVisible();
+    });
+
+    test('without segments and a main file there is nothing to run', async ({
+        page,
+    }) => {
+        await serveProject(page, { files: FILES, segments: [] });
+        await openProject(page);
+        await expect(page.locator('.editor-container .run-button')).toHaveClass(
+            /disabled/
+        );
+    });
+
+    test('the file manager marks the main file and changes it', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, { files: FILES });
+        await openProject(page);
+        await openManager(page);
+        await expect(mainMark(page, 'program.json')).toBeVisible();
+        await expect(mainMark(page, 'thesis.tex')).toHaveCount(0);
+
+        await openMenuOf(page, 'thesis.tex');
+        await page.getByText('Make main', { exact: true }).click();
+        await expect(mainMark(page, 'thesis.tex')).toHaveAttribute(
+            'title',
+            'Main file: the PDF is built from it'
+        );
+        await expect(mainMark(page, 'program.json')).toHaveCount(0);
+
+        // картинку главной не сделать, а сегменты можно
+        await openMenuOf(page, 'fig.svg');
+        await expect(page.getByText('Delete', { exact: true })).toBeVisible();
+        await expect(page.getByText('Make main', { exact: true })).toHaveCount(
+            0
+        );
+        await openMenuOf(page, 'program.json');
+        await page.getByText('Make main', { exact: true }).click();
+        await expect.poll(() => server.entryPoint).toBeNull();
+    });
+
+    test('the main file cannot be deleted or renamed away from .tex', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+        });
+        await openProject(page);
+        await openManager(page);
+        await openMenuOf(page, 'thesis.tex');
+        await page.getByText('Delete', { exact: true }).click();
+        await expect(
+            toast(
+                page,
+                'thesis.tex is the main file, the PDF is built from it. Choose another entry point'
+            )
+        ).toBeVisible();
+
+        await openMenuOf(page, 'thesis.tex');
+        await page.locator('.tree-menu-item').last().click();
+        await page.locator('.tree-row-label input').fill('thesis.txt');
+        await page.keyboard.press('Enter');
+        await expect(
+            toast(page, 'has to keep the .tex extension')
+        ).toBeVisible();
+        expect(Object.keys(server.files)).toContain('thesis.tex');
+
+        await openMenuOf(page, 'thesis.tex');
+        await page.locator('.tree-menu-item').last().click();
+        await page.locator('.tree-row-label input').fill('diploma.tex');
+        await page.keyboard.press('Enter');
+        await expect(mainMark(page, 'diploma.tex')).toBeVisible();
+        await expect(fileTitle(page)).toHaveText('diploma.tex');
+    });
+
+    test('the cross and Esc follow the table of section 10', async ({
+        page,
+    }) => {
+        await serveProject(page, { entryPoint: 'thesis.tex', files: FILES });
+        await openProject(page);
+        await openManager(page);
+
+        await treeRow(page, 'chapter.tex').click();
+        await expect(fileTitle(page)).toHaveText('chapter.tex');
+        await closeButton(page).click();
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+
+        await treeRow(page, 'fig.svg').click();
+        await expect(page.locator('.image-file-preview-image')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+
+        await treeRow(page, 'program.json').click();
+        await expect(segments(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+
+        // основной экран Esc не закрывает, а менеджер закрывает, как раньше
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.manager-container')).toHaveCount(0);
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+    });
+
+    test('with nothing open the file manager takes the whole left half', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            built: true,
+        });
+        await openProject(page);
+        await openManager(page);
+        await treeRow(page, 'parts').click();
+        await page.locator('.manager-container .close-icon-container').click();
+        await closeButton(page).click();
+
+        await expect(filler(page)).toBeVisible();
+        await expect(treeRow(page, 'program.json')).toBeFocused();
+        const box = await filler(page).boundingBox();
+        expect(box?.x).toBeLessThan(30);
+        expect(box?.width).toBeGreaterThan(560);
+        // закрыть его нельзя ни крестиком, ни клавишами
+        await expect(page.locator('.close-icon-container')).toHaveCount(0);
+        await page.keyboard.press(`${await mod(page)}+Shift+E`);
+        await page.keyboard.press('Escape');
+        await expect(filler(page)).toBeVisible();
+        await expect(page.locator('.manager-container')).toHaveCount(1);
+        await expect(
+            page.locator('.project-sync-bar .synctex-button').first()
+        ).toHaveAttribute('title', 'Open a file or the segments first');
+
+        // Ctrl+S собирает проект, как над сегментами
+        await page.keyboard.press(`${await mod(page)}+s`);
+        await expect.poll(() => server.compiles).toBe(1);
+
+        // после выбора менеджер сужается до колонки, раскрытая папка остаётся
+        await treeRow(page, 'intro.tex').click();
+        await expect(fileTitle(page)).toHaveText('intro.tex');
+        await expect(filler(page)).toHaveCount(0);
+        const column = await page.locator('.manager-container').boundingBox();
+        expect(column?.width).toBeLessThan(280);
+        await expect(treeRow(page, 'intro.tex')).toBeVisible();
+    });
+
+    test('program.json opens from the keyboard', async ({ page }) => {
+        await serveProject(page, { entryPoint: 'thesis.tex', files: FILES });
+        await openProject(page);
+        await closeButton(page).click();
+        await expect(treeRow(page, 'program.json')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(segments(page)).toBeVisible();
+    });
+
+    test('the main file that does not load can be tried again or left for the segments', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+        });
+        server.fail['FILE thesis.tex'] = 500;
+        await openProject(page);
+        const failure = page.locator('.main-file-placeholder [role="alert"]');
+        await expect(failure).toContainText(
+            'Could not load the main file thesis.tex'
+        );
+
+        server.fail = {};
+        await failure.getByRole('button', { name: 'Try again' }).click();
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        await expect(page.locator('.text-file-editor-panel')).toBeVisible();
+    });
+
+    test('segments stay reachable when the file list does not load', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+        });
+        server.fail['GET /file/list'] = 500;
+        await openProject(page);
+        await expect(
+            page.locator('.main-file-placeholder [role="alert"]')
+        ).toBeVisible();
+        await openManager(page);
+        const retry = page.locator('.manager-retry');
+        await expect(retry).toBeVisible();
+        await treeRow(page, 'program.json').click();
+        await expect(segments(page)).toBeVisible();
+
+        server.fail = {};
+        await retry.click();
+        await expect(treeRow(page, 'thesis.tex')).toBeVisible();
+        // сегменты открыл сам человек: главный файл поверх не открывается
+        await expect(segments(page)).toBeVisible();
+    });
+
+    test('the entry point changed in another tab is seen after a build', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, { files: FILES });
+        await openProject(page);
+        await openManager(page);
+        server.entryPoint = 'thesis.tex';
+        await runButton(page).click();
+        await expect(mainMark(page, 'thesis.tex')).toBeVisible();
+        await expect(note(page)).toContainText('The PDF is built from');
+    });
+
+    test('a build without the main file explains error 701', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+        });
+        await openProject(page);
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        delete server.files['thesis.tex'];
+        await runButton(page).click();
+        await expect(page.locator('.problem-list')).toContainText(
+            'The main file thesis.tex is not found. Choose another entry point in the project settings'
+        );
+    });
+
+    test('the text is not built from the old version when the save fails', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+        });
+        await openProject(page);
+        await page.locator('.text-file-editor-panel .cm-content').click();
+        await page.keyboard.type('Новое ');
+        server.fail['PUT /file/upload'] = 500;
+        await page.keyboard.press(`${await mod(page)}+Enter`);
+        const message = toast(
+            page,
+            'The changes are not saved, the PDF would be built from the old text'
+        );
+        // сначала сохранение повторяет само
+        await expect(message).toBeVisible({ timeout: 15_000 });
+        expect(server.compiles).toBe(0);
+
+        server.fail = {};
+        await message.getByRole('button', { name: 'Try again' }).click();
+        await expect.poll(() => server.compiles).toBe(1);
+        expect(server.files['thesis.tex']).toContain('Новое');
+    });
+
+    test('an uploaded document is offered as the main file', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, { files: {} });
+        await openProject(page);
+        await openManager(page);
+        await page.locator('.file-tree-toolbar input').setInputFiles({
+            name: 'article.tex',
+            mimeType: 'text/x-tex',
+            buffer: Buffer.from(DOCUMENT),
+        });
+        const offer = toast(
+            page,
+            'article.tex is a whole document. Build the PDF from it?'
+        );
+        await offer.getByRole('button', { name: 'Make main' }).click();
+        await expect.poll(() => server.entryPoint).toBe('article.tex');
+        await expect(offer).toHaveCount(0);
+        await expect(mainMark(page, 'article.tex')).toBeVisible();
+    });
+
+    test('a new «LaTeX file» project opens on its document', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, { files: {} });
+        await page.goto('/projects/new');
+        await page.locator('.new-project__name input').fill('Diploma');
+        await page.getByRole('button', { name: /^LaTeX file/ }).click();
+        await page.getByRole('button', { name: 'Create project' }).click();
+
+        await expect(fileTitle(page)).toHaveText('main.tex');
+        expect(server.entryPoint).toBe('main.tex');
+        expect(server.segments).toEqual([]);
+        await expect(
+            page.locator('.text-file-editor-panel .cm-content')
+        ).toContainText('New document');
+        await expect(runButton(page)).toBeEnabled();
+    });
+
+    test('after an import the main file is named and can be changed', async ({
+        page,
+    }) => {
+        await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            segments: [],
+        });
+        await page.goto('/projects/new');
+        await page.locator('.new-project__archive-input').setInputFiles({
+            name: 'Diploma.zip',
+            mimeType: 'application/zip',
+            buffer: Buffer.from('zip'),
+        });
+        await page.locator('.new-project__agent input').check();
+        await page.getByRole('button', { name: 'Create project' }).click();
+        await expect(page).toHaveURL(/\/agent$/);
+
+        const message = toast(page, 'The PDF is built from thesis.tex');
+        await message.getByRole('button', { name: 'Change' }).click();
+        await expect(page).not.toHaveURL(/\/agent$/);
+        await expect(page.getByTestId('project-entry-point')).toBeVisible();
+    });
+
+    test('an agent change of the entry point is decided over the file', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            hunks: [
+                {
+                    id: 'p',
+                    type: 'changeProjectParameters',
+                    previousParameters: { entryPoint: 'program.json' },
+                },
+            ],
+        });
+        await openProject(page);
+        const card = page
+            .locator('.text-file-editor-panel')
+            .getByTestId('project-parameters-hunk');
+        await expect(card.locator('[data-parameter="entryPoint"]')).toHaveText(
+            'Entry point: Segments (program.json) → thesis.tex'
+        );
+        await card.getByRole('button', { name: 'Accept' }).click();
+        await expect(card).toHaveCount(0);
+        expect(server.hunks).toEqual([]);
+    });
+
+    test('a guest is asked to sign in and has nothing to run', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            viewer: 'guest',
+        });
+        await openProject(page);
+        const editor = page.locator('.editor-container');
+        await expect(editor).toContainText('Sign in to view the source code');
+        await expect(page.locator('.viewer-container')).toContainText(
+            'The PDF has not been built yet'
+        );
+        await expect(editor.locator('.run-button')).toHaveCount(0);
+        await page.keyboard.press(`${await mod(page)}+Enter`);
+        await editor
+            .getByRole('button', { name: 'Sign in', exact: true })
+            .click();
+        await expect(page.locator('.auth-modal')).toBeVisible();
+        expect(server.compiles).toBe(0);
+    });
+
+    test('a signed-in reader sees the main file but cannot change it', async ({
+        page,
+    }) => {
+        await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            viewer: 'reader',
+        });
+        await openProject(page);
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        await expect(
+            page.locator('.editor-container .code-settings-anchor')
+        ).toHaveCount(0);
+        await openManager(page);
+        await expect(mainMark(page, 'thesis.tex')).toBeVisible();
+        await expect(
+            page.locator('.tree-row .dropdown-menu-container')
+        ).toHaveCount(0);
+        await treeRow(page, 'program.json').click();
+        await expect(note(page).getByRole('button')).toHaveText([
+            'Open the file',
+        ]);
+    });
+});
+
+test.describe('phone', () => {
+    test.use({
+        viewport: { width: 390, height: 760 },
+        hasTouch: true,
+        isMobile: true,
+    });
+
+    const switcher = (page: Page) =>
+        page.locator('.mobile-view-switcher-bar__toggle');
+    const show = async (page: Page, view: string) => {
+        await switcher(page).click();
+        await page.getByRole('option', { name: view, exact: true }).click();
+    };
+
+    test('the cross goes to the main file and then to the files', async ({
+        page,
+    }) => {
+        await serveProject(page, { entryPoint: 'thesis.tex', files: FILES });
+        await openProject(page);
+        await show(page, 'Files');
+        await treeRow(page, 'chapter.tex').click();
+        await expect(switcher(page)).toHaveText('Editor');
+        await expect(fileTitle(page)).toHaveText('chapter.tex');
+
+        await closeButton(page).click();
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        await expect(switcher(page)).toHaveText('Editor');
+
+        await closeButton(page).click();
+        await expect(switcher(page)).toHaveText('Files');
+        // «Редактор» пустым не бывает
+        await show(page, 'Editor');
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+    });
+
+    test('a long name leaves the buttons on the screen', async ({ page }) => {
+        const name = `${'very-long-name-'.repeat(5)}.tex`;
+        await serveProject(page, {
+            entryPoint: name,
+            files: { [name]: DOCUMENT },
+            built: true,
+        });
+        await openProject(page);
+        await show(page, 'Editor');
+        for (const button of [
+            closeButton(page),
+            page.locator('.editor-container .code-settings-anchor'),
+            page.locator('.text-file-editor-panel .synctex-button'),
+        ]) {
+            const box = await button.boundingBox();
+            expect(box).not.toBeNull();
+            expect(box!.x + box!.width).toBeLessThanOrEqual(385);
+        }
+    });
+
+    test('«To PDF» over the segments says why it does not work', async ({
+        page,
+    }) => {
+        await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            built: true,
+        });
+        await openProject(page);
+        await show(page, 'Files');
+        await treeRow(page, 'program.json').click();
+        await expect(segments(page)).toBeVisible();
+        await page.locator('.ide-header .synctex-button').click();
+        await expect(
+            toast(page, 'The text of the segments does not get into the PDF')
+        ).toBeVisible();
+        await expect(switcher(page)).toHaveText('Editor');
+    });
+
+    test('the file can be made main, the mark is explained in words', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, { files: FILES });
+        await openProject(page);
+        await show(page, 'Files');
+        await openMenuOf(page, 'thesis.tex');
+        await page.getByText('Make main', { exact: true }).click();
+        await expect.poll(() => server.entryPoint).toBe('thesis.tex');
+        await expect(treeRow(page, 'thesis.tex')).toContainText(
+            'Main file: the PDF is built from it'
+        );
+    });
+
+    test('widening the window keeps what is open, narrowing never leaves it empty', async ({
+        page,
+    }) => {
+        await serveProject(page, { entryPoint: 'thesis.tex', files: FILES });
+        await openProject(page);
+        await show(page, 'Editor');
+        await closeButton(page).click();
+        await expect(switcher(page)).toHaveText('Files');
+        await page.setViewportSize({ width: 1360, height: 850 });
+        await expect(filler(page)).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 760 });
+        await show(page, 'Editor');
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+    });
+
+    test('a guest sees the request to sign in', async ({ page }) => {
+        await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            viewer: 'guest',
+        });
+        await openProject(page);
+        await expect(page.locator('.editor-container')).toContainText(
+            'Sign in to view the source code'
+        );
+        await show(page, 'Files').catch(() => undefined);
+        await expect(page.locator('.auth-modal')).toBeVisible();
+    });
+});

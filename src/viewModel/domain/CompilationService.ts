@@ -19,11 +19,13 @@ import {
 import { ProgramService } from '../../model/service/ProgramService.ts';
 import { LoaderService } from './LoaderService.ts';
 import { IdeService } from './IdeService.ts';
+import { EntryPointService } from './EntryPointService.ts';
 import { HunkService } from '../operation/HunkService.ts';
 import { logBreadcrumb } from '../utils/logBreadcrumb.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
 import {
+    inMainFile,
     requiresXelatex,
     withoutPlaceForLoginErrors,
 } from '../utils/compileErrors.ts';
@@ -73,7 +75,8 @@ export class CompilationService {
         programService: ProgramService,
         loaderService: LoaderService,
         observerService: ObserverService,
-        ideService: IdeService
+        ideService: IdeService,
+        private entryPoint: EntryPointService
     ) {
         this.repository = repository;
         this.rpi = rpi;
@@ -125,6 +128,7 @@ export class CompilationService {
             has_tex_file: this.repository.projectViewModelRepository
                 .files()
                 .some((file) => file.fileName.toLowerCase().endsWith('.tex')),
+            main_file: this.entryPoint.mainFile() !== null,
         };
         if ('trigger' in start) {
             this.track(Events.EVENT_RUN, {
@@ -144,6 +148,9 @@ export class CompilationService {
             return;
         }
 
+        // GH-401: точку входа могли сменить в другой вкладке. Она первой: по ней
+        // сверяются правки параметров проекта
+        await this.entryPoint.refresh();
         await this.loaderService.loadFiles(projectId);
         if (!this.repository.projectViewModelRepository.projectIsReadonly()) {
             await this.hunkService?.loadHunks();
@@ -181,7 +188,10 @@ export class CompilationService {
     applyCompileErrors = (result: CompileErrorResultList) => {
         this.repository.projectViewModelRepository.setCompileErrorResult({
             ...result,
-            errors: withoutPlaceForLoginErrors(result.errors),
+            errors: inMainFile(
+                withoutPlaceForLoginErrors(result.errors),
+                this.entryPoint.mainFile()
+            ),
         });
         this.repository.settingsViewModelRepository.setExpandProblemViewer(
             true
@@ -218,6 +228,8 @@ export class CompilationService {
         this.repository.settingsViewModelRepository.setIsCompiling(true);
 
         const mode = this.repository.projectViewModelRepository.mode();
+        // GH-401: признак в событиях итога тот же, что был у старта
+        const main_file = this.entryPoint.mainFile() !== null;
         logBreadcrumb('compile', `start ${mode}`, {
             mode,
             hasProject: Boolean(projectId),
@@ -247,6 +259,7 @@ export class CompilationService {
             );
             const retried = {
                 mode,
+                main_file,
                 ok: result.isOk,
                 network_error: Boolean(result.isNetworkError),
                 ...(result.isNetworkError ? {} : { http_code: result.code }),
@@ -272,6 +285,7 @@ export class CompilationService {
         if (result.code === 401 || result.code === 403) {
             this.track(Events.EVENT_COMPILE_FAILED, {
                 mode,
+                main_file,
                 http_code: result.code,
                 error_count: 0,
             });
@@ -292,6 +306,7 @@ export class CompilationService {
             this.showCompileResult();
             this.track(Events.EVENT_COMPILE_SUCCEEDED, {
                 mode,
+                main_file,
                 http_code: 200,
                 error_count: 0,
             });
@@ -303,6 +318,7 @@ export class CompilationService {
             this.applyCompileErrors(compileResult);
             this.track(Events.EVENT_COMPILE_FAILED, {
                 mode,
+                main_file,
                 http_code: 203,
                 error_count: compileResult.errors.length,
                 // GH-278: сколько сборок падает на пакетах, которым нужен XeLaTeX
@@ -331,6 +347,7 @@ export class CompilationService {
         } else if (mode === 'latex' && result.code === 423) {
             this.track(Events.EVENT_COMPILE_FAILED, {
                 mode,
+                main_file,
                 http_code: 423,
                 error_count: 0,
             });
@@ -353,6 +370,7 @@ export class CompilationService {
             });
             this.track(Events.EVENT_COMPILE_FAILED, {
                 mode,
+                main_file,
                 http_code: 425,
                 error_count: 1,
             });
@@ -366,6 +384,7 @@ export class CompilationService {
             unlessLeavingPage(() =>
                 this.track(Events.EVENT_COMPILE_FAILED, {
                     mode,
+                    main_file,
                     network_error: true,
                     error_count: 0,
                 })
@@ -377,6 +396,7 @@ export class CompilationService {
             );
             this.track(Events.EVENT_COMPILE_FAILED, {
                 mode,
+                main_file,
                 http_code: result.code,
                 error_count: 0,
             });

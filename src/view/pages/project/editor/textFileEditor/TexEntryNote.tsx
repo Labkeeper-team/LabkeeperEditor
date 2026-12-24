@@ -5,11 +5,12 @@ import { AppDispatch, StorageState } from '../../../../store';
 import { controller } from '../../../../../main.tsx';
 import { useDictionary } from '../../../../store/selectors/translations.ts';
 import {
+    selectCanEditProject,
+    selectMainFile,
     useCurrentProgram,
-    useIsEditingLocked,
-    useIsProjectReadonly,
 } from '../../../../store/selectors/program.ts';
 import { InfoIcon, WarningIcon } from '../../../../icons';
+import { canBeMainFile } from '../../../../../viewModel/utils/entryPoint.ts';
 import {
     segmentsHaveOwnDocument,
     splitTexDocument,
@@ -38,36 +39,26 @@ const withCode = (text: string, input: string) =>
 
 /**
  * GH-246: полоса над файлом .tex для новичка, который правит файл и не
- * понимает, почему PDF не меняется. Над main.tex в корне она предупреждает,
- * что сегменты при нём не учитываются. Над другим файлом она предлагает
- * подключить его, пока сегменты не подключают ни одного файла
+ * понимает, почему PDF не меняется. GH-401: файл предлагаем сделать главным, а
+ * часть документа ещё и подключить к сегментам
  */
 export const TexEntryNote = ({ file }: { file: string }) => {
     const dispatch = useDispatch<AppDispatch>();
     const dictionary = useSelector(useDictionary);
     const program = useSelector(useCurrentProgram);
-    const files = useSelector((state: StorageState) => state.project.files);
+    const mainFile = useSelector(selectMainFile);
     const isLatexMode = useSelector(
         (state: StorageState) => state.project.mode === 'latex'
     );
-    const isAuth = useSelector(
-        (state: StorageState) => state.user.isAuthenticated
-    );
-    const isReadonly = useSelector(useIsProjectReadonly);
-    const isEditingLocked = useSelector(useIsEditingLocked);
+    const canEdit = useSelector(selectCanEditProject);
     const fileText = useSelector(
         (state: StorageState) => state.ide.textFileContent
     );
 
     const kind = useMemo(
         () =>
-            texEntryNoteKind(
-                program?.segments ?? [],
-                files.map((item) => item.fileName),
-                file,
-                fileText
-            ),
-        [program, files, file, fileText]
+            texEntryNoteKind(program?.segments ?? [], mainFile, file, fileText),
+        [program, mainFile, file, fileText]
     );
     // GH-319: перенести документ можно, только если у сегментов нет своей преамбулы.
     // GH-343: и если в файле есть, что переносить: с одним \documentclass без
@@ -90,7 +81,8 @@ export const TexEntryNote = ({ file }: { file: string }) => {
 
     const texts = dictionary.tex_entry_note;
     const input = texIncludeLine(file);
-    const canEdit = isAuth && !isReadonly && !isEditingLocked;
+    // у .ltx, .latex и .tikz кнопки нет: главным бывает только .tex
+    const canBeMain = canBeMainFile(file);
 
     return (
         <div
@@ -98,53 +90,73 @@ export const TexEntryNote = ({ file }: { file: string }) => {
             role="note"
         >
             <span className="tex-entry-note__icon" aria-hidden>
-                {kind !== 'suggestInclude' ? <WarningIcon /> : <InfoIcon />}
+                {kind === 'fullDocument' ? <WarningIcon /> : <InfoIcon />}
             </span>
             <span className="tex-entry-note__text">
-                {kind === 'mainIgnoresSegments'
-                    ? texts.main_ignores_segments
-                    : kind === 'fullDocument'
-                      ? withCode(
-                            canMove
-                                ? texts.full_document
-                                : ownDocument
-                                  ? texts.full_document_conflict
-                                  : texts.full_document_preamble,
-                            input
-                        )
-                      : withCode(texts.not_included, input)}
+                {withCode(
+                    kind === 'suggestInclude'
+                        ? texts.not_included
+                        : !canBeMain
+                          ? texts.full_document_not_tex
+                          : canMove
+                            ? texts.full_document
+                            : ownDocument
+                              ? texts.full_document_conflict
+                              : texts.full_document_preamble,
+                    input
+                )}
             </span>
-            {kind === 'fullDocument' && canMove && canEdit ? (
-                <button
-                    type="button"
-                    className="tex-entry-note__action"
-                    title={texts.move_hint.replace('{input}', input)}
-                    onClick={() =>
-                        dispatch(
-                            controller.onMoveTexDocumentToSegmentsRequest({
-                                file,
-                            })
-                        )
-                    }
-                >
-                    {texts.move}
-                </button>
-            ) : null}
-            {kind === 'suggestInclude' && canEdit ? (
-                <button
-                    type="button"
-                    className="tex-entry-note__action"
-                    title={texts.include_hint.replace('{input}', input)}
-                    onClick={() =>
-                        dispatch(
-                            controller.onIncludeTextFileInSegmentsRequest({
-                                file,
-                            })
-                        )
-                    }
-                >
-                    {texts.include}
-                </button>
+            {canEdit ? (
+                <span className="tex-entry-note__actions">
+                    {kind === 'suggestInclude' ? (
+                        <button
+                            type="button"
+                            className="tex-entry-note__action"
+                            title={texts.include_hint.replace('{input}', input)}
+                            onClick={() =>
+                                dispatch(
+                                    controller.onIncludeTextFileInSegmentsRequest(
+                                        { file }
+                                    )
+                                )
+                            }
+                        >
+                            {texts.include}
+                        </button>
+                    ) : null}
+                    {canBeMain ? (
+                        <button
+                            type="button"
+                            className="tex-entry-note__action"
+                            onClick={() =>
+                                dispatch(
+                                    controller.onEntryPointSelectedRequest({
+                                        fileName: file,
+                                        source: 'tex_note',
+                                    })
+                                )
+                            }
+                        >
+                            {dictionary.entry_point.make_main}
+                        </button>
+                    ) : null}
+                    {kind === 'fullDocument' && canMove ? (
+                        <button
+                            type="button"
+                            className="tex-entry-note__action"
+                            title={texts.move_hint.replace('{input}', input)}
+                            onClick={() =>
+                                dispatch(
+                                    controller.onMoveTexDocumentToSegmentsRequest(
+                                        { file }
+                                    )
+                                )
+                            }
+                        >
+                            {texts.move}
+                        </button>
+                    ) : null}
+                </span>
             ) : null}
         </div>
     );

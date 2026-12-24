@@ -8,6 +8,7 @@ import {
     Segment,
     SegmentParameterName,
 } from '../../model/domain.ts';
+import { entryPointValue } from './entryPoint.ts';
 import {
     normalizeProjectFilePath,
     projectFilePathsMatch,
@@ -959,7 +960,10 @@ export function projectParameterChanges(
         return [];
     }
     return PROJECT_PARAMETER_NAMES.flatMap((name) => {
-        const from = previous[name];
+        const from =
+            name === 'entryPoint' && previous.entryPoint
+                ? entryPointValue(previous.entryPoint)
+                : previous[name];
         return from == null || from === current[name]
             ? []
             : [{ name, from, to: current[name] } as ProjectParameterChange];
@@ -981,21 +985,32 @@ export function noOpProjectParameterHunkIds(
 }
 
 /**
- * Порядок отката: сначала параметры. Их номер сегмента это место в текущей
- * программе, и откат нового или удалённого сегмента раньше них сдвинул бы
- * соседей: прежние параметры легли бы на чужой сегмент
+ * Порядок отката. Сначала параметры сегментов: их номер сегмента это место в
+ * текущей программе, и откат нового или удалённого сегмента раньше них сдвинул
+ * бы соседей: прежние параметры легли бы на чужой сегмент.
+ *
+ * GH-401: потом удалённые файлы и только за ними параметры проекта: точка
+ * входа возвращается на файл, а он к этому времени должен быть на месте. И до
+ * остального: созданный агентом главный файл, пока он точка входа, не удалить
  */
-export function parameterHunksFirst(
-    hunkIds: string[],
-    hunks: Hunk[]
-): string[] {
-    const parameterIds = new Set(
-        hunks.filter((h) => isParameterChange(h.type)).map((h) => h.id)
+export function revertOrder(hunkIds: string[], hunks: Hunk[]): string[] {
+    const typeById = new Map(hunks.map((hunk) => [hunk.id, hunk.type]));
+    const stepOf = (id: string): number => {
+        const type = typeById.get(id);
+        if (type === undefined) {
+            return 3;
+        }
+        return isProjectParameterChange(type)
+            ? 2
+            : isParameterChange(type)
+              ? 0
+              : type === 'deleteFile'
+                ? 1
+                : 3;
+    };
+    return [0, 1, 2, 3].flatMap((step) =>
+        hunkIds.filter((id) => stepOf(id) === step)
     );
-    return [
-        ...hunkIds.filter((id) => parameterIds.has(id)),
-        ...hunkIds.filter((id) => !parameterIds.has(id)),
-    ];
 }
 
 export function hunksForFile(hunks: Hunk[], fileName: string): Hunk[] {

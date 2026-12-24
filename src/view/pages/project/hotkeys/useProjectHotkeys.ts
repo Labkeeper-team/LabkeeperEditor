@@ -6,6 +6,7 @@ import { AppDispatch, StorageState } from '../../../store';
 import { MobileView } from '../../../store/slices';
 import {
     readIsAgentRunning,
+    selectEditorScreen,
     useCompiledErrors,
     useCurrentProject,
     useIsProjectReadonly,
@@ -70,12 +71,7 @@ export const useProjectHotkeys = () => {
         (state: StorageState) => state.user.isAuthenticated
     );
     const errors = useSelector(useCompiledErrors);
-    const activeTextFile = useSelector(
-        (state: StorageState) => state.ide.activeTextFile
-    );
-    const activeImageFile = useSelector(
-        (state: StorageState) => state.ide.activeImageFile
-    );
+    const screen = useSelector(selectEditorScreen);
     const showHotkeysHelp = useSelector(
         (state: StorageState) => state.settings.showHotkeysHelp
     );
@@ -86,7 +82,7 @@ export const useProjectHotkeys = () => {
 
     // список сегментов с шапкой поиска и кнопкой добавления: в агентском режиме
     // и в открытом файле на его месте другое
-    const segmentsShown = !isAgentMode && !activeTextFile && !activeImageFile;
+    const segmentsShown = !isAgentMode && screen === 'segments';
     // GH-291: у гостя объекта проекта нет, но документ свой и правится, как у вошедшего.
     // Без этого у гостя молчали поиск, сборка из сегментов в чате, вкладки и агентский режим
     const hasDocument = Boolean(project) || !isAuthenticated;
@@ -230,6 +226,10 @@ export const useProjectHotkeys = () => {
             if (isAgentMode || isMobile || !project) {
                 return 'skip';
             }
+            // GH-401: менеджер стоит на месте редактора, закрывать его нельзя
+            if (screen === 'none') {
+                return 'handled';
+            }
             dispatch(
                 store.getState().settings.showFileManager
                     ? controller.onCrossButtonInFileManagerClickedRequest()
@@ -243,8 +243,9 @@ export const useProjectHotkeys = () => {
         segment_next: () => moveToSegment(1),
         add_latex: addLatexSegment,
         compile: () => {
-            // зелёной кнопки нет в агентском режиме и над картинкой
-            if (isAgentMode || activeImageFile) {
+            // зелёной кнопки нет в агентском режиме, над картинкой и у гостя,
+            // которому исходник не показываем
+            if (isAgentMode || screen === 'image' || screen === 'sign_in') {
                 return 'skip';
             }
             return runAction.run('hotkey') ? 'fired' : 'handled';

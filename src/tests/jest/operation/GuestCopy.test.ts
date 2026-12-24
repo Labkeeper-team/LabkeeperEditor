@@ -1,4 +1,8 @@
-import { mockContext, PROJECT_ID } from '../common.ts';
+import {
+    mockContext,
+    mockListFilesRequestWithDefaultFile,
+    PROJECT_ID,
+} from '../common.ts';
 import { Events } from '../../../model/service/ObserverService.ts';
 import { Program } from '../../../model/domain.ts';
 
@@ -152,6 +156,7 @@ test('вошедший клонирует проект без файлов ка�
         authenticated: true,
         hasFiles: false,
     });
+    mockListFilesRequestWithDefaultFile(rpi);
 
     await projectPageService.onCloneProject();
 

@@ -754,7 +754,6 @@ test.each([
     ['add_lines_to_file'],
     ['delete_lines_from_file'],
     ['replace_text_in_file'],
-    ['delete_file'],
 ] as const)(
     'reload-scope-of-%s-asks-for-the-files-even-without-hunk-changes',
     (tool) => {
@@ -766,6 +765,19 @@ test.each([
         });
     }
 );
+
+// GH-401: вместе с удалённым файлом могла смениться точка входа, а она в проекте
+test('deleting-a-file-asks-for-the-project-too', () => {
+    const service = new AgentEventService();
+    const everything = { program: true, files: true };
+
+    expect(service.reloadScope('delete_file', [])).toEqual(everything);
+    expect(
+        service.reloadScope(READING_TOOL, [
+            hunkOf('deleteFile', { fileName: 'a.tex' }),
+        ])
+    ).toEqual(everything);
+});
 
 test.each(READ_TOOLS.map((tool) => [tool]))(
     'reload-scope-of-%s-asks-for-nothing',
@@ -803,7 +815,6 @@ test.each([
     ['addLinesToFile'],
     ['deleteLinesFromFile'],
     ['replaceTextInFile'],
-    ['deleteFile'],
 ] as const)('reload-scope-of-%s-asks-for-the-files-only', (type) => {
     const service = new AgentEventService();
 

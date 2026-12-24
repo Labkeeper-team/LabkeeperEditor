@@ -24,7 +24,7 @@ import {
     noOpProjectParameterHunkIds,
     parameterChanges,
     projectParameterChanges,
-    parameterHunksFirst,
+    revertOrder,
     staleFileDeletionIds,
     textHunksForSegment,
     trimUnchangedLines,
@@ -1424,9 +1424,9 @@ describe('segment parameter hunks', () => {
     });
 
     test('are reverted before the other hunks of the group', () => {
-        expect(
-            parameterHunksFirst(['a', 'l', 'p'], [lineHunk, parameterHunk])
-        ).toEqual(['p', 'a', 'l']);
+        expect(revertOrder(['a', 'l', 'p'], [lineHunk, parameterHunk])).toEqual(
+            ['p', 'a', 'l']
+        );
     });
 });
 
@@ -1434,6 +1434,7 @@ describe('segment parameter hunks', () => {
 describe('project parameter hunks', () => {
     const current = {
         projectType: 'latex',
+        entryPoint: 'program.json',
         roundStrategy: 'twoDigits',
         latexCompiler: 'xelatex',
     } as const;
@@ -1460,6 +1461,25 @@ describe('project parameter hunks', () => {
             { name: 'latexCompiler', from: 'pdflatex', to: 'xelatex' },
         ]);
         expect(projectParameterChanges(null, current)).toEqual([]);
+    });
+
+    // GH-401: null и program.json это одно и то же, а / в начале пути не считается
+    test('entry point is compared as a path or as program.json', () => {
+        expect(
+            projectParameterChanges({ entryPoint: '/a.tex' }, current)
+        ).toEqual([{ name: 'entryPoint', from: 'a.tex', to: 'program.json' }]);
+        expect(
+            projectParameterChanges({ entryPoint: 'program.json' }, current)
+        ).toEqual([]);
+        expect(
+            projectParameterChanges(
+                { entryPoint: '/a.tex' },
+                { ...current, entryPoint: 'a.tex' }
+            )
+        ).toEqual([]);
+        expect(projectParameterChanges({ entryPoint: null }, current)).toEqual(
+            []
+        );
     });
 
     test('a hunk whose old values match the project changes nothing', () => {

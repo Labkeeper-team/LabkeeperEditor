@@ -710,7 +710,7 @@ for (const viewport of [
         await expect(archiveBox(page)).toBeInViewport({ ratio: 1 });
         await expect(archiveTitle(page)).toHaveText('Project from an archive');
         await expect(archiveBox(page)).toContainText(
-            'A Labkeeper export zip or an archive with main.tex'
+            'A Labkeeper export zip or an archive with a LaTeX document'
         );
         await expect(
             archiveBox(page).getByRole('button', { name: 'Upload an archive' })
@@ -794,7 +794,7 @@ test('не zip отклоняется до загрузки', async ({ page }) =
     await pickArchive(page, 'report.pdf', 'application/pdf');
 
     await expect(page.locator('.new-project__error')).toHaveText(
-        'This is not a project archive: use a Labkeeper export zip or an archive with main.tex'
+        'This is not a project archive: use a Labkeeper export zip or an archive with a LaTeX document'
     );
     await expect(archiveBox(page)).not.toHaveClass(
         /new-project__archive--active/

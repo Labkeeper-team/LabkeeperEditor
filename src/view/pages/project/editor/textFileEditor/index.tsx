@@ -18,7 +18,13 @@ import {
     useIsProjectReadonly,
 } from '../../../../store/selectors/program.ts';
 import { useBlockedEditNotice } from '../../../../hooks/useBlockedEditNotice.ts';
-import { CheckIcon, PlusIcon, SparkleIcon } from '../../../../icons';
+import { CheckIcon, SparkleIcon } from '../../../../icons';
+import { useIsMobile } from '../../../../hooks/useMobile';
+import { SynctexButton } from '../../syncButtons';
+import { EditorHeaderActions } from '../header/EditorHeaderActions.tsx';
+import { FileTitle } from '../header/FileTitle.tsx';
+import { FolderButton } from '../header/FolderButton.tsx';
+import { ProjectParameterHunks } from '../ide/segments/parameters-hunk';
 import { useDictionary } from '../../../../store/selectors/translations';
 import { SaveWarning } from '../../../../components/saveWarning';
 import {
@@ -174,6 +180,7 @@ export const TextFileEditor = () => {
         (state: StorageState) => state.ide.editorNavigationTarget
     );
     const isReadonly = useSelector(useIsProjectReadonly);
+    const isMobile = useIsMobile();
     const isEditingLocked = useSelector(useIsEditingLocked);
     const projectBusy = useSelector(
         (state: StorageState) => state.chat.projectBusy
@@ -424,31 +431,21 @@ export const TextFileEditor = () => {
         [dispatch, errorsFingerprint]
     );
 
-    const onClose = useCallback(() => {
-        dispatch(controller.onTextFileEditorClosedRequest());
-    }, [dispatch]);
-
     if (!activeTextFile) {
         return null;
     }
 
-    const fileLabel = activeTextFile.includes('/')
-        ? activeTextFile.slice(activeTextFile.lastIndexOf('/') + 1)
-        : activeTextFile;
     const isLoading = loadTextFileRequestState === 'loading';
 
     return (
         <div className="ide-container text-file-editor-panel">
             <div className="ide-header">
                 <div className="ide-wrapper">
-                    <span
-                        className="text-file-editor-title"
-                        title={activeTextFile}
-                    >
-                        {fileLabel}
-                    </span>
+                    <FolderButton />
+                    <FileTitle path={activeTextFile} />
+                    {isMobile ? <SynctexButton direction="toPdf" /> : null}
                 </div>
-                <div className="text-file-editor-header-actions">
+                <EditorHeaderActions>
                     {isAuth && !isReadonly ? (
                         <div
                             className="text-file-editor-save-status"
@@ -477,16 +474,13 @@ export const TextFileEditor = () => {
                             )}
                         </div>
                     ) : null}
-                    <button
-                        type="button"
-                        className="text-file-editor-close"
-                        onClick={onClose}
-                        aria-label="Close"
-                    >
-                        <PlusIcon style={{ rotate: '45deg' }} />
-                    </button>
-                </div>
+                </EditorHeaderActions>
             </div>
+            {isReadonly ? null : (
+                <div className="text-file-editor-project-hunks">
+                    <ProjectParameterHunks entryPointOnly />
+                </div>
+            )}
             <TexEntryNote file={activeTextFile} />
             <div className="ide-flexibility-container">
                 <div

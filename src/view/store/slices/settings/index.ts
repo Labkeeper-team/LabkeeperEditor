@@ -126,6 +126,15 @@ export const settingsSlice = createSlice({
                 state.ephemeralFolders.push(payload);
             }
         },
+        setExpandedFolders: (state, { payload }: PayloadAction<string[]>) => {
+            state.expandedFolders = payload;
+        },
+        requestProjectSettings: (
+            state,
+            { payload }: PayloadAction<boolean>
+        ) => {
+            state.projectSettingsRequested = payload;
+        },
         setMobileView: (state, { payload }: PayloadAction<MobileView>) => {
             state.mobileView = payload;
             state.mobileViewChosen = true;
@@ -185,6 +194,8 @@ export const {
     setCurrentFolderPath,
     setEphemeralFolders,
     addEphemeralFolder,
+    setExpandedFolders,
+    requestProjectSettings,
     setMobileView,
     setViewerTab,
     showMobileView,

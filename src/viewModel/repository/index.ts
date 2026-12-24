@@ -33,6 +33,13 @@ export type UploadConflictDecision =
 export type StartupFailure = 'network' | 'error';
 export type ViewerTab = 'pdf' | 'chat';
 /**
+ * GH-401: что стоит в редакторе, когда не открыты ни файл, ни картинка.
+ * main значит, что основной экран ещё не открывали: проект только что сменился
+ * или открытого файла не стало. Дальше решает точка входа: сегменты или
+ * главный файл, который откроется, когда придёт список файлов
+ */
+export type EditorPane = 'main' | 'segments' | 'none';
+/**
  * GH-298: окно удаления файлов открывают двое. Правка сегмента убрала последние
  * ссылки на файлы, и окно предлагает убрать их из проекта. Или человек нажал
  * крестик у файла над полем запроса агента и сам просит удалить файл
@@ -371,6 +378,10 @@ class MockViewModelRepositoryState {
 
 export interface MockViewModelRepository extends ViewModelRepository {
     mockState: () => MockViewModelRepositoryState;
+    editorFocusRequests: () => number;
+    projectSettingsRequests: () => number;
+    /** Кнопка сообщения с этим id, пока сообщение на экране */
+    toastAction: (id: string) => ToastAction | undefined;
 }
 
 export const mockViewModelState = (): MockViewModelRepository => {
@@ -400,8 +411,15 @@ export const mockViewModelState = (): MockViewModelRepository => {
     let startupFailure: StartupFailure | null = null;
     let uploadConflict: UploadConflict | null = null;
     let viewerTab: ViewerTab = 'pdf';
+    let editorPane: EditorPane = 'main';
+    let editorFocusRequests = 0;
+    let projectSettingsRequests = 0;
+    const toastActions = new Map<string, ToastAction>();
     return {
         mockState: () => mockViewModelState,
+        editorFocusRequests: () => editorFocusRequests,
+        projectSettingsRequests: () => projectSettingsRequests,
+        toastAction: (id) => toastActions.get(id),
         scrollEditorToBottom: () => ({}),
         location: () => mockViewModelState.location,
         authViewModelRepository: {
@@ -465,6 +483,7 @@ export const mockViewModelState = (): MockViewModelRepository => {
                 mockViewModelState.loadTextFileRequestState,
             activeTextFile: () => mockViewModelState.activeTextFile,
             activeImageFile: () => mockViewModelState.activeImageFile,
+            editorPane: () => editorPane,
             textFileContent: () => mockViewModelState.textFileContent,
             pdfUpdated: () => mockViewModelState.pdfUpdated,
             activeEditorLine: () => mockViewModelState.activeEditorLine,
@@ -524,6 +543,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
                 (mockViewModelState.activeTextFile = fileName),
             setActiveImageFile: (fileName: string | null) =>
                 (mockViewModelState.activeImageFile = fileName),
+            setEditorPane: (pane) => (editorPane = pane),
+            requestEditorFocus: () => (editorFocusRequests += 1),
             setTextFileContent: (content: string) =>
                 (mockViewModelState.textFileContent = content),
             setUndoEnabled: (v: boolean) =>
@@ -858,6 +879,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
             },
             viewChosen: () => false,
             forgetViewChoice: () => undefined,
+            setExpandedFolders: () => undefined,
+            requestProjectSettings: () => (projectSettingsRequests += 1),
         },
         userViewModelRepository: {
             email: () => mockViewModelState.email,
@@ -881,15 +904,29 @@ export const mockViewModelState = (): MockViewModelRepository => {
         setLocation: (url: string, _options?: SetLocationOptions) =>
             (mockViewModelState.location = url),
         dictionary: en,
-        toast: (message: string, type: TypeOptions) =>
-            mockViewModelState.toasts.push({ message, type }),
+        toast: (message: string, type: TypeOptions, options) => {
+            mockViewModelState.toasts.push({ message, type });
+            if (options?.id && options.action) {
+                toastActions.set(options.id, options.action);
+            }
+        },
+        dismissToast: (id) => toastActions.delete(id),
         downloadFile: async () => undefined,
     };
 };
 
+/** Кнопка в сообщении: по нажатию сообщение закрывается */
+export interface ToastAction {
+    label: string;
+    onClick: () => void;
+}
+
 /** id: сообщение с тем же id не повторяется, пока прежнее на экране */
 export interface ToastPlacement {
     id?: string;
+    action?: ToastAction;
+    /** Сообщение ждёт ответа и само не пропадает */
+    sticky?: boolean;
 }
 
 export interface ProjectViewModelRepository {
@@ -947,6 +984,7 @@ export interface IdeViewModelRepository {
     loadTextFileRequestState: () => SaveProjectRequestState;
     activeTextFile: () => string | null;
     activeImageFile: () => string | null;
+    editorPane: () => EditorPane;
     textFileContent: () => string;
     pdfUpdated: () => number;
     activeEditorLine: () => number | null;
@@ -1006,6 +1044,9 @@ export interface IdeViewModelRepository {
     setLoadTextFileRequestState: (state: SaveProjectRequestState) => void;
     setActiveTextFile: (fileName: string | null) => void;
     setActiveImageFile: (fileName: string | null) => void;
+    setEditorPane: (pane: EditorPane) => void;
+    /** GH-401: фокус на экран, который открылся вместо закрытого */
+    requestEditorFocus: () => void;
     setTextFileContent: (content: string) => void;
 }
 
@@ -1065,6 +1106,10 @@ export interface SettingsViewModelRepository {
     /** Экран или вкладку человек уже выбрал сам, пока проект открывался */
     viewChosen: () => boolean;
     forgetViewChoice: () => void;
+    /** GH-401: раскрытые папки менеджера файлов, '' это корень */
+    setExpandedFolders: (folders: string[]) => void;
+    /** GH-401: открыть меню настроек проекта */
+    requestProjectSettings: () => void;
 }
 
 export interface ProjectsViewModelRepository {
@@ -1257,6 +1302,8 @@ export interface ViewModelRepository {
         type: TypeOptions,
         options?: ToastPlacement
     ) => void;
+    /** Убирает сообщение с этим id: вопрос в нём уже не к месту */
+    dismissToast: (id: string) => void;
     /** Скачивает файл по адресу под именем fileName */
     downloadFile: (url: string, fileName: string) => Promise<void>;
     dictionary: Translations;

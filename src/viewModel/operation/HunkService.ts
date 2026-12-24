@@ -1,8 +1,9 @@
 import { Hunk, ProjectParameters } from '../../model/domain.ts';
-import { HTTP_QUOTA_EXCEEDED, Rpi } from '../../model/rpi';
+import { HTTP_CONFLICT, HTTP_QUOTA_EXCEEDED, Rpi } from '../../model/rpi';
 import { ViewModelRepository } from '../repository';
 import { IdeService } from '../domain/IdeService.ts';
 import { LoaderService } from '../domain/LoaderService.ts';
+import { EntryPointService } from '../domain/EntryPointService.ts';
 import { TextFileEditorService } from './TextFileEditorService.ts';
 import { EditingLockService } from '../domain/EditingLockService.ts';
 import {
@@ -13,7 +14,7 @@ import {
     noOpHunkIds,
     noOpParameterHunkIds,
     noOpProjectParameterHunkIds,
-    parameterHunksFirst,
+    revertOrder,
     parameterHunksForSegment,
     projectParameterHunks,
     staleFileDeletionIds,
@@ -27,6 +28,7 @@ import {
 } from '../../model/service/ObserverService.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
+import { entryPointValue } from '../utils/entryPoint.ts';
 
 /** Чем кончилась пачка DELETE. Отказы разведены: лечатся они по-разному. */
 interface DeleteOutcome {
@@ -37,6 +39,8 @@ interface DeleteOutcome {
     locked: boolean;
     /** GH-322: откат вывел бы программу за квоту, об этом уже сказало окно квоты */
     quota: boolean;
+    /** GH-401: откат оставил бы проект без главного файла, сервер его не сделал */
+    noMainFile: boolean;
 }
 
 export class HunkService {
@@ -59,7 +63,8 @@ export class HunkService {
         private loaderService: LoaderService,
         private textFileEditorService: TextFileEditorService,
         private editingLock: EditingLockService,
-        private observerService: ObserverService
+        private observerService: ObserverService,
+        private entryPoint: EntryPointService
     ) {}
 
     private track(event: string, properties?: Record<string, unknown>) {
@@ -262,6 +267,7 @@ export class HunkService {
             forbidden: false,
             locked: false,
             quota: false,
+            noMainFile: false,
         };
         for (const id of hunkIds) {
             const result = await retryWhileLocked(() =>
@@ -285,6 +291,11 @@ export class HunkService {
                 continue;
             }
             outcome.failed += 1;
+            // GH-401: эту правку сервер не откатил, но остальным она не мешает
+            if (revert && result.code === HTTP_CONFLICT) {
+                outcome.noMainFile = true;
+                continue;
+            }
             // остальные откаты пачки упрутся в ту же квоту
             if (result.code === HTTP_QUOTA_EXCEEDED) {
                 outcome.quota = true;
@@ -325,7 +336,12 @@ export class HunkService {
         if (outcome.failed === 0 || outcome.quota) {
             return;
         }
-        this.repository.toast(failureMessage, 'error');
+        this.repository.toast(
+            outcome.noMainFile
+                ? this.repository.dictionary.entry_point.revert_conflict
+                : failureMessage,
+            'error'
+        );
     };
 
     private reportAcceptFailure = (outcome: DeleteOutcome): void => {
@@ -362,7 +378,13 @@ export class HunkService {
         if (!projectId) {
             return;
         }
+        const ticket = this.entryPoint.ticket();
         const projectResult = await this.rpi.getProjectRequest(projectId);
+        // GH-401: сначала точка входа, потом файлы и правки: по ней решается,
+        // что показать вместо пропавшего файла
+        if (projectResult.isOk) {
+            this.entryPoint.applyFrom(ticket, projectResult.body);
+        }
         await this.loaderService.loadFiles(projectId);
         // ханки приходят раньше программы, и до setNewProgram на экране текст до отката
         this.programStale = true;
@@ -373,9 +395,12 @@ export class HunkService {
         }
         if (projectResult.isOk) {
             // откат параметров проекта мог вернуть и прежний тип проекта
-            this.ideService.applyServerProject(projectResult.body);
+            this.ideService.applyServerProject(projectResult.body, ticket);
             this.settleNoOpHunks();
         }
+        // GH-401: созданный агентом файл откат удалил, а на экране он оставался,
+        // и первая правка загружала его обратно
+        this.textFileEditorService.closeActiveTextFileIfGone();
     }
 
     private async refreshAfterAccept(): Promise<void> {
@@ -441,7 +466,7 @@ export class HunkService {
             }
             const outcome = await this.deleteHunksOneByOne(
                 projectId,
-                parameterHunksFirst(
+                revertOrder(
                     hunkIds,
                     this.repository.ideViewModelRepository.hunks()
                 ),
@@ -503,7 +528,7 @@ export class HunkService {
             }
             const outcome = await this.deleteHunksOneByOne(
                 projectId,
-                parameterHunksFirst(
+                revertOrder(
                     ids,
                     this.repository.ideViewModelRepository.hunks()
                 ),
@@ -572,6 +597,7 @@ export class HunkService {
                 forbidden: false,
                 locked: false,
                 quota: false,
+                noMainFile: false,
             };
             while (this.backgroundAcceptQueue.length > 0) {
                 const batch = this.backgroundAcceptQueue.splice(0);
@@ -672,13 +698,51 @@ export class HunkService {
                 hunks,
                 (segmentId) => segments[segmentId - 1]?.parameters
             ),
-            ...noOpProjectParameterHunkIds(hunks, this.projectParameters()),
-        ].filter((id) => !this.settledNoOpIds.has(id));
+        ];
+        this.settle(ids);
+        void this.settleNoOpProjectHunks();
+    };
+
+    private settle = (hunkIds: string[]): void => {
+        const ids = hunkIds.filter((id) => !this.settledNoOpIds.has(id));
         if (ids.length === 0) {
             return;
         }
         ids.forEach((id) => this.settledNoOpIds.add(id));
         this.acceptHunksInBackground(ids);
+    };
+
+    private noOpProjectHunks = (): string[] =>
+        noOpProjectParameterHunkIds(
+            this.repository.ideViewModelRepository.hunks(),
+            this.projectParameters()
+        ).filter((id) => !this.settledNoOpIds.has(id));
+
+    /** Проверка параметров проекта уже идёт: второй запрос ей не нужен */
+    private checkingProjectHunks = false;
+
+    /**
+     * GH-401: правку параметров проекта не принимаем по тому, что помнит эта
+     * вкладка: точку входа могли сменить в другой, и настоящая правка
+     * показалась бы пустой. Сначала спрашиваем сервер. Не ответил: правка
+     * остаётся ждать человека
+     */
+    private settleNoOpProjectHunks = async (): Promise<void> => {
+        if (this.checkingProjectHunks || this.noOpProjectHunks().length === 0) {
+            return;
+        }
+        this.checkingProjectHunks = true;
+        try {
+            // пока сервер отвечал, мог начаться прогон агента
+            if (
+                (await this.entryPoint.refresh()) &&
+                !this.editingLock.isLocked()
+            ) {
+                this.settle(this.noOpProjectHunks());
+            }
+        } finally {
+            this.checkingProjectHunks = false;
+        }
     };
 
     /** Параметры проекта сейчас: с ними сверяются ханки параметров проекта */
@@ -687,6 +751,7 @@ export class HunkService {
         const parameters = projects.currentProgram().parameters;
         return {
             projectType: projects.mode(),
+            entryPoint: entryPointValue(projects.project()?.entryPoint),
             roundStrategy: parameters.roundStrategy,
             // у программ до выбора движка поля нет: сервер собирает их pdflatex
             latexCompiler: parameters.latexCompiler ?? 'pdflatex',
