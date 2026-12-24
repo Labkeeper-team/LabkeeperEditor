@@ -413,6 +413,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
     let viewerTab: ViewerTab = 'pdf';
     let editorPane: EditorPane = 'main';
     let editorFocusRequests = 0;
+    let documentRevision = 0;
+    let builtDocumentRevision = 0;
     let projectSettingsRequests = 0;
     const toastActions = new Map<string, ToastAction>();
     return {
@@ -515,7 +517,10 @@ export const mockViewModelState = (): MockViewModelRepository => {
                 mockViewModelState.saveTextFileRequestState = state;
                 saveTextFileQuotas = quotas;
             },
-            markProgramChanged: () => (programChangeRevision += 1),
+            markProgramChanged: () => {
+                programChangeRevision += 1;
+                documentRevision += 1;
+            },
             markProgramRevisionSaved: (revision: number) =>
                 revision <= programChangeRevision
                     ? (savedProgramRevision = Math.max(
@@ -526,7 +531,14 @@ export const mockViewModelState = (): MockViewModelRepository => {
             resetProgramRevisions: () => {
                 savedProgramRevision = programChangeRevision;
             },
-            markTextFileChanged: () => (textFileChangeRevision += 1),
+            markTextFileChanged: () => {
+                textFileChangeRevision += 1;
+                documentRevision += 1;
+            },
+            documentRevision: () => documentRevision,
+            builtDocumentRevision: () => builtDocumentRevision,
+            markDocumentChanged: () => (documentRevision += 1),
+            markDocumentBuilt: (revision) => (builtDocumentRevision = revision),
             markTextFileRevisionSaved: (revision: number) =>
                 revision <= textFileChangeRevision
                     ? (savedTextFileRevision = Math.max(
@@ -1039,6 +1051,12 @@ export interface IdeViewModelRepository {
     markProgramRevisionSaved: (revision: number) => void;
     resetProgramRevisions: () => void;
     markTextFileChanged: () => void;
+    /** GH-421: номер текущей версии документа и той, что собрана в PDF */
+    documentRevision: () => number;
+    builtDocumentRevision: () => number;
+    /** Документ поменялся не набором текста: правка агента, откат, другая точка входа */
+    markDocumentChanged: () => void;
+    markDocumentBuilt: (revision: number) => void;
     markTextFileRevisionSaved: (revision: number) => void;
     resetTextFileRevisions: () => void;
     setLoadTextFileRequestState: (state: SaveProjectRequestState) => void;

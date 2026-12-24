@@ -40,6 +40,8 @@ import {
     markProgramRevisionSaved,
     resetProgramRevisions,
     markTextFileChanged,
+    markDocumentChanged,
+    markDocumentBuilt,
     markTextFileRevisionSaved,
     resetTextFileRevisions,
     setLoadTextFileRequestState,
@@ -331,6 +333,12 @@ export const createViewModelStateFromStore = (
             resetProgramRevisions: () =>
                 store.dispatch(resetProgramRevisions()),
             markTextFileChanged: () => store.dispatch(markTextFileChanged()),
+            documentRevision: () => store.getState().ide.documentRevision,
+            builtDocumentRevision: () =>
+                store.getState().ide.builtDocumentRevision,
+            markDocumentChanged: () => store.dispatch(markDocumentChanged()),
+            markDocumentBuilt: (revision) =>
+                store.dispatch(markDocumentBuilt(revision)),
             markTextFileRevisionSaved: (revision: number) =>
                 store.dispatch(markTextFileRevisionSaved(revision)),
             resetTextFileRevisions: () =>

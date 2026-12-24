@@ -306,6 +306,15 @@ export class AgentEventService {
         return this.firstNavigationTarget([...fresh].reverse());
     }
 
+    /** GH-421: после этого инструмента документ уже не тот, что собран в PDF */
+    changesDocument(toolName: string): boolean {
+        return (
+            SEGMENT_TOOLS.has(toolName) ||
+            PROJECT_TOOLS.has(toolName) ||
+            FILE_TOOLS.has(toolName)
+        );
+    }
+
     /**
      * Что перечитать после вызова. Пишущий инструмент меняет проект, даже если
      * hunks не поменялись: агент мог убрать то, что сам добавил. Незнакомый

@@ -188,6 +188,7 @@ export function setupContext(
     );
     startupService.setProjectPageService(projectPageService);
     fileManagerService.setProjectPageService(projectPageService);
+    programEditorService.setProjectPageService(projectPageService);
     startupService.setHunkService(hunkService);
     startupService.setTextFileEditorService(textFileEditorService);
     compilationService.setHunkService(hunkService);

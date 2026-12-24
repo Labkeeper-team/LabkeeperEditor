@@ -96,6 +96,7 @@ export const ideSlice = createSlice({
         },
         markProgramChanged: (state) => {
             state.programChangeRevision += 1;
+            state.documentRevision += 1;
         },
         markProgramRevisionSaved: (
             state,
@@ -114,6 +115,13 @@ export const ideSlice = createSlice({
         },
         markTextFileChanged: (state) => {
             state.textFileChangeRevision += 1;
+            state.documentRevision += 1;
+        },
+        markDocumentChanged: (state) => {
+            state.documentRevision += 1;
+        },
+        markDocumentBuilt: (state, { payload }: PayloadAction<number>) => {
+            state.builtDocumentRevision = payload;
         },
         markTextFileRevisionSaved: (
             state,
@@ -230,6 +238,8 @@ export const {
     markProgramRevisionSaved,
     resetProgramRevisions,
     markTextFileChanged,
+    markDocumentChanged,
+    markDocumentBuilt,
     markTextFileRevisionSaved,
     resetTextFileRevisions,
     setLoadTextFileRequestState,

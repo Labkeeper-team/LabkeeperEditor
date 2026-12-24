@@ -43,6 +43,12 @@ export interface Translations {
     label_add_code: string;
     label_save_to_pdf: string;
     save_pdf_warning: {
+        /** GH-421: PDF собран не из того текста, что на экране */
+        outdated_title: string;
+        build_and_save: string;
+        save_as_is: string;
+        /** GH-407 */
+        download_failed: string;
         title: string;
         first_error: string;
         save_anyway: string;
@@ -509,6 +515,9 @@ export interface Translations {
             failed: string;
             locked: string;
             missing: string;
+            /** GH-399: PDF открыт, но данных его сборки на сервере уже нет */
+            rebuild_to_editor: string;
+            rebuild_to_pdf: string;
         };
     };
     header_menu: {

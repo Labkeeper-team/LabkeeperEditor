@@ -23,7 +23,10 @@ import {
 } from '../../../../../viewModel/utils/compileErrors.ts';
 
 export type SavePdfWarningAction =
-    'save' | 'show_errors' | 'fix_with_agent' | 'dismissed';
+    'save' | 'show_errors' | 'fix_with_agent' | 'build_and_save' | 'dismissed';
+
+/** GH-421: документ изменился после сборки; GH-315: сборка была с ошибками */
+export type SavePdfWarningReason = 'outdated' | 'errors';
 
 /**
  * GH-315: PDF собрался, но сборка была с ошибками, и в нём может не быть
@@ -32,12 +35,15 @@ export type SavePdfWarningAction =
  * показывает первую, как в панели ошибок
  */
 export const SavePdfWarning = ({
-    show,
+    reason,
     onSave,
+    onBuildAndSave,
     onClose,
 }: {
-    show: boolean;
+    /** null: окно закрыто */
+    reason: SavePdfWarningReason | null;
     onSave: () => void;
+    onBuildAndSave: () => void;
     onClose: () => void;
 }) => {
     const dispatch = useDispatch<AppDispatch>();
@@ -64,14 +70,59 @@ export const SavePdfWarning = ({
     const finish = (action: SavePdfWarningAction) => {
         controller.trackUiEvent(Events.EVENT_SAVE_PDF_WARNING, {
             action,
+            reason,
             error_count: errors.length,
             mode,
         });
         onClose();
     };
 
+    if (reason === 'outdated') {
+        return (
+            <Modal showModal onClose={() => finish('dismissed')}>
+                <div
+                    className="save-pdf-warning"
+                    role="alertdialog"
+                    aria-labelledby="save-pdf-warning-title"
+                >
+                    <h2
+                        id="save-pdf-warning-title"
+                        className="save-pdf-warning__title"
+                    >
+                        {texts.outdated_title}
+                    </h2>
+                    <div className="save-pdf-warning__actions">
+                        <Button
+                            rounded
+                            color="blue"
+                            minimize={false}
+                            title={texts.build_and_save}
+                            onPress={() => {
+                                finish('build_and_save');
+                                onBuildAndSave();
+                            }}
+                        />
+                        <Button
+                            rounded
+                            color="gray"
+                            minimize={false}
+                            title={texts.save_as_is}
+                            onPress={() => {
+                                finish('save');
+                                onSave();
+                            }}
+                        />
+                    </div>
+                </div>
+            </Modal>
+        );
+    }
+
     return (
-        <Modal showModal={show} onClose={() => finish('dismissed')}>
+        <Modal
+            showModal={reason === 'errors'}
+            onClose={() => finish('dismissed')}
+        >
             <div
                 className="save-pdf-warning"
                 role="alertdialog"

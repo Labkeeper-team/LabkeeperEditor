@@ -25,6 +25,10 @@ export const zh: Translations = {
     label_add_more_short: '\u66F4\u591A',
     label_save_to_pdf: '\u4FDD\u5B58\u4E3A PDF',
     save_pdf_warning: {
+        outdated_title: '自上次构建后文档已更改',
+        build_and_save: '构建并保存',
+        save_as_is: '按原样保存',
+        download_failed: '无法下载 PDF，请检查网络连接',
         title: 'PDF 在构建时出现错误（{count}），可能不完整',
         first_error: '第一个错误',
         save_anyway: '仍然保存',
@@ -596,6 +600,8 @@ export const zh: Translations = {
             locked: 'PDF \u6B63\u5728\u5904\u7406\u4E2D\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002',
             missing:
                 '\u6CA1\u6709\u5DF2\u7F16\u8BD1\u7684 PDF\uFF0C\u8BF7\u7F16\u8BD1\u9879\u76EE\u540E\u91CD\u8BD5\u3002',
+            rebuild_to_editor: '要跳转到代码，请重新构建项目',
+            rebuild_to_pdf: '要跳转到 PDF，请重新构建项目',
         },
     },
     header_menu: {

@@ -23,6 +23,10 @@ export const en: Translations = {
     label_add_more_short: 'More',
     label_save_to_pdf: 'Save to PDF',
     save_pdf_warning: {
+        outdated_title: 'The document has changed since the last build',
+        build_and_save: 'Build and save',
+        save_as_is: 'Save as is',
+        download_failed: 'Could not download the PDF, check the connection',
         title: 'The PDF was built with errors ({count}) and may be incomplete',
         first_error: 'First error',
         save_anyway: 'Save anyway',
@@ -572,6 +576,8 @@ export const en: Translations = {
             locked: 'The PDF is being processed. Please try again shortly.',
             missing:
                 'There is no compiled PDF. Compile the project and try again.',
+            rebuild_to_editor: 'To go to the code, build the project again',
+            rebuild_to_pdf: 'To go to the PDF, build the project again',
         },
     },
     header_menu: {

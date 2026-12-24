@@ -119,6 +119,83 @@ test.describe('на компьютере', () => {
         await expect(warning(page)).toHaveCount(0);
     });
 
+    // GH-421: PDF собран до последней правки, и скачивалась старая версия
+    test('документ изменился после сборки: собрать и сохранить или как есть', async ({
+        page,
+    }) => {
+        await openProject(page, false);
+        await page.locator('.run-button').click();
+        await expect(saveButton(page)).toBeEnabled();
+        // сразу после сборки вопросов нет
+        let download = page.waitForEvent('download');
+        await saveButton(page).click();
+        await download;
+
+        await page.locator('#ide-segment-0 .cm-content').click();
+        await page.keyboard.type('x');
+        await saveButton(page).click();
+        await expect(warning(page)).toContainText(
+            'The document has changed since the last build'
+        );
+        download = page.waitForEvent('download');
+        await warning(page).getByRole('button', { name: 'Save as is' }).click();
+        await download;
+
+        await saveButton(page).click();
+        const built = page.waitForRequest('**/compile/pdf**');
+        download = page.waitForEvent('download');
+        await warning(page)
+            .getByRole('button', { name: 'Build and save' })
+            .click();
+        await built;
+        expect((await download).suggestedFilename()).toBe('result.pdf');
+        await expect(warning(page)).toHaveCount(0);
+    });
+
+    // GH-407: обрыв связи проходил молча, и кнопку жали снова и снова
+    test('скачивание, которое не удалось, объясняется, а кнопка ждёт конца', async ({
+        page,
+    }) => {
+        await openProject(page, false);
+        await page.locator('.run-button').click();
+        await expect(page.locator('[data-pdf-page]').first()).toBeAttached();
+        let requests = 0;
+        let release = () => {};
+        const released = new Promise<void>((resolve) => (release = resolve));
+        await page.route('**/files/*.pdf', async (route) => {
+            requests += 1;
+            await released;
+            await route.abort('internetdisconnected');
+        });
+        await saveButton(page).click();
+        await expect(saveButton(page)).toBeDisabled();
+        release();
+        await expect(page.locator('.Toastify__toast')).toContainText(
+            'Could not download the PDF, check the connection'
+        );
+        await expect(saveButton(page)).toBeEnabled();
+        expect(requests).toBe(1);
+    });
+
+    test('во время сборки прошлый PDF не скачать', async ({ page }) => {
+        await openProject(page, false);
+        await page.locator('.run-button').click();
+        await expect(saveButton(page)).toBeEnabled();
+        let release = () => {};
+        const released = new Promise<void>((resolve) => (release = resolve));
+        await page.route(
+            `**/public/project/${uuid}/compile/pdf**`,
+            async (route) => {
+                await released;
+                await route.fulfill({ json: { pdfUri: '/files/next.pdf' } });
+            }
+        );
+        await page.locator('.run-button').click();
+        await expect(saveButton(page)).toBeDisabled();
+        release();
+        await expect(saveButton(page)).toBeEnabled();
+    });
+
     // GH-374: кнопка обещает исправление, и запрос уходит сам, без второго нажатия
     test('исправить с агентом сразу отправляет ошибки агенту', async ({
         page,

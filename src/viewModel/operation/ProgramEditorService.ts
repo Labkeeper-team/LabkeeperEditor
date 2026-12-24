@@ -100,6 +100,8 @@ import {
 /** Вставок в сегмент в аналитике не больше трёх в минуту: зажатый Ctrl+V залил бы ленту событий */
 const SEGMENT_PASTE_EVENTS_PER_MINUTE = 3;
 
+export const REBUILD_TOAST_ID = 'rebuild-for-synctex';
+
 /** Чем кончилась попытка показать в PDF последнюю правку агента */
 export type AgentPdfScrollResult =
     | { outcome: 'scrolled' }
@@ -122,6 +124,8 @@ export class ProgramEditorService {
     textFileEditorService: TextFileEditorService;
     editingLock: EditingLockService;
     private hunkService: import('./HunkService.ts').HunkService | null = null;
+    private projectPageService:
+        import('./ProjectPageService.ts').ProjectPageService | null = null;
 
     constructor(
         repository: ViewModelRepository,
@@ -147,6 +151,12 @@ export class ProgramEditorService {
 
     setHunkService = (hunkService: import('./HunkService.ts').HunkService) => {
         this.hunkService = hunkService;
+    };
+
+    setProjectPageService = (
+        service: import('./ProjectPageService.ts').ProjectPageService
+    ) => {
+        this.projectPageService = service;
     };
 
     private allowPasteEvent = createRateLimiter(
@@ -1612,10 +1622,7 @@ export class ProgramEditorService {
         // Собранного PDF нет: проект ещё не компилировали или сборку вытеснили.
         // Это штатный ответ, а не сбой, поэтому подсказываем собрать заново
         if (result.code === 410) {
-            this.repository.toast(
-                this.repository.dictionary.synctex.errors.missing,
-                'error'
-            );
+            this.askToRebuild('toPdf');
             return;
         }
         if (!result.isOk || !result.body) {
@@ -1674,6 +1681,35 @@ export class ProgramEditorService {
         return { outcome: 'scrolled' };
     };
 
+    /**
+     * Сервер хранит данные сборки недолго. GH-399: через несколько часов PDF
+     * ещё на экране, а «Собранного PDF нет» было неправдой: говорим, что
+     * сделать, и даём собрать прямо из сообщения
+     */
+    private askToRebuild = (direction: 'toPdf' | 'toEditor'): void => {
+        const { errors } = this.repository.dictionary.synctex;
+        if (!this.repository.projectViewModelRepository.pdfUri()) {
+            this.repository.toast(errors.missing, 'error');
+            return;
+        }
+        this.repository.toast(
+            direction === 'toPdf'
+                ? errors.rebuild_to_pdf
+                : errors.rebuild_to_editor,
+            'info',
+            {
+                id: REBUILD_TOAST_ID,
+                action: {
+                    label: this.repository.dictionary.run,
+                    onClick: () =>
+                        void this.projectPageService?.onRunButtonClicked(
+                            'synctex'
+                        ),
+                },
+            }
+        );
+    };
+
     onSyncPdfToEditor = async () => {
         this.track(Events.EVENT_SYNC_TO_EDITOR, { direction: 'toEditor' });
         if (!this.canUseSynctexNavigation()) {
@@ -1705,10 +1741,7 @@ export class ProgramEditorService {
         }
         // Собранного PDF нет, как и при переходе в обратную сторону
         if (result.code === 410) {
-            this.repository.toast(
-                this.repository.dictionary.synctex.errors.missing,
-                'error'
-            );
+            this.askToRebuild('toEditor');
             return;
         }
         if (!result.isOk || !result.body) {
