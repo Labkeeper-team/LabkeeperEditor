@@ -24,13 +24,23 @@ export const formatTokenPackagePrice = (
         maximumFractionDigits: 0,
     }).format(price);
 
+/**
+ * GH-402: сборка стоит тысячные доли токена, и с двумя знаками после запятой
+ * цена показывалась нулём. Меньше единицы считаем значащие цифры, а не знаки
+ */
+const formatPrice = (amount: number, language: Language): string =>
+    new Intl.NumberFormat(
+        NUMBER_LOCALES[language],
+        Math.abs(amount) < 1
+            ? { maximumSignificantDigits: 3 }
+            : { maximumFractionDigits: 2 }
+    ).format(amount);
+
 export const formatTokenAmount = (
     amount: number,
     language: Language
 ): string => {
-    const formattedAmount = new Intl.NumberFormat(NUMBER_LOCALES[language], {
-        maximumFractionDigits: 2,
-    }).format(amount);
+    const formattedAmount = formatPrice(amount, language);
 
     if (language === 'en') {
         return `${formattedAmount} ${amount === 1 ? 'token' : 'tokens'}`;
