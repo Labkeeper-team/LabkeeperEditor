@@ -44,6 +44,7 @@ import {
     selectMainFile,
 } from '../../../store/selectors/program.ts';
 import { canBeMainFile } from '../../../../viewModel/utils/entryPoint.ts';
+import { baseNameEnd } from '../../../../viewModel/utils/fileName.ts';
 import { SegmentsRow } from './SegmentsRow.tsx';
 import { MainFileMark } from './MainFileMark.tsx';
 import { MakeMainMenuItem } from './MakeMainMenuItem.tsx';
@@ -487,6 +488,13 @@ const TreeNodeRow = (props: {
                             {editMode ? (
                                 <input
                                     autoFocus
+                                    // GH-376: выделено имя без расширения: его и печатают заново
+                                    onFocus={(event) =>
+                                        event.target.setSelectionRange(
+                                            0,
+                                            baseNameEnd(event.target.value)
+                                        )
+                                    }
                                     value={editName}
                                     onChange={(event) =>
                                         setEditName(event.target.value)
