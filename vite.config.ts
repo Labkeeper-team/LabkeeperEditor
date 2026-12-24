@@ -54,6 +54,15 @@ export default defineConfig(() => {
                         dest: 'mathjax',
                         rename: { stripBase: 3 },
                     },
+                    // GH-419: декодеры картинок, шрифты и таблицы символов pdf.js.
+                    // Браузер качает их, только когда они нужны документу
+                    ...['wasm', 'cmaps', 'standard_fonts', 'iccs'].map(
+                        (folder) => ({
+                            src: `node_modules/pdfjs-dist/${folder}/*`,
+                            dest: `pdfjs/${folder}`,
+                            rename: { stripBase: 3 },
+                        })
+                    ),
                 ],
             }),
         ],
