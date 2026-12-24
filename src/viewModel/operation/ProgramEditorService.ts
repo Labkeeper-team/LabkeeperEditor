@@ -53,6 +53,13 @@ import {
 import { replaceFileReferences } from '../utils/fileReferences.ts';
 import {
     addArraybackslash,
+    addDocumentclass,
+    closeDisplayMath,
+    cutPreamble,
+    moveTagsOut,
+    removeBlankLinesInSetup,
+    removeLineBreaks,
+    takeHeaderText,
     addMacroArguments,
     addTikzLibrary,
     escapePercentComments,
@@ -890,6 +897,8 @@ export class ProgramEditorService {
             | 'package'
             | 'lines'
             | 'replacements'
+            | 'segment'
+            | 'line'
         >,
         header: string
     ): Promise<boolean> => {
@@ -993,6 +1002,21 @@ export class ProgramEditorService {
                 }
             }
             return changed;
+        }
+        // GH-424: класс такой же, как в шапке сервера
+        if (fix === 'add_documentclass') {
+            const withClass = addDocumentclass(segments, header);
+            if (!withClass) {
+                return false;
+            }
+            await this.onSegmentTextEdited(withClass.index, withClass.text);
+            return true;
+        }
+        if (fix === 'move_text_below_header') {
+            return this.moveTextBelowHeader(segments, hint);
+        }
+        if (fix === 'move_preamble_up') {
+            return this.movePreambleUp(segments, hint);
         }
         // GH-340: \end встаёт перед \end внешнего окружения или \end{document}
         if (fix === 'close_environment') {
@@ -1132,6 +1156,11 @@ export class ProgramEditorService {
             ? '\\text'
             : '\\textrm';
         const commands = hint.commands ?? [];
+        // только строки с ошибкой: верный код в другом месте не трогаем
+        const linesOf = (index: number) =>
+            (hint.lines ?? [])
+                .filter((place) => place.segment === index + 1)
+                .map((place) => place.line);
         const rewrites: Partial<
             Record<
                 NonNullable<LatexHint['fix']>,
@@ -1164,15 +1193,18 @@ export class ProgramEditorService {
             escape_percent: escapePercentComments,
             replace_straight_quotes: replaceStraightQuotes,
             // GH-375
-            // только строки с ошибкой: верный _ в другом месте не трогаем
             escape_underscore: (text, _type, index) =>
-                escapeTextUnderscores(
-                    text,
-                    (hint.lines ?? [])
-                        .filter((place) => place.segment === index + 1)
-                        .map((place) => place.line)
-                ),
+                escapeTextUnderscores(text, linesOf(index)),
             remove_blank_lines_in_math: removeBlankLinesInMath,
+            // GH-424
+            remove_blank_lines_in_setup: removeBlankLinesInSetup,
+            close_display_math: (text, _type, index) =>
+                closeDisplayMath(text, linesOf(index)),
+            // GH-408
+            remove_line_break: (text, _type, index) =>
+                removeLineBreaks(text, linesOf(index)),
+            // GH-416
+            move_tag_out: moveTagsOut,
             // GH-379
             input_braces: parenthesesToBraces,
             remove_babel_luatex_options: removeBabelLuatexOptions,
@@ -1197,6 +1229,57 @@ export class ProgramEditorService {
                 ? ['latex', 'md']
                 : ['latex']
         );
+    };
+
+    /**
+     * GH-408: текст из карточки заголовка встаёт в начало LaTeX-сегмента под
+     * ней, а без такого сегмента в новый. Сначала вставка, потом удаление:
+     * файлы, на которые ссылается текст, не должны ни на миг стать лишними
+     */
+    private moveTextBelowHeader = async (
+        segments: Segment[],
+        { segment = 0, line = 0 }: Pick<LatexHint, 'segment' | 'line'>
+    ): Promise<boolean> => {
+        const taken = takeHeaderText(segments, { segment, line });
+        if (!taken) {
+            return false;
+        }
+        const below = taken.index + 1;
+        if (segments[below]?.type === 'latex') {
+            const next = segments[below].text;
+            await this.onSegmentTextEdited(
+                below,
+                next.trim() ? `${taken.text}\n\n${next}` : taken.text
+            );
+        } else {
+            await this.onSegmentAddedViaDivider(
+                'latex',
+                taken.index,
+                'latex_hint'
+            );
+            await this.onSegmentTextEdited(below, taken.text);
+        }
+        await this.onSegmentTextEdited(taken.index, taken.header);
+        return true;
+    };
+
+    /** GH-408: преамбула встаёт первым сегментом, остальное остаётся на месте */
+    private movePreambleUp = async (
+        segments: Segment[],
+        { segment = 0 }: Pick<LatexHint, 'segment'>
+    ): Promise<boolean> => {
+        const cut = cutPreamble(segments[segment - 1]?.text ?? '');
+        if (!cut) {
+            return false;
+        }
+        await this.addLatexBoundarySegment(cut.preamble, 'start');
+        // преамбула встала первой, и прежний сегмент сдвинулся на один вниз
+        if (cut.rest) {
+            await this.onSegmentTextEdited(segment, cut.rest);
+        } else {
+            await this.deleteSegment(segment);
+        }
+        return true;
     };
 
     /**

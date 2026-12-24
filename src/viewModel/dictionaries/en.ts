@@ -262,7 +262,7 @@ export const en: Translations = {
         non_breaking_spaces:
             'The code holds {count} non-breaking spaces from copied text ({place}). LaTeX takes them for part of a word, and commands break.',
         text_before_begin_document:
-            'Text or a picture stands before \\begin{document}. Move it below: only \\documentclass and \\usepackage go before \\begin{document}.',
+            'Text or a picture stands before \\begin{document} ({place}). Move it below: only \\documentclass and \\usepackage go before \\begin{document}.',
         package_without_preamble:
             '\\usepackage only works in the preamble. Click the "LaTeX heading" card above the segments and add the package there before \\begin{document}.',
         preamble_in_body:
@@ -396,6 +396,34 @@ export const en: Translations = {
         fix_replace_straight_quotes: 'Replace with <<…>>',
         macro_missing_arguments:
             'The macro {command} takes {count} arguments, but the call passes {passed} ({place}): TeX took the missing one from the text that follows. Add them in braces.',
+        // GH-424, GH-408, GH-416
+        blank_line_in_setup:
+            'A blank line inside {command}{…} ({place}): LaTeX takes it for a new paragraph, does not recognize the next key and prints it before \\begin{document}. Remove the blank lines between the braces.',
+        fix_remove_blank_lines_in_setup: 'Remove blank lines',
+        unclosed_display_math:
+            'A formula is opened with \\[ ({place}) but not closed: LaTeX reads everything below it as a formula. Add \\] after it.',
+        fix_close_display_math: 'Add \\]',
+        missing_documentclass:
+            'The document has no \\documentclass: a preamble starts with it, since the segments have their own \\begin{document}. Add it as the first line.',
+        fix_add_documentclass: 'Add \\documentclass',
+        fix_move_text_below_header: 'Move the text to the segment below',
+        preamble_below_text:
+            'The preamble stands below the text ({place}): LaTeX reads everything above \\documentclass before the document starts. Move segment {segment} to the top.',
+        fix_move_preamble_up: 'Move the preamble to the top',
+        unknown_command_in_preamble:
+            'There is no {command} command in LaTeX or in the loaded packages ({place}), so its argument is printed before \\begin{document}. Remove the line or load the class or package that defines the command.',
+        line_break_without_line:
+            '{command} stands at the start of a paragraph ({place}), so there is no line to end. Remove it, and use \\medskip for a gap.',
+        fix_remove_line_break: 'Remove {command}',
+        tag_in_inner_environment:
+            '\\tag does not work inside {environment} ({place}): only the whole formula has a number. Move it after \\end{{environment}}, or, if every line needs a number, replace equation and {environment} with align.',
+        fix_move_tag_out: 'Move \\tag after \\end{{environment}}',
+        unicode_character_pdflatex:
+            'pdfLaTeX cannot print the characters {chars} ({place}). The button replaces Greek letters, signs, powers and indexes with formula commands ($\\alpha$, $^{-3}$) and removes emoji.',
+        unicode_character_unknown_pdflatex:
+            'The button does not know the characters {unknown} and leaves them: replace them yourself with a LaTeX command or a similar sign.',
+        unicode_character_no_button_pdflatex:
+            'pdfLaTeX cannot print the characters {chars} ({place}). Replace them yourself with a LaTeX command or a similar sign.',
     },
     latex_compiler: {
         label: 'LaTeX compiler',

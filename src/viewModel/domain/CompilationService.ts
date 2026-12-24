@@ -189,6 +189,9 @@ export class CompilationService {
     ) => {
         this.repository.projectViewModelRepository.setPdfUri(pdfUri);
         this.repository.ideViewModelRepository.markDocumentBuilt(builtRevision);
+        this.repository.ideViewModelRepository.markDocumentChecked(
+            builtRevision
+        );
         this.clearCompileErrors();
     };
 
@@ -210,6 +213,11 @@ export class CompilationService {
                 this.entryPoint.mainFile()
             ),
         });
+        // GH-416: подсказки ищут причину в коде, и сверять их можно только с тем
+        // текстом, который собирали
+        this.repository.ideViewModelRepository.markDocumentChecked(
+            builtRevision
+        );
         this.repository.settingsViewModelRepository.setExpandProblemViewer(
             true
         );

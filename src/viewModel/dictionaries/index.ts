@@ -344,6 +344,24 @@ export interface Translations {
         straight_quotes_russian: string;
         fix_replace_straight_quotes: string;
         macro_missing_arguments: string;
+        // GH-424, GH-408, GH-416
+        blank_line_in_setup: string;
+        fix_remove_blank_lines_in_setup: string;
+        unclosed_display_math: string;
+        fix_close_display_math: string;
+        missing_documentclass: string;
+        fix_add_documentclass: string;
+        fix_move_text_below_header: string;
+        preamble_below_text: string;
+        fix_move_preamble_up: string;
+        unknown_command_in_preamble: string;
+        line_break_without_line: string;
+        fix_remove_line_break: string;
+        tag_in_inner_environment: string;
+        fix_move_tag_out: string;
+        unicode_character_pdflatex: string;
+        unicode_character_unknown_pdflatex: string;
+        unicode_character_no_button_pdflatex: string;
     };
     latex_compiler: {
         label: string;

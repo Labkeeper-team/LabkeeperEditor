@@ -4,7 +4,14 @@ import {
     Segment,
 } from '../../../model/domain.ts';
 import {
+    addDocumentclass,
     addMacroArguments,
+    closeDisplayMath,
+    cutPreamble,
+    moveTagsOut,
+    removeBlankLinesInSetup,
+    removeLineBreaks,
+    takeHeaderText,
     addTikzLibrary,
     escapePercentComments,
     nearestCommand,
@@ -693,6 +700,8 @@ describe('GH-328 five more frequent LaTeX errors', () => {
             fix: 'replace_unicode',
             chars: ['α', 'β', '相', '✓'],
             unknownChars: ['相', '✓'],
+            // GH-416: преамбула с T2A, XeLaTeX не советуем
+            writtenForPdflatex: true,
             segment: 1,
             line: 7,
         });
@@ -2921,5 +2930,648 @@ describe('GH-397: a macro called with fewer arguments', () => {
                 )
             )
         ).not.toContain('unbalanced_braces');
+    });
+});
+
+/** Подсказки к ошибкам с местом: сегмент с единицы, строка с нуля, как у сервера */
+const hintsOf = (
+    segments: Segment[],
+    errors: [message: string, segment: number, line: number][],
+    extra: Partial<Parameters<typeof detectLatexHints>[0]> = {}
+) =>
+    detectLatexHints({
+        segments,
+        errors: errors.map(([message, segment, line]) =>
+            error(message, segment, line)
+        ),
+        ...extra,
+    });
+const NO_BEGIN = 'LaTeX Error: Missing \\begin{document}.';
+
+describe('GH-424: blank lines inside \\geometry{…}', () => {
+    const geometry =
+        '\\documentclass{article}\n\\usepackage{geometry}\n\\geometry{\n\n  a4paper,\n\n  top=3mm\n\n}\n\\begin{document}\nText\n\\end{document}';
+    // тексты и строки сняты с препрода 24.12.2026
+    const log: [string, number, number][] = [
+        ['Missing \\endcsname inserted.', 1, 8],
+        [NO_BEGIN, 1, 8],
+        ['Extra \\endcsname.', 1, 8],
+        ['Package keyval Error: \\par a4paper undefined.', 1, 8],
+        ['Package keyval Error: \\par top undefined.', 1, 8],
+    ];
+
+    test('the hint names the blank lines, not a text before \\begin{document}', () => {
+        const found = hintsOf(latex(geometry), log);
+        expect(found).toEqual([
+            {
+                kind: 'blank_line_in_setup',
+                fix: 'remove_blank_lines_in_setup',
+                command: '\\geometry',
+                segment: 1,
+                line: 4,
+            },
+        ]);
+        expect(describeLatexHint(found[0], ru.latex_hints)).toContain(
+            'Пустая строка внутри \\geometry{…} (сегмент 1, строка 4)'
+        );
+        expect(removeBlankLinesInSetup(geometry)).toBe(
+            '\\documentclass{article}\n\\usepackage{geometry}\n\\geometry{\n  a4paper,\n  top=3mm\n}\n\\begin{document}\nText\n\\end{document}'
+        );
+    });
+
+    test('blank lines elsewhere and comment lines inside stay', () => {
+        const text =
+            '\\geometry{\n  a4paper,\n  % top=1cm,\n  top=3mm\n}\n\n\\title{T}\n\n\\hypersetup{colorlinks=true}';
+        expect(removeBlankLinesInSetup(text)).toBe(text);
+    });
+
+    test('a real text in the preamble keeps its own hint', () => {
+        const found = hintsOf(
+            latex(
+                '\\documentclass{article}\n\\geometry{a4paper}\nТекст\n\\begin{document}\n\\end{document}'
+            ),
+            [[NO_BEGIN, 1, 2]]
+        );
+        expect(found).toEqual([
+            { kind: 'text_before_begin_document', segment: 1, line: 3 },
+        ]);
+    });
+});
+
+describe('GH-424: \\[ without \\]', () => {
+    const open =
+        '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\[\n\\boxed{a = b}\n\n\\section*{Next}\n\nText\n\\[\nc = d\n\\]\n\\end{document}';
+    const log: [string, number, number][] = [
+        ['Missing $ inserted.', 1, 5],
+        ['Display math should end with $$.', 1, 5],
+        [
+            'LaTeX Error: \\begin{equation*} on input line 4 ended by \\end{document}.',
+            1,
+            12,
+        ],
+    ];
+
+    test('the hint names the open formula, not a blank line inside it', () => {
+        const found = hintsOf(latex(open), log);
+        expect(found).toEqual([
+            {
+                kind: 'unclosed_display_math',
+                fix: 'close_display_math',
+                segment: 1,
+                line: 4,
+                lines: [{ segment: 1, line: 4 }],
+            },
+        ]);
+        expect(closeDisplayMath(open, [4])).toBe(
+            open.replace('\\boxed{a = b}', '\\boxed{a = b}\n\\]')
+        );
+    });
+
+    test('the last formula of the document gets a hint too', () => {
+        const last =
+            '\\documentclass{article}\n\\begin{document}\nText\n\\[\nc = d % note\n\\end{document}';
+        expect(
+            kinds(
+                hintsOf(latex(last), [
+                    ['Missing $ inserted.', 1, 5],
+                    ['Display math should end with $$.', 1, 5],
+                ])
+            )
+        ).toEqual(['unclosed_display_math']);
+        expect(closeDisplayMath(last, [4])).toBe(
+            last.replace('c = d', 'c = d\n\\]')
+        );
+    });
+
+    test('a formula ends before a heading, a list item or another environment', () => {
+        expect(closeDisplayMath('\\[ a = b\n\\section{B}', [1])).toBe(
+            '\\[ a = b\n\\]\n\\section{B}'
+        );
+        expect(closeDisplayMath('\\[ a = b\n\\item B', [1])).toBe(
+            '\\[ a = b\n\\]\n\\item B'
+        );
+        expect(
+            closeDisplayMath(
+                '\\[\n\\begin{cases} a \\\\[2pt] b \\end{cases}\n\\end{center}',
+                [1]
+            )
+        ).toBe(
+            '\\[\n\\begin{cases} a \\\\[2pt] b \\end{cases}\n\\]\n\\end{center}'
+        );
+    });
+
+    test('a comment line inside does not end the formula', () => {
+        expect(closeDisplayMath('\\[\na\n% note\n= b\n\nText', [1])).toBe(
+            '\\[\na\n% note\n= b\n\\]\n\nText'
+        );
+    });
+
+    test('a blank line in a closed formula keeps its hint and its button', () => {
+        const closed = '\\[\na = b\n\nc\n\\]\n\nText\n\n\\[\nd\n\\]';
+        const found = hintsOf(latex(closed), [['Missing $ inserted.', 1, 2]]);
+        expect(found).toEqual([
+            {
+                kind: 'blank_line_in_math',
+                fix: 'remove_blank_lines_in_math',
+                segment: 1,
+                line: 3,
+            },
+        ]);
+        expect(removeBlankLinesInMath(closed)).toBe(
+            '\\[\na = b\nc\n\\]\n\nText\n\n\\[\nd\n\\]'
+        );
+    });
+
+    test('closed formulas, macros with \\[ and \\] and a formula across segments give no hint', () => {
+        const shorthand = '\\newcommand{\\be}{\\[}\n\\newcommand{\\ee}{\\]}\n';
+        for (const segments of [
+            latex(`${shorthand}\\be a \\ee`),
+            latex(`\\newcommand{\\open}{\\[}\nText`),
+            latex('\\[ a = b', '\\]\nText'),
+            latex('a\\\\[2pt] b'),
+        ]) {
+            expect(
+                kinds(hintsOf(segments, [['Missing $ inserted.', 1, 0]]))
+            ).not.toContain('unclosed_display_math');
+        }
+    });
+
+    test('the text after an open formula is not a formula', () => {
+        // раньше всё ниже считалось формулой, и русский индекс находился в тексте
+        const text = '\\[\na = b\n\nимя файл_в папке';
+        expect(wrapCyrillicIndexes(text)).toBe(text);
+    });
+});
+
+describe('GH-424: a preamble without \\documentclass', () => {
+    const text =
+        '\\usepackage{amsmath}\n\\begin{document}\nText\n\\end{document}';
+    const log: [string, number, number][] = [
+        ['LaTeX Error: \\usepackage before \\documentclass.', 1, 0],
+        [
+            'LaTeX Error: The font size command \\normalsize is not defined:',
+            1,
+            1,
+        ],
+    ];
+
+    test('the hint asks for \\documentclass and the button adds the server one', () => {
+        expect(hintsOf(latex(text), log)).toEqual([
+            { kind: 'missing_documentclass', fix: 'add_documentclass' },
+        ]);
+        expect(
+            addDocumentclass(
+                latex(text),
+                '\\documentclass[a4paper,12pt]{article}\n\\begin{document}'
+            )
+        ).toEqual({
+            index: 0,
+            text: `\\documentclass[a4paper,12pt]{article}\n${text}`,
+        });
+        expect(addDocumentclass(latex(text), '')?.text).toBe(
+            `\\documentclass{article}\n${text}`
+        );
+    });
+
+    test('without \\usepackage the size error says the same', () => {
+        expect(
+            kinds(
+                hintsOf(
+                    latex('\\begin{document}\nText\n\\end{document}'),
+                    log.slice(1)
+                )
+            )
+        ).toEqual(['missing_documentclass']);
+    });
+
+    test('with \\documentclass lower or a class in a file the old hint stays', () => {
+        expect(
+            kinds(
+                hintsOf(
+                    latex(
+                        '\\usepackage{amsmath}\n\\documentclass{article}\n\\begin{document}\n\\end{document}'
+                    ),
+                    log.slice(0, 1)
+                )
+            )
+        ).toEqual(['package_without_preamble']);
+    });
+});
+
+describe('GH-408: text before \\begin{document}', () => {
+    const header =
+        '\\documentclass{article}\n\\usepackage[T2A]{fontenc}\n\\usepackage[utf8]{inputenc}\n\\usepackage[russian]{babel}\nТекст абстракта, вставленный в преамбулу.\n';
+
+    test('the hint tells the segment and the line', () => {
+        const found = hintsOf(
+            latex(`${header}\\begin{document}\n\\end{document}`),
+            [[NO_BEGIN, 1, 4]]
+        );
+        expect(found).toEqual([
+            { kind: 'text_before_begin_document', segment: 1, line: 5 },
+        ]);
+        expect(describeLatexHint(found[0], ru.latex_hints)).toContain(
+            'до \\begin{document} (сегмент 1, строка 5)'
+        );
+    });
+
+    test('text in the header card moves to the segment below', () => {
+        const segments = latex(`${header}\\begin{document}`, 'Введение');
+        const [found] = hintsOf(segments, [[NO_BEGIN, 1, 4]]);
+        expect(found).toEqual({
+            kind: 'text_before_begin_document',
+            fix: 'move_text_below_header',
+            segment: 1,
+            line: 5,
+        });
+        expect(takeHeaderText(segments, { segment: 1, line: 5 })).toEqual({
+            index: 0,
+            header: header.replace(/Текст.*\n/, '') + '\\begin{document}',
+            text: 'Текст абстракта, вставленный в преамбулу.',
+        });
+    });
+
+    test('paragraphs and pictures go together, settings stay in the header', () => {
+        const segments = latex(
+            '\\documentclass{article}\nПервый абзац\n\n\\begin{figure}\n\\includegraphics{a}\n\\end{figure}\n\n\\usepackage{float}\nВторой\n\\begin{document}\n'
+        );
+        expect(takeHeaderText(segments, { segment: 1, line: 2 })).toEqual({
+            index: 0,
+            header: '\\documentclass{article}\n\n\\usepackage{float}\nВторой\n\\begin{document}\n',
+            text: 'Первый абзац\n\n\\begin{figure}\n\\includegraphics{a}\n\\end{figure}',
+        });
+    });
+
+    test('a piece that cannot be cut out whole gets no button', () => {
+        for (const text of [
+            // текст в строке с настройкой
+            '\\documentclass{article}\n\\title{T} текст\n\\begin{document}',
+            // скобка закрывается ниже
+            '\\documentclass{article}\nтекст {\n\\title{T}}\n\\begin{document}',
+            // на строке с \\begin{document}
+            '\\documentclass{article}\nтекст \\begin{document}',
+        ]) {
+            expect(
+                takeHeaderText(latex(text), { segment: 1, line: 2 })
+            ).toBeNull();
+        }
+    });
+
+    test('an unknown command of the preamble is named', () => {
+        const found = hintsOf(
+            latex(
+                '\\documentclass{article}\n\\issuenum{1}\n\\begin{document}\nText.\n\\end{document}'
+            ),
+            [
+                ['Undefined control sequence: \\issuenum', 1, 1],
+                [NO_BEGIN, 1, 1],
+            ]
+        );
+        expect(found).toEqual([
+            {
+                kind: 'unknown_command_in_preamble',
+                command: '\\issuenum',
+                segment: 1,
+                line: 2,
+            },
+        ]);
+    });
+
+    test('a command of a known package keeps the hint about the package', () => {
+        const found = hintsOf(
+            latex(
+                '\\documentclass{article}\n\\textcolor{red}{x}\n\\begin{document}\n\\end{document}'
+            ),
+            [
+                ['Undefined control sequence: \\textcolor', 1, 1],
+                [NO_BEGIN, 1, 1],
+            ]
+        );
+        expect(kinds(found)).toEqual(['command_package_missing']);
+    });
+
+    test('an unknown command on another line does not hide the text', () => {
+        const found = hintsOf(
+            latex(
+                '\\documentclass{article}\n\\issuenum\n\nТекст\n\\begin{document}\n\\end{document}'
+            ),
+            [
+                ['Undefined control sequence: \\issuenum', 1, 1],
+                [NO_BEGIN, 1, 3],
+            ]
+        );
+        expect(kinds(found)).toEqual(['text_before_begin_document']);
+    });
+});
+
+describe('GH-408: the preamble below the text', () => {
+    const preamble =
+        '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}';
+    // ошибки сняты с препрода 24.12.2026
+    const log: [string, number, number][] = [
+        ['Undefined control sequence: \\section', 1, 0],
+        [NO_BEGIN, 1, 0],
+        ['LaTeX Error: Environment align undefined.', 2, 0],
+        ['Misplaced alignment tab character &.', 2, 0],
+    ];
+
+    test('only the preamble is named, not the environment', () => {
+        const found = hintsOf(
+            latex(
+                '\\section{Text}\n\\begin{align} a &= b \\end{align}',
+                `${preamble}\n\\end{document}`
+            ),
+            log
+        );
+        expect(found).toEqual([
+            {
+                kind: 'preamble_below_text',
+                fix: 'move_preamble_up',
+                segment: 2,
+                line: 1,
+            },
+        ]);
+        expect(describeLatexHint(found[0], ru.latex_hints)).toContain(
+            'Поднимите сегмент 2 наверх'
+        );
+    });
+
+    test('the rest of the segment stays below: \\end{document} must not cut the text off', () => {
+        expect(cutPreamble(`${preamble}\n\\end{document}`)).toEqual({
+            preamble,
+            rest: '\\end{document}',
+        });
+        expect(cutPreamble(`% notes\n${preamble}\n`)).toEqual({
+            preamble: `% notes\n${preamble}`,
+            rest: '',
+        });
+        expect(cutPreamble(`Текст\n${preamble}\nЕщё`)).toEqual({
+            preamble,
+            rest: 'Текст\n\nЕщё',
+        });
+    });
+
+    test('without \\begin{document} beside \\documentclass there is no button', () => {
+        const [found] = hintsOf(
+            latex('Text', '\\documentclass{article}', '\\begin{document}'),
+            [[NO_BEGIN, 1, 0]]
+        );
+        expect(found).toEqual({
+            kind: 'preamble_below_text',
+            segment: 2,
+            line: 1,
+        });
+    });
+});
+
+describe('GH-408: a deleted file with a whole document', () => {
+    const preambleError = {
+        code: 700,
+        payload: {
+            segmentId: null,
+            line: 2,
+            latexFile: 'part.tex',
+            latexErrorMessage: 'LaTeX Error: Can be used only in preamble.',
+        },
+    } as unknown as CompileErrorResult;
+    const found = (files: string[]) =>
+        detectLatexHints({
+            segments: latex('Глава', '\\input{part.tex}'),
+            errors: [preambleError],
+            files,
+        });
+
+    test('the hint keeps the name from the error, the button goes away with the file', () => {
+        expect(found(['part.tex'])).toEqual([
+            {
+                kind: 'full_document_input',
+                fix: 'open_file',
+                file: 'part.tex',
+                segment: 2,
+                line: 1,
+            },
+        ]);
+        expect(found([])).toEqual([
+            {
+                kind: 'full_document_input',
+                file: 'part.tex',
+                segment: 2,
+                line: 1,
+            },
+        ]);
+    });
+});
+
+describe("GH-408: There's no line here to end", () => {
+    const NO_LINE = "LaTeX Error: There's no line here to end.";
+    const corollary =
+        '\\documentclass{article}\n\\usepackage{amsthm}\n\\newtheorem{corollary}{Следствие}\n\\begin{document}\n\\begin{corollary}[name]\\label{cor:x}\\\\\nText.\n\\end{corollary}\n\\end{document}';
+
+    test('\\\\ right after \\begin{…}\\label{…}: the place and the button', () => {
+        // TeX ищет за \\ звёздочку и скобку и говорит об ошибке уже на следующей строке
+        for (const line of [4, 5]) {
+            expect(hintsOf(latex(corollary), [[NO_LINE, 1, line]])).toEqual([
+                {
+                    kind: 'line_break_without_line',
+                    fix: 'remove_line_break',
+                    command: '\\\\',
+                    segment: 1,
+                    line: 5,
+                    lines: [{ segment: 1, line: 5 }],
+                },
+            ]);
+        }
+        expect(removeLineBreaks(corollary, [5])).toBe(
+            corollary.replace('\\label{cor:x}\\\\', '\\label{cor:x}')
+        );
+    });
+
+    test('\\\\ after a blank line goes away with its line', () => {
+        const text =
+            '\\documentclass{article}\n\\begin{document}\nFirst\n\n\\\\\nSecond\n\\end{document}';
+        const [found] = hintsOf(latex(text), [[NO_LINE, 1, 5]]);
+        expect(found).toMatchObject({ fix: 'remove_line_break', line: 5 });
+        expect(removeLineBreaks(text, [5])).toBe(text.replace('\\\\\n', ''));
+    });
+
+    test('the text above the environment does not hide \\\\', () => {
+        const text = 'Текст.\n\\begin{corollary}\\label{a}\\\\\nText';
+        expect(removeLineBreaks(text, [2])).toBe(
+            'Текст.\n\\begin{corollary}\\label{a}\nText'
+        );
+        // после формулы абзац продолжается, \\\\ там законен
+        const formula =
+            'Текст\n\\begin{equation}\na\n\\end{equation}\\\\\nText';
+        expect(removeLineBreaks(formula, [4])).toBe(formula);
+        // комментарий между строками абзац не кончает
+        const comment = 'Текст\n% note\n\\\\\nText';
+        expect(removeLineBreaks(comment, [3])).toBe(comment);
+    });
+
+    test('\\newline and \\\\[1cm] after a heading and \\item are found too', () => {
+        expect(removeLineBreaks('\\section{A}\\\\[1cm]\nText', [1])).toBe(
+            '\\section{A}\nText'
+        );
+        expect(removeLineBreaks('\\item[A] \\newline Text', [1])).toBe(
+            '\\item[A]  Text'
+        );
+        // скобка без длины это текст
+        expect(removeLineBreaks('\\centering \\\\[A] Text', [1])).toBe(
+            '\\centering [A] Text'
+        );
+    });
+
+    test('\\\\ in a table row, a formula and at the end of a text line are not touched', () => {
+        const text =
+            '\\begin{tabular}{c}\n\\\\ a \\\\\nb \\\\\n\\end{tabular}\nТекст\\\\\nдальше\n\\[ a \\\\ b \\]';
+        const lines = [1, 2, 3, 4, 5, 6, 7];
+        expect(removeLineBreaks(text, lines)).toBe(text);
+        // места не нашли: строка из лога, кнопки нет
+        expect(hintsOf(latex(text), [[NO_LINE, 1, 2]])).toEqual([
+            {
+                kind: 'line_break_without_line',
+                command: '\\\\',
+                segment: 1,
+                line: 3,
+            },
+        ]);
+        expect(hintsOf(latex(text), [])).toEqual([]);
+    });
+});
+
+describe('GH-416: \\tag inside aligned', () => {
+    const TAG_ERROR = 'Package amsmath Error: \\tag not allowed here.';
+    const text =
+        '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\begin{equation}\na = 1 \\tag{1}\n\\end{equation}\n\\begin{equation}\n\\begin{aligned}\nb &= 2 \\tag{2}\n\\end{aligned}\n\\end{equation}\n\\end{document}';
+
+    test('the hint points at the line of the error and names aligned', () => {
+        const found = hintsOf(latex(text), [[TAG_ERROR, 1, 8]]);
+        expect(found).toEqual([
+            {
+                kind: 'tag_in_inner_environment',
+                fix: 'move_tag_out',
+                environment: 'aligned',
+                segment: 1,
+                line: 9,
+            },
+        ]);
+        expect(describeLatexHint(found[0], ru.latex_hints)).toContain(
+            'Вынесите его за \\end{aligned}'
+        );
+        expect(moveTagsOut(text)).toBe(
+            text
+                .replace('b &= 2 \\tag{2}', 'b &= 2')
+                .replace('\\end{aligned}', '\\end{aligned} \\tag{2}')
+        );
+    });
+
+    test('several numbers in one aligned: a hint without a button', () => {
+        const several =
+            '\\[\n\\begin{split}\na &= 1 \\tag{1} \\\\\nb &= 2 \\tag{2}\n\\end{split}\n\\]';
+        expect(hintsOf(latex(several), [[TAG_ERROR, 1, 3]])).toEqual([
+            {
+                kind: 'tag_in_inner_environment',
+                environment: 'split',
+                segment: 1,
+                line: 4,
+            },
+        ]);
+        expect(moveTagsOut(several)).toBe(several);
+    });
+
+    test('nested environments: \\tag goes out of the outer one', () => {
+        expect(
+            moveTagsOut(
+                '\\[\\begin{gathered}\\begin{aligned}a \\tag*{A}\\end{aligned}\\end{gathered}\\]'
+            )
+        ).toBe(
+            '\\[\\begin{gathered}\\begin{aligned}a\\end{aligned}\\end{gathered} \\tag*{A}\\]'
+        );
+    });
+
+    test('no wrong \\tag in the segments: the line of the log, not the first \\tag', () => {
+        expect(
+            hintsOf(latex('\\[ a \\tag{1} \\]\n\n\\mytag'), [[TAG_ERROR, 1, 2]])
+        ).toEqual([{ kind: 'tag_outside_display', segment: 1, line: 3 }]);
+    });
+});
+
+describe('GH-416: no XeLaTeX advice for a pdfLaTeX preamble', () => {
+    const message = 'LaTeX Error: Unicode character 相 (U+76F8)';
+    const texts = (preamble: string, body: string, char = message) =>
+        hintsOf(
+            latex(`${preamble}\\begin{document}\n${body}\n\\end{document}`),
+            [[char, 1, 3]]
+        ).map((found) => describeLatexHint(found, ru.latex_hints));
+
+    test('with T2A or inputenc the hint asks to replace the character', () => {
+        const [text] = texts(
+            '\\documentclass{article}\n\\usepackage[T2A]{fontenc}\n\\usepackage[utf8]{inputenc}\n',
+            '相'
+        );
+        expect(text).toContain('Замените их сами командой LaTeX');
+        expect(text).not.toContain('XeLaTeX');
+    });
+
+    test('a known character with a button does not mention XeLaTeX either', () => {
+        const [text] = texts(
+            '\\documentclass{article}\n\\usepackage[utf8]{inputenc}\n',
+            'α',
+            'LaTeX Error: Unicode character α (U+03B1)'
+        );
+        expect(text).toContain('Кнопка заменит');
+        expect(text).not.toContain('XeLaTeX');
+    });
+
+    test('without an encoding in the preamble XeLaTeX is still offered', () => {
+        expect(texts('\\documentclass{article}\n', '相')[0]).toContain(
+            'соберите документ XeLaTeX'
+        );
+    });
+});
+
+describe('GH-416: a formula command near the error', () => {
+    const MATH = 'Missing $ inserted.';
+
+    test('the argument of \\chemfig is not text', () => {
+        const text =
+            '\\documentclass{article}\n\\usepackage{amsmath,chemfig}\n\\begin{document}\n\\chemfig{A-\\overset{\\oplus}{N}H}\n\n\\mathrm{X}\n\\end{document}';
+        // так отвечает сервер на пример из задачи, снято на проде 24.12.2026
+        const fromServer = 'LaTeX Error: \\mathrm allowed only in math mode.';
+        expect(hintsOf(latex(text), [[fromServer, 1, 5]])).toEqual([
+            {
+                kind: 'math_command_in_text',
+                command: '\\mathrm',
+                segment: 1,
+                line: 6,
+            },
+        ]);
+        expect(
+            hintsOf(latex('\\chemfig[a]{N\\overset{\\oplus}{N}}'), [
+                [MATH, 1, 0],
+            ])
+        ).toEqual([]);
+    });
+
+    test('of several commands the one at the line of the error is named', () => {
+        const [found] = hintsOf(
+            latex('\\macro{\\alpha}\n\nТекст\n\n\\beta\n\n\\gamma'),
+            [[MATH, 1, 4]]
+        );
+        expect(found).toMatchObject({ command: '\\beta', line: 5 });
+    });
+
+    test('an environment read as a whole: the nearest command above the error', () => {
+        const [found] = hintsOf(
+            latex('\\begin{frame}\n\\alpha\n\nТекст\n\\end{frame}\n\n\\beta'),
+            [[MATH, 1, 4]]
+        );
+        expect(found).toMatchObject({ command: '\\alpha', line: 2 });
+    });
+
+    test('a command below every error is not the cause', () => {
+        expect(
+            hintsOf(latex('Текст\n\nещё\n\n\\alpha'), [[MATH, 1, 0]])
+        ).toEqual([]);
     });
 });

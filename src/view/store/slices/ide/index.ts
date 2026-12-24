@@ -123,6 +123,12 @@ export const ideSlice = createSlice({
         markDocumentBuilt: (state, { payload }: PayloadAction<number>) => {
             state.builtDocumentRevision = payload;
         },
+        markDocumentChecked: (
+            state,
+            { payload }: PayloadAction<number | null>
+        ) => {
+            state.checkedDocumentRevision = payload;
+        },
         markTextFileRevisionSaved: (
             state,
             { payload }: PayloadAction<number>
@@ -240,6 +246,7 @@ export const {
     markTextFileChanged,
     markDocumentChanged,
     markDocumentBuilt,
+    markDocumentChecked,
     markTextFileRevisionSaved,
     resetTextFileRevisions,
     setLoadTextFileRequestState,

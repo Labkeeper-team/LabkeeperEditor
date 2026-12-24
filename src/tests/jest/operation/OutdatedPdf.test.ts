@@ -61,6 +61,35 @@ describe('the PDF is behind the document', () => {
         expect(outdated(context)).toBe(true);
     });
 
+    // GH-416: подсказки сверяют ошибки с кодом, и код должен быть тем же
+    test('errors belong to the text that was built, not to the one typed meanwhile', async () => {
+        const context = openedProject();
+        const checked = jest.spyOn(context.ide, 'markDocumentChecked');
+        const compiled = deferred<ReturnType<typeof answer>>();
+        context.rpi.compileProjectPdfRequest = jest.fn(
+            () => compiled.promise
+        ) as never;
+        const built = context.ide.documentRevision();
+        const building = build(context);
+        await flush();
+        await context.programEditorService.onSegmentTextEdited(0, 'позже');
+        compiled.resolve(answer(203, { errors: [] }));
+        await building;
+        expect(checked).toHaveBeenLastCalledWith(built);
+        expect(context.ide.documentRevision()).not.toBe(built);
+    });
+
+    test('a clean build and leaving the project are taken into account too', async () => {
+        const context = openedProject();
+        const checked = jest.spyOn(context.ide, 'markDocumentChecked');
+        await build(context);
+        expect(checked).toHaveBeenLastCalledWith(
+            context.ide.documentRevision()
+        );
+        await context.textFileEditorService.leaveProject();
+        expect(checked).toHaveBeenLastCalledWith(null);
+    });
+
     // случай из задачи: сборки кончились, а агент внёс ещё одну правку
     test('after the agent changed the document and did not build it', async () => {
         const context = openedProject();

@@ -496,3 +496,57 @@ test('опечатка в команде: кнопка меняет \\aplha на
         .poll(() => segmentLines(page, 0))
         .toEqual(['$R^{\\alpha + 1}$']);
 });
+
+test('GH-416: текст изменён после сборки: подсказок по коду нет до пересборки', async ({
+    page,
+}) => {
+    const { builds } = await openProject(page, latexProgram('Текст \\aplha'), [
+        error('Undefined control sequence: \\aplha'),
+    ]);
+    await expect(hint(page, 'command_typo')).toBeVisible();
+
+    // документ вставляют кусками: figure ещё не закрыт, но сборку уронил не он
+    await page.locator('#ide-segment-0 .cm-content').click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.insertText('\n\\begin{figure}\nПодпись.\n');
+    await expect(page.locator('#ide-segment-0')).toContainText('Подпись.');
+
+    await expect(page.locator('.problem-viewer-hint')).toHaveCount(0);
+    // ошибки прежней сборки на месте
+    await expect(page.locator('.problem-list')).toContainText('aplha');
+
+    await page.locator('.run-button').click();
+    await expect.poll(() => builds.length).toBe(2);
+});
+
+test('GH-408: преамбула ниже текста: кнопка поднимает её и собирает заново', async ({
+    page,
+}) => {
+    const { builds } = await openProject(
+        page,
+        latexProgram(
+            '\\section{Text}',
+            '\\documentclass{article}\n\\begin{document}\n\\end{document}'
+        ),
+        [
+            error('Undefined control sequence: \\section'),
+            error('LaTeX Error: Missing \\begin{document}.'),
+        ]
+    );
+
+    await expect(page.locator('.problem-viewer-hint')).toHaveCount(1);
+    await expect(hint(page, 'preamble_below_text')).toContainText(
+        'Move segment 2 to the top'
+    );
+    await hint(page, 'preamble_below_text')
+        .getByRole('button', { name: 'Move the preamble to the top' })
+        .click();
+
+    await expect.poll(() => builds.length).toBe(2);
+    expect(await segmentLines(page, 0)).toEqual([
+        '\\documentclass{article}',
+        '\\begin{document}',
+    ]);
+    expect(await segmentLines(page, 1)).toEqual(['\\section{Text}']);
+    expect(await segmentLines(page, 2)).toEqual(['\\end{document}']);
+});

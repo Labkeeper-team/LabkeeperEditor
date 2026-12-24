@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import { AppDispatch, StorageState } from '../../../../store';
 import {
+    selectErrorsAreOutdated,
     selectMainFile,
     useCompiledErrors,
     useCurrentProgram,
@@ -55,6 +56,13 @@ const FIX_LABEL = {
     use_ext_class: 'fix_use_ext_class',
     escape_percent: 'fix_escape_percent',
     replace_straight_quotes: 'fix_replace_straight_quotes',
+    remove_blank_lines_in_setup: 'fix_remove_blank_lines_in_setup',
+    close_display_math: 'fix_close_display_math',
+    add_documentclass: 'fix_add_documentclass',
+    move_text_below_header: 'fix_move_text_below_header',
+    move_preamble_up: 'fix_move_preamble_up',
+    remove_line_break: 'fix_remove_line_break',
+    move_tag_out: 'fix_move_tag_out',
 } as const;
 
 /** Подпись кнопки: в ней бывают окружение, пакет и предложенное имя */
@@ -66,6 +74,7 @@ const fixLabel = (template: string, hint: LatexHint) =>
         .join(hint.environment ?? '')
         .split('{package}')
         .join(hint.package ?? '')
+        .replace('{command}', hint.command ?? '')
         .replace('{count}', String(hint.count ?? ''));
 
 /**
@@ -79,6 +88,7 @@ export const LatexHints = () => {
     const errors = useSelector(useCompiledErrors);
     const program = useSelector(useCurrentProgram);
     const mainFile = useSelector(selectMainFile);
+    const isOutdated = useSelector(selectErrorsAreOutdated);
     const isReadonly = useSelector(useIsProjectReadonly);
     const isLatex = useSelector(
         (state: StorageState) => state.project.mode === 'latex'
@@ -102,8 +112,9 @@ export const LatexHints = () => {
 
     const hints = useMemo(
         () =>
-            // GH-401: причину ищем в сегментах, а PDF собирается не из них
-            isLatex && program && !mainFile
+            // GH-401: причину ищем в сегментах, а PDF собирается не из них.
+            // GH-416: набранное после сборки прежних ошибок не объясняет
+            isLatex && program && !mainFile && !isOutdated
                 ? detectLatexHints({
                       segments: program.segments,
                       errors: errors ?? [],
@@ -115,7 +126,15 @@ export const LatexHints = () => {
                       ),
                   })
                 : [],
-        [isLatex, program, mainFile, errors, userFiles, editorConfig]
+        [
+            isLatex,
+            program,
+            mainFile,
+            isOutdated,
+            errors,
+            userFiles,
+            editorConfig,
+        ]
     );
 
     // в аналитику каждая подсказка один раз на сборку, а не на каждую букву

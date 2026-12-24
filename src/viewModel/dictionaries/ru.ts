@@ -264,7 +264,7 @@ export const ru: Translations = {
         non_breaking_spaces:
             'В коде {count} неразрывных пробелов из скопированного текста ({place}). LaTeX считает их частью слова, и команды ломаются.',
         text_before_begin_document:
-            'Текст или картинка стоят до \\begin{document}. Перенесите их ниже: до \\begin{document} пишут только \\documentclass и \\usepackage.',
+            'Текст или картинка стоят до \\begin{document} ({place}). Перенесите их ниже: до \\begin{document} пишут только \\documentclass и \\usepackage.',
         package_without_preamble:
             '\\usepackage работает только в преамбуле. Нажмите карточку «LaTeX заголовок» над сегментами и допишите пакет в неё перед \\begin{document}.',
         preamble_in_body:
@@ -398,6 +398,34 @@ export const ru: Translations = {
         fix_replace_straight_quotes: 'Заменить на <<…>>',
         macro_missing_arguments:
             'У макроса {command} аргументов {count}, а в вызове {passed} ({place}): недостающий TeX взял из текста дальше. Допишите их в фигурных скобках.',
+        // GH-424, GH-408, GH-416
+        blank_line_in_setup:
+            'Пустая строка внутри {command}{…} ({place}): LaTeX принимает её за новый абзац, не узнаёт следующий ключ и печатает его до \\begin{document}. Уберите пустые строки между скобками.',
+        fix_remove_blank_lines_in_setup: 'Убрать пустые строки',
+        unclosed_display_math:
+            'Формула открыта \\[ ({place}), но не закрыта: до конца документа всё ниже LaTeX читает как формулу. Допишите \\] после неё.',
+        fix_close_display_math: 'Добавить \\]',
+        missing_documentclass:
+            'В документе нет \\documentclass: с неё начинается преамбула, раз \\begin{document} в сегментах свой. Допишите её первой строкой.',
+        fix_add_documentclass: 'Добавить \\documentclass',
+        fix_move_text_below_header: 'Перенести текст в сегмент ниже',
+        preamble_below_text:
+            'Преамбула стоит ниже текста ({place}): всё, что выше \\documentclass, LaTeX читает до начала документа. Поднимите сегмент {segment} наверх.',
+        fix_move_preamble_up: 'Поднять преамбулу наверх',
+        unknown_command_in_preamble:
+            'Команды {command} нет ни в LaTeX, ни в подключённых пакетах ({place}), и её аргумент печатается до \\begin{document}. Уберите строку или подключите класс или пакет, где команда описана.',
+        line_break_without_line:
+            '{command} стоит в начале абзаца ({place}), и заканчивать ему нечего. Уберите его, а для отступа используйте \\medskip.',
+        fix_remove_line_break: 'Убрать {command}',
+        tag_in_inner_environment:
+            '\\tag внутри {environment} не работает ({place}): номер есть только у формулы целиком. Вынесите его за \\end{{environment}}, а если нумеровать нужно каждую строку, замените equation и {environment} на align.',
+        fix_move_tag_out: 'Вынести \\tag за \\end{{environment}}',
+        unicode_character_pdflatex:
+            'pdfLaTeX не печатает символы {chars} ({place}). Кнопка заменит греческие буквы, знаки, степени и индексы командами формул ($\\alpha$, $^{-3}$) и уберёт смайлики.',
+        unicode_character_unknown_pdflatex:
+            'Символы {unknown} кнопка не знает и оставит: замените их сами командой LaTeX или похожим знаком.',
+        unicode_character_no_button_pdflatex:
+            'pdfLaTeX не печатает символы {chars} ({place}). Замените их сами командой LaTeX или похожим знаком.',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',

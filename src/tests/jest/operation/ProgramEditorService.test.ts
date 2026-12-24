@@ -1243,6 +1243,156 @@ describe('latex hint fixes', () => {
         expect(texts(ctx)).toHaveLength(2);
     });
 
+    // GH-424, GH-408, GH-416
+    describe('buttons that move and close the code', () => {
+        const apply = async (
+            ctx: Awaited<ReturnType<typeof latexProject>>,
+            hint: Parameters<
+                typeof ctx.programEditorService.applyLatexHintFix
+            >[0],
+            header = ''
+        ) => ({
+            changed: await ctx.programEditorService.applyLatexHintFix(
+                hint,
+                header
+            ),
+            texts: texts(ctx),
+        });
+        const header = '\\documentclass{article}\nАннотация\n\\begin{document}';
+
+        test('the text of the header card goes to the start of the segment below', async () => {
+            const ctx = await latexProject(header, 'Введение');
+
+            expect(
+                await apply(ctx, {
+                    fix: 'move_text_below_header',
+                    segment: 1,
+                    line: 2,
+                })
+            ).toEqual({
+                changed: true,
+                texts: [
+                    '\\documentclass{article}\n\\begin{document}',
+                    'Аннотация\n\nВведение',
+                ],
+            });
+        });
+
+        test('without a LaTeX segment below the text gets its own one', async () => {
+            const ctx = await latexProject(header);
+            ctx.programEditorService.onAddSegmentClicked('md');
+            await ctx.programEditorService.onSegmentTextEdited(1, '# Markdown');
+
+            expect(
+                await apply(ctx, {
+                    fix: 'move_text_below_header',
+                    segment: 1,
+                    line: 2,
+                })
+            ).toEqual({
+                changed: true,
+                texts: [
+                    '\\documentclass{article}\n\\begin{document}',
+                    'Аннотация',
+                    '# Markdown',
+                ],
+            });
+        });
+
+        test('the preamble goes to the top and the text stays inside the document', async () => {
+            const ctx = await latexProject(
+                '\\section{Text}',
+                '\\documentclass{article}\n\\begin{document}\n\\end{document}'
+            );
+
+            expect(
+                await apply(ctx, { fix: 'move_preamble_up', segment: 2 })
+            ).toEqual({
+                changed: true,
+                texts: [
+                    '\\documentclass{article}\n\\begin{document}',
+                    '\\section{Text}',
+                    '\\end{document}',
+                ],
+            });
+        });
+
+        test('a segment with the preamble alone moves whole, no empty one is left', async () => {
+            const ctx = await latexProject(
+                'Текст',
+                '\\documentclass{article}\n\\begin{document}\n',
+                'Ещё'
+            );
+
+            expect(
+                await apply(ctx, { fix: 'move_preamble_up', segment: 2 })
+            ).toEqual({
+                changed: true,
+                texts: [
+                    '\\documentclass{article}\n\\begin{document}',
+                    'Текст',
+                    'Ещё',
+                ],
+            });
+        });
+
+        test('\\documentclass comes from the server header', async () => {
+            const ctx = await latexProject(
+                '\\usepackage{amsmath}\n\\begin{document}'
+            );
+
+            expect(
+                await apply(
+                    ctx,
+                    { fix: 'add_documentclass' },
+                    '\\documentclass[a4paper,12pt]{article}\n\\begin{document}'
+                )
+            ).toEqual({
+                changed: true,
+                texts: [
+                    '\\documentclass[a4paper,12pt]{article}\n\\usepackage{amsmath}\n\\begin{document}',
+                ],
+            });
+        });
+
+        test('\\] and \\\\ are fixed only on the lines of the hint', async () => {
+            const open = await latexProject('\\[\na', '\\[\nb');
+            expect(
+                (
+                    await apply(open, {
+                        fix: 'close_display_math',
+                        lines: [{ segment: 2, line: 1 }],
+                    })
+                ).texts
+            ).toEqual(['\\[\na', '\\[\nb\n\\]']);
+
+            const breaks = await latexProject('\\\\ a', '\\\\ b');
+            expect(
+                (
+                    await apply(breaks, {
+                        fix: 'remove_line_break',
+                        lines: [{ segment: 1, line: 1 }],
+                    })
+                ).texts
+            ).toEqual([' a', '\\\\ b']);
+        });
+
+        test('blank lines in \\geometry and \\tag in aligned', async () => {
+            const setup = await latexProject('\\geometry{\n\n  a4paper\n}');
+            expect(
+                (await apply(setup, { fix: 'remove_blank_lines_in_setup' }))
+                    .texts
+            ).toEqual(['\\geometry{\n  a4paper\n}']);
+
+            const tag = await latexProject(
+                '\\[\\begin{aligned}a \\tag{1}\\end{aligned}\\]'
+            );
+            expect((await apply(tag, { fix: 'move_tag_out' })).texts).toEqual([
+                '\\[\\begin{aligned}a\\end{aligned} \\tag{1}\\]',
+            ]);
+        });
+    });
+
     // GH-375: кнопка «Заменить на \\_» меняет только строки, где TeX нашёл ошибку
     test('underscores are escaped only on the lines of the hint', async () => {
         const ctx = await latexProject('sp_1\na_b', 'c_d\ne_f');
