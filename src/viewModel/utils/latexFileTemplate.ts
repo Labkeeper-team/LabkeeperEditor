@@ -1,7 +1,7 @@
 import { LatexCompiler } from '../../model/domain.ts';
 import type { Language } from '../dictionaries';
 
-/** GH-401: имя единственного файла в новом проекте «LaTeX-файл» */
+/** GH-401: имя единственного файла в новом проекте «Классический LaTeX» */
 export const NEW_LATEX_FILE_NAME = 'main.tex';
 
 const PREAMBLES: Record<LatexCompiler, Record<'ru' | 'other', string>> = {

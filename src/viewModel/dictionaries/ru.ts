@@ -185,11 +185,12 @@ export const ru: Translations = {
         name: 'Имя проекта',
         project_type: 'Тип проекта',
         type_latex: 'LaTeX',
-        type_latex_hint:
-            'Сегменты собираются в LaTeX, и сервер компилирует PDF. Доступны все возможности LaTeX, сборка идёт чуть дольше',
-        type_latex_file: 'LaTeX-файл',
-        type_latex_file_hint:
-            'Проект из одного main.tex, без сегментов. PDF собирается прямо из файла',
+        type_latex_hybrid: 'Гибридный LaTeX',
+        type_latex_hybrid_hint:
+            'Документ из сегментов: можно комбинировать Markdown и LaTeX, а также вставлять вычисления в документ',
+        type_latex_classic: 'Классический LaTeX',
+        type_latex_classic_hint:
+            'Документ в файле main.tex, без сегментов. PDF собирается прямо из файла',
         type_markdown: 'Markdown',
         type_markdown_hint:
             'Сегменты превращаются в Markdown и показываются прямо в браузере. Быстро, но сложный LaTeX выглядит проще',

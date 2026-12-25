@@ -32,8 +32,8 @@ const openManager = (page: Page) =>
     page.locator('div.file-manager-button').click();
 const openSettings = (page: Page) =>
     page.locator('.code-settings-anchor .dropdown-menu-container').click();
-const entryPointOption = (page: Page, name: string) =>
-    page.locator(`[data-entry-point="${name}"] .labkeeper-radio`);
+const entryPointSelect = (page: Page) =>
+    page.getByTestId('project-entry-point');
 const openMenuOf = (page: Page, name: string) =>
     treeRow(page, name).locator('.dropdown-menu-container').click();
 const mainMark = (page: Page, name: string) =>
@@ -54,17 +54,22 @@ test.describe('desktop', () => {
         await expect(segments(page)).toBeVisible();
 
         await openSettings(page);
-        await expect(
-            page.getByTestId('project-entry-point').locator('.labkeeper-radio')
-        ).toHaveText([
+        const select = entryPointSelect(page);
+        const chosen = select.locator('.selected-value');
+        await expect(chosen).toHaveText('Segments (program.json)');
+        await expect(select.locator('li')).toHaveCount(0);
+        await chosen.click();
+        await expect(select.locator('li')).toHaveText([
             'Segments (program.json)',
             'chapter.tex',
             'parts/intro.tex',
             'thesis.tex',
         ]);
-        await entryPointOption(page, 'thesis.tex').click();
+        await select.locator('li').last().click();
 
         await expect.poll(() => server.entryPoint).toBe('thesis.tex');
+        await expect(chosen).toHaveText('thesis.tex');
+        await expect(select.locator('li')).toHaveCount(0);
         // сегменты остались на экране, над ними сказано, что PDF не из них
         await expect(segments(page)).toBeVisible();
         await expect(note(page)).toContainText(
@@ -131,6 +136,116 @@ test.describe('desktop', () => {
         await openMenuOf(page, 'program.json');
         await page.getByText('Make main', { exact: true }).click();
         await expect.poll(() => server.entryPoint).toBeNull();
+    });
+
+    test('program.json is hidden while there are no segments and the PDF is built from a file', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            segments: [],
+        });
+        await openProject(page);
+        await openManager(page);
+        await expect(mainMark(page, 'thesis.tex')).toBeVisible();
+        await expect(treeRow(page, 'program.json')).toHaveCount(0);
+
+        // список файлов не загрузился: пустого места от строки не остаётся
+        server.fail['GET /file/list'] = 500;
+        await page.reload();
+        await openManager(page);
+        await expect(page.locator('.manager-retry')).toBeVisible();
+        await expect(page.locator('.manager-body__segments')).toHaveCount(0);
+        server.fail = {};
+        await page.locator('.manager-retry').click();
+        await expect(treeRow(page, 'thesis.tex')).toBeVisible();
+
+        // PDF снова из сегментов: их надо где-то открыть, хотя пока их нет
+        await openSettings(page);
+        await entryPointSelect(page).locator('.selected-value').click();
+        await entryPointSelect(page).locator('li').first().click();
+        await expect.poll(() => server.entryPoint).toBeNull();
+        await expect(mainMark(page, 'program.json')).toBeVisible();
+    });
+
+    test('segments deleted by the agent keep program.json until the decision', async ({
+        page,
+    }) => {
+        await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            segments: [],
+            hunks: [
+                {
+                    id: 'd',
+                    type: 'deleteSegment',
+                    segmentId: 1,
+                    text: 'Введение',
+                },
+            ],
+        });
+        await openProject(page);
+        await openManager(page);
+        await treeRow(page, 'program.json').click();
+        await expect(page.getByTestId('deleted-segment')).toContainText(
+            'Введение'
+        );
+    });
+
+    test('the code of a file looks like the code of a segment', async ({
+        page,
+    }) => {
+        await serveProject(page, {
+            files: { 'thesis.tex': DOCUMENT, 'notes.txt': 'Заметки' },
+            segments: [DOCUMENT],
+        });
+        await openProject(page);
+        /** Фон, на котором человек видит узел: первый непрозрачный снизу вверх */
+        const look = (root: string) =>
+            page
+                .locator(`${root} .cm-line`)
+                .first()
+                .evaluate((line) => {
+                    const backgroundOf = (node: Element | null): string => {
+                        for (let at = node; at; at = at.parentElement) {
+                            const color = getComputedStyle(at).backgroundColor;
+                            if (color !== 'rgba(0, 0, 0, 0)') {
+                                return color;
+                            }
+                        }
+                        return '';
+                    };
+                    const { color, fontFamily, fontSize, lineHeight } =
+                        getComputedStyle(line);
+                    const editor = line.closest('.cm-editor')!;
+                    return {
+                        code: backgroundOf(line),
+                        numbers: backgroundOf(
+                            editor.querySelector('.cm-gutters')
+                        ),
+                        color,
+                        fontFamily,
+                        fontSize,
+                        lineHeight,
+                    };
+                });
+        await expect(segments(page)).toBeVisible();
+        const segment = await look('.segment-editor-container');
+        expect(segment.code).toBe('rgb(241, 245, 255)');
+
+        await openManager(page);
+        for (const name of ['thesis.tex', 'notes.txt']) {
+            await treeRow(page, name).click();
+            await expect(fileTitle(page)).toHaveText(name);
+            await expect
+                .poll(() => look('.text-file-editor-panel'))
+                .toEqual(segment);
+        }
+        await page.locator('.text-file-editor-panel .cm-content').click();
+        await expect(
+            page.locator('.text-file-editor-panel .cm-editor')
+        ).toHaveCSS('outline-style', 'none');
     });
 
     test('the main file cannot be deleted or renamed away from .tex', async ({
@@ -367,13 +482,13 @@ test.describe('desktop', () => {
         await expect(mainMark(page, 'article.tex')).toBeVisible();
     });
 
-    test('a new «LaTeX file» project opens on its document', async ({
+    test('a new «Classic LaTeX» project opens on its document', async ({
         page,
     }) => {
         const server = await serveProject(page, { files: {} });
         await page.goto('/projects/new');
         await page.locator('.new-project__name input').fill('Diploma');
-        await page.getByRole('button', { name: /^LaTeX file/ }).click();
+        await page.getByRole('button', { name: /^Classic LaTeX/ }).click();
         await page.getByRole('button', { name: 'Create project' }).click();
 
         await expect(fileTitle(page)).toHaveText('main.tex');
@@ -406,7 +521,7 @@ test.describe('desktop', () => {
         const message = toast(page, 'The PDF is built from thesis.tex');
         await message.getByRole('button', { name: 'Change' }).click();
         await expect(page).not.toHaveURL(/\/agent$/);
-        await expect(page.getByTestId('project-entry-point')).toBeVisible();
+        await expect(entryPointSelect(page)).toBeVisible();
     });
 
     test('an agent change of the entry point is decided over the file', async ({
@@ -503,6 +618,9 @@ test.describe('phone', () => {
         await serveProject(page, { entryPoint: 'thesis.tex', files: FILES });
         await openProject(page);
         await show(page, 'Files');
+        // крестик в «Файлах» возвращал бы в редактор, для этого есть переключатель
+        await expect(treeRow(page, 'chapter.tex')).toBeVisible();
+        await expect(page.locator('.close-icon-container')).toHaveCount(0);
         await treeRow(page, 'chapter.tex').click();
         await expect(switcher(page)).toHaveText('Editor');
         await expect(fileTitle(page)).toHaveText('chapter.tex');
@@ -568,6 +686,32 @@ test.describe('phone', () => {
         await expect.poll(() => server.entryPoint).toBe('thesis.tex');
         await expect(treeRow(page, 'thesis.tex')).toContainText(
             'Main file: the PDF is built from it'
+        );
+    });
+
+    test('the entry point is chosen from a list on a low screen too', async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width: 390, height: 560 });
+        const chapters = Object.fromEntries(
+            Array.from({ length: 15 }, (_, i) => [`chapter-${i}.tex`, 'Глава'])
+        );
+        const server = await serveProject(page, {
+            files: { ...FILES, ...chapters },
+        });
+        await openProject(page);
+        await show(page, 'Editor');
+        await openSettings(page);
+        const select = entryPointSelect(page);
+        await select.locator('.selected-value').click();
+        const last = select.locator('li').last();
+        await expect(last).toHaveText('thesis.tex');
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeInViewport({ ratio: 1 });
+        await last.click();
+        await expect.poll(() => server.entryPoint).toBe('thesis.tex');
+        await expect(select.locator('.selected-value')).toHaveText(
+            'thesis.tex'
         );
     });
 

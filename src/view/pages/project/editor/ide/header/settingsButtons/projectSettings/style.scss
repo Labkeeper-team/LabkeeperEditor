@@ -129,6 +129,57 @@
     }
 }
 
+// GH-401: точка входа выбирается из списка. Файлов бывает много, а пути длинные:
+// выбранный сокращается в строку, в списке он виден целиком
+.project-entry-point .labkeeper_select.default {
+    .select-header {
+        padding: 6px 30px 6px 14px;
+        font-size: 14px;
+        color: $gray-10;
+    }
+
+    .selected-value {
+        min-width: 0;
+        padding: 0;
+        overflow: hidden;
+        text-align: left;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+
+        &:hover {
+            background: transparent;
+        }
+    }
+
+    &.open .select-options {
+        overflow-y: auto;
+
+        @media screen and (min-width: 768px) {
+            max-height: 220px;
+        }
+
+        // меню на телефоне прокручивается, и список едет вместе с ним:
+        // поверх окна его низ на невысоком экране было бы не достать
+        @media screen and (max-width: 767px) {
+            position: absolute;
+            top: 100%;
+            right: 0;
+            left: 0;
+            max-height: 50dvh;
+        }
+
+        li {
+            padding: 6px 14px;
+            font-size: 14px;
+            font-weight: 400;
+            color: $gray-10;
+            text-align: left;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+    }
+}
+
 // GH-284: правка агента над параметрами, к которым она относится
 .project-settings-dropdown .parameters-hunk {
     margin: 0 0 8px;

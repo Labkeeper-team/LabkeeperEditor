@@ -606,6 +606,7 @@ export const FileTreeView = (props: {
     ephemeralFolders: string[];
     readonly: boolean;
     isDragged: boolean;
+    showSegmentsRow: boolean;
     filesWithHunks: Set<string>;
     fileHunkEntries: FileHunkEntry[];
     phantomFileNames: string[];
@@ -1073,7 +1074,7 @@ export const FileTreeView = (props: {
                                 onDragOver={onRootDragOver}
                                 onDrop={onRootDrop}
                             >
-                                <SegmentsRow />
+                                {props.showSegmentsRow ? <SegmentsRow /> : null}
                                 {tree.length ? (
                                     tree.map((node) => (
                                         <TreeNodeRow

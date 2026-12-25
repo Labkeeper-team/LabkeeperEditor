@@ -18,11 +18,11 @@ import { SegmentsRow } from './SegmentsRow.tsx';
 import { CloneProjectButton } from '../cloneProjectButton';
 import { ProjectSettingsMenu } from '../editor/header/ProjectSettingsMenu.tsx';
 import { useIsMobile } from '../../../hooks/useMobile';
-import { setMobileView } from '../../../store/slices/settings';
 import {
     selectFileHunkEntries,
     selectFilesWithHunks,
     selectPhantomFileNames,
+    selectShowSegmentsRow,
 } from '../../../store/selectors/hunks.ts';
 import type { FileHunkEntry } from '../../../../viewModel/utils/hunkGrouping.ts';
 
@@ -79,6 +79,8 @@ export const FileManager = ({ fill = false }: { fill?: boolean }) => {
             : selectPhantomFileNames(state, userFileNames)
     );
 
+    const showSegmentsRow = useSelector(selectShowSegmentsRow);
+
     const [filesLoadedOnce, setFilesLoadedOnce] = useState(false);
     if (getFilesRequestState === 'ok' && !filesLoadedOnce) {
         setFilesLoadedOnce(true);
@@ -94,15 +96,6 @@ export const FileManager = ({ fill = false }: { fill?: boolean }) => {
     if (!fill && !isMobile && !showFileManager) {
         return null;
     }
-
-    const onClose = () => {
-        if (isMobile) {
-            dispatch(setMobileView('editor'));
-            return;
-        }
-
-        dispatch(controller.onCrossButtonInFileManagerClickedRequest());
-    };
 
     return (
         <div
@@ -120,17 +113,26 @@ export const FileManager = ({ fill = false }: { fill?: boolean }) => {
                     ) : (
                         <ProjectSettingsMenu />
                     )
-                ) : (
-                    <div onClick={onClose} className="close-icon-container">
+                ) : isMobile ? null : (
+                    // на телефоне файлы это отдельный экран, уходят с него переключателем
+                    <div
+                        onClick={() =>
+                            dispatch(
+                                controller.onCrossButtonInFileManagerClickedRequest()
+                            )
+                        }
+                        className="close-icon-container"
+                    >
                         <PlusIcon style={{ rotate: '45deg' }} />
                     </div>
                 )}
             </div>
             <div className="manager-body">
                 {/* в дереве своя строка сегментов, эта на время без него */}
-                {showInitialLoader ||
-                getFilesRequestState === 'error' ||
-                getFilesRequestState === 'forbidden' ? (
+                {showSegmentsRow &&
+                (showInitialLoader ||
+                    getFilesRequestState === 'error' ||
+                    getFilesRequestState === 'forbidden') ? (
                     <div className="manager-body__segments">
                         <SegmentsRow />
                     </div>
@@ -185,6 +187,7 @@ export const FileManager = ({ fill = false }: { fill?: boolean }) => {
                             ephemeralFolders={ephemeralFolders}
                             readonly={isReadonly}
                             isDragged={isDragged}
+                            showSegmentsRow={showSegmentsRow}
                             filesWithHunks={filesWithHunks}
                             fileHunkEntries={fileHunkEntries}
                             phantomFileNames={phantomFileNames}
