@@ -104,6 +104,8 @@
         min-height: 0;
         display: flex;
         flex-direction: column;
+        // GH-401: код в файле выглядит так же, как в сегменте
+        background: $gray-60;
 
         > div {
             height: 100%;
@@ -114,6 +116,15 @@
         .cm-editor {
             height: 100%;
             max-width: 100%;
+            background: none;
+
+            &.cm-focused {
+                outline: none;
+            }
+        }
+
+        .cm-gutters {
+            background: $gray-50;
         }
 
         .cm-scroller {
@@ -123,7 +134,7 @@
         }
 
         .cm-content .cm-line {
-            color: #000;
+            color: $gray-10;
         }
     }
 }

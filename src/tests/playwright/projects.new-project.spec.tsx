@@ -185,7 +185,7 @@ test('пустой проект создаётся с выбранным тип�
 }) => {
     const calls = await openNewProject(page);
 
-    await expect(typeButton(page, 'LaTeX')).toHaveAttribute(
+    await expect(typeButton(page, 'Hybrid LaTeX')).toHaveAttribute(
         'aria-pressed',
         'true'
     );
@@ -269,7 +269,7 @@ test('проект из шаблона клонируется, переимен�
         'aria-pressed',
         'true'
     );
-    await expect(typeButton(page, 'LaTeX')).toBeDisabled();
+    await expect(typeButton(page, 'Hybrid LaTeX')).toBeDisabled();
     await expect(page.locator('.new-project__note')).toBeVisible();
     // картинка первой страницы видна на карточке
     await expect
@@ -762,7 +762,7 @@ test('проект из архива импортируется с именем 
             .locator('.new-project__card', { hasText: 'Empty project' })
             .locator('.new-project__card-select')
     ).toHaveAttribute('aria-pressed', 'false');
-    await expect(typeButton(page, 'LaTeX')).toBeDisabled();
+    await expect(typeButton(page, 'Hybrid LaTeX')).toBeDisabled();
     await expect(typeButton(page, 'Markdown')).toBeDisabled();
     await expect(page.locator('.new-project__note')).toHaveText(
         'The type comes with the archive. To choose it yourself, pick an empty project'
@@ -800,7 +800,7 @@ test('не zip отклоняется до загрузки', async ({ page }) =
         /new-project__archive--active/
     );
     await expect(archiveTitle(page)).toHaveText('Project from an archive');
-    await expect(typeButton(page, 'LaTeX')).toBeEnabled();
+    await expect(typeButton(page, 'Hybrid LaTeX')).toBeEnabled();
     expect(calls.import).toHaveLength(0);
 });
 
@@ -824,7 +824,7 @@ test('шаблон или пустой проект снимают выбран�
         .click();
 
     await expect(page.getByRole('textbox')).toHaveValue('');
-    await expect(typeButton(page, 'LaTeX')).toBeEnabled();
+    await expect(typeButton(page, 'Hybrid LaTeX')).toBeEnabled();
     await expect(page.locator('.new-project__note')).toBeHidden();
 });
 
@@ -845,7 +845,7 @@ test('кнопка Remove снимает архив и возвращает пу
         archiveBox(page).getByRole('button', { name: 'Remove' })
     ).toHaveCount(0);
     await expect(page.getByRole('textbox')).toHaveValue('');
-    await expect(typeButton(page, 'LaTeX')).toBeEnabled();
+    await expect(typeButton(page, 'Hybrid LaTeX')).toBeEnabled();
     await expect(page.locator('.new-project__note')).toBeHidden();
     await expect(
         page

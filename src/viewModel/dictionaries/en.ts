@@ -182,11 +182,12 @@ export const en: Translations = {
         name: 'Project name',
         project_type: 'Project type',
         type_latex: 'LaTeX',
-        type_latex_hint:
-            'Segments are assembled into LaTeX and the server compiles a PDF. Every LaTeX feature is available, building takes a little longer',
-        type_latex_file: 'LaTeX file',
-        type_latex_file_hint:
-            'A project made of main.tex, without segments. The PDF is built right from the file',
+        type_latex_hybrid: 'Hybrid LaTeX',
+        type_latex_hybrid_hint:
+            'A document made of segments: combine Markdown and LaTeX and insert computations into the document',
+        type_latex_classic: 'Classic LaTeX',
+        type_latex_classic_hint:
+            'A document in the main.tex file, without segments. The PDF is built right from the file',
         type_markdown: 'Markdown',
         type_markdown_hint:
             'Segments turn into Markdown and render right in the browser. Fast, but complex LaTeX looks simpler',

@@ -187,11 +187,12 @@ export const zh: Translations = {
         name: '\u9879\u76EE\u540D\u79F0',
         project_type: '\u9879\u76EE\u7C7B\u578B',
         type_latex: 'LaTeX',
-        type_latex_hint:
-            '\u7247\u6BB5\u4F1A\u7EC4\u88C5\u4E3A LaTeX\uFF0C\u7531\u670D\u52A1\u5668\u7F16\u8BD1\u6210 PDF\u3002\u652F\u6301\u5168\u90E8 LaTeX \u529F\u80FD\uFF0C\u4F46\u6784\u5EFA\u7A0D\u6162',
-        type_latex_file: 'LaTeX 文件',
-        type_latex_file_hint:
-            '仅由 main.tex 组成的项目，没有片段。PDF 直接由该文件生成',
+        type_latex_hybrid: '混合 LaTeX',
+        type_latex_hybrid_hint:
+            '由片段组成的文档：可以结合 Markdown 和 LaTeX，并在文档中插入计算',
+        type_latex_classic: '经典 LaTeX',
+        type_latex_classic_hint:
+            '文档位于 main.tex 文件中，没有片段。PDF 直接由该文件生成',
         type_markdown: 'Markdown',
         type_markdown_hint:
             '\u7247\u6BB5\u4F1A\u8F6C\u6362\u4E3A Markdown \u5E76\u76F4\u63A5\u5728\u6D4F\u89C8\u5668\u4E2D\u6E32\u67D3\u3002\u901F\u5EA6\u5FEB\uFF0C\u4F46\u590D\u6742\u7684 LaTeX \u6548\u679C\u4F1A\u6709\u6240\u7B80\u5316',

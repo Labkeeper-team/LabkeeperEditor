@@ -174,8 +174,8 @@ export interface NewProjectRequest {
      */
     latexCompiler?: LatexCompiler;
     /**
-     * GH-401: проект «LaTeX-файл»: без сегментов, PDF собирается из одного
-     * main.tex. projectType у него latex
+     * GH-401: проект «Классический LaTeX»: без сегментов, PDF собирается из
+     * одного main.tex. projectType у него latex
      */
     latexFile?: boolean;
     template?: ProjectTemplate;

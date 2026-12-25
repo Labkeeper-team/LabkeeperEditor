@@ -37,8 +37,9 @@ import { useDictionary } from '../../store/selectors/translations';
 import './style.scss';
 
 /**
- * GH-401: «LaTeX-файл» это не третий тип: проект LaTeX из одного main.tex без
- * сегментов, который назначен точкой входа
+ * GH-401: «Классический LaTeX» это не третий тип: проект LaTeX из одного
+ * main.tex без сегментов, который назначен точкой входа. Проект из сегментов
+ * называется «Гибридный LaTeX»
  */
 type NewProjectKind = ProjectType | 'latex_file';
 
@@ -317,15 +318,17 @@ export const NewProjectPage = () => {
                                     onClick={() => setKind(type)}
                                 >
                                     <span className="new-project__type-name">
-                                        {type === 'latex_file'
-                                            ? texts.type_latex_file
-                                            : typeLabel(type)}
+                                        {type === 'latex'
+                                            ? texts.type_latex_hybrid
+                                            : type === 'latex_file'
+                                              ? texts.type_latex_classic
+                                              : texts.type_markdown}
                                     </span>
                                     <span className="new-project__type-hint">
                                         {type === 'latex'
-                                            ? texts.type_latex_hint
+                                            ? texts.type_latex_hybrid_hint
                                             : type === 'latex_file'
-                                              ? texts.type_latex_file_hint
+                                              ? texts.type_latex_classic_hint
                                               : texts.type_markdown_hint}
                                     </span>
                                 </button>

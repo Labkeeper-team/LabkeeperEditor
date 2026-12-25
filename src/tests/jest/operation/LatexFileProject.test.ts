@@ -13,7 +13,7 @@ import {
     projectWith,
 } from './entryPointHelpers.ts';
 
-/** GH-401: новый проект «LaTeX-файл», импорт архива и ошибки сборки главного файла */
+/** GH-401: новый проект «Классический LaTeX», импорт архива и ошибки сборки главного файла */
 
 const request = {
     projectName: 'Диплом',

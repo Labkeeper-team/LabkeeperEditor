@@ -51,6 +51,7 @@ import {
     TEXT_FILE_EDITOR_HOST_ID,
 } from './textFileEditorView';
 import { hunkEditorExtensions } from '../hunkEditorExtension.ts';
+import { colors } from '../../../../styles/colors';
 import { useSyncHunksToEditorView } from '../../../../hooks/useHunkEditorSync.ts';
 import '../ide/style.scss';
 import '../ide/header/style.scss';
@@ -58,7 +59,7 @@ import './style.scss';
 
 /** Fallback для обычных текстовых файлов без языкового режима. */
 const TEXT_FILE_PLAIN_TEXT_HIGHLIGHT = syntaxHighlighting(
-    HighlightStyle.define([], { all: { color: '#000' } }),
+    HighlightStyle.define([], { all: { color: colors.gray10 } }),
     { fallback: true }
 );
 
@@ -71,9 +72,6 @@ const TEXT_FILE_EDITOR_BASIC_SETUP = {
 } as const;
 
 const TEXT_FILE_EDITOR_THEME = EditorView.theme({
-    '.cm-content': {
-        color: '#000',
-    },
     '.cm-scroller': {
         overflowX: 'hidden',
     },

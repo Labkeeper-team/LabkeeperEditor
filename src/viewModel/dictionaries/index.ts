@@ -188,9 +188,10 @@ export interface Translations {
         name: string;
         project_type: string;
         type_latex: string;
-        type_latex_hint: string;
-        type_latex_file: string;
-        type_latex_file_hint: string;
+        type_latex_hybrid: string;
+        type_latex_hybrid_hint: string;
+        type_latex_classic: string;
+        type_latex_classic_hint: string;
         type_markdown: string;
         type_markdown_hint: string;
         type_from_template: string;

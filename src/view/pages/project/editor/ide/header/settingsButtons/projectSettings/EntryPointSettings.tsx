@@ -8,7 +8,7 @@ import {
     entryPointValue,
 } from '../../../../../../../../viewModel/utils/entryPoint.ts';
 import { normalizeProjectFilePath } from '../../../../../../../../viewModel/utils/projectFilePath.ts';
-import { Radio } from '../../../../../../../components/radiobutton';
+import { Select } from '../../../../../../../components/select';
 import { Typography } from '../../../../../../../components/typography';
 import { AppDispatch, StorageState } from '../../../../../../../store';
 import {
@@ -41,13 +41,16 @@ export const EntryPointSettings = () => {
             .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
         return [
             SEGMENTS_FILE_NAME,
-            // файл уже пропал, а выбран он: без него ни один пункт не был бы отмечен
+            // файл уже пропал, а выбран он: без него список стоял бы пустым
             ...(current === SEGMENTS_FILE_NAME || texFiles.includes(current)
                 ? []
                 : [current]),
             ...texFiles,
-        ];
-    }, [files, current]);
+        ].map((value) => ({
+            value,
+            label: value === SEGMENTS_FILE_NAME ? texts.segments : value,
+        }));
+    }, [files, current, texts.segments]);
 
     if (!project || !isLatex) {
         return null;
@@ -63,33 +66,24 @@ export const EntryPointSettings = () => {
                 className="project-settings-dropdown__section project-entry-point"
                 data-testid="project-entry-point"
             >
-                {options.map((option) => (
-                    <div key={option} data-entry-point={option}>
-                        <Radio
-                            id={`entry-point-${option}`}
-                            checked={option === current}
-                            onChange={() => {
-                                if (option === current) {
-                                    return;
-                                }
-                                dispatch(
-                                    controller.onEntryPointSelectedRequest({
-                                        fileName:
-                                            option === SEGMENTS_FILE_NAME
-                                                ? null
-                                                : option,
-                                        source: 'settings',
-                                    })
-                                );
-                            }}
-                            title={
-                                option === SEGMENTS_FILE_NAME
-                                    ? texts.segments
-                                    : option
-                            }
-                        />
-                    </div>
-                ))}
+                <Select
+                    options={options}
+                    value={current}
+                    onChange={(value) => {
+                        if (value === current) {
+                            return;
+                        }
+                        dispatch(
+                            controller.onEntryPointSelectedRequest({
+                                fileName:
+                                    value === SEGMENTS_FILE_NAME
+                                        ? null
+                                        : String(value),
+                                source: 'settings',
+                            })
+                        );
+                    }}
+                />
             </div>
         </>
     );

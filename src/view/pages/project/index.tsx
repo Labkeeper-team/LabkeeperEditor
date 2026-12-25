@@ -115,8 +115,8 @@ export const ProjectPage = () => {
     }, [isMobile, mobileView]);
 
     // GH-401: пустого «Редактора» на телефоне не бывает, чем бы ни был вызван
-    // переход: переключателем, крестиком в «Файлах», стрелкой «К коду», концом
-    // работы агента или сужением окна
+    // переход: переключателем, стрелкой «К коду», концом работы агента или
+    // сужением окна
     useEffect(() => {
         if (isMobile && mobileView === 'editor' && editorScreen === 'none') {
             dispatch(controller.onMainScreenRequest());

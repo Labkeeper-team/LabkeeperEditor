@@ -1,6 +1,7 @@
 import { createSelector } from '@reduxjs/toolkit';
 import { StorageState } from '../index.ts';
 import type { ProjectParameters } from '../../../model/domain.ts';
+import { selectMainFile } from './program.ts';
 import { entryPointValue } from '../../../viewModel/utils/entryPoint.ts';
 import {
     buildFileHunkEntries,
@@ -86,6 +87,16 @@ export const selectDeletedSegmentsByPosition = createSelector(
     [selectHunks, selectSegmentCount],
     (hunks, segmentCount) => deletedSegmentsByPosition(hunks, segmentCount)
 );
+
+/**
+ * GH-401: строка program.json в менеджере файлов. PDF собирается из главного
+ * файла, а сегментов нет: показывать нечего. Удалённые агентом сегменты ждут
+ * решения на том же экране, и без строки до них было бы не дойти
+ */
+export const selectShowSegmentsRow = (state: StorageState): boolean =>
+    selectMainFile(state) === null ||
+    selectSegmentCount(state) > 0 ||
+    selectDeletedSegmentsByPosition(state).size > 0;
 
 const selectSegmentId = (_state: StorageState, segmentId: number) => segmentId;
 const selectFileName = (_state: StorageState, fileName: string) => fileName;
