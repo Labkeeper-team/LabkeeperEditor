@@ -50,9 +50,6 @@ const TEMPLATES_MAX_PAGES = 10;
 
 type ProjectSource = 'empty' | 'latex_file' | 'template' | 'archive';
 
-/** GH-401: сообщение после импорта, из какого файла собирается PDF */
-export const IMPORTED_MAIN_FILE_TOAST_ID = 'imported-main-file';
-
 // Labkeeper-team/LabkeeperServer#669: pdflatex — значение по умолчанию на сервере, поле кладём только для другого движка
 const emptyProgramFor = (
     projectType: ProjectType,
@@ -996,16 +993,11 @@ export class ProjectsPageService {
             return;
         }
         const texts = this.repository.dictionary.entry_point;
-        this.repository.toast(
+        this.entryPoint.showNotice(
             texts.built_from.replace('{file}', () => mainFile),
-            'info',
             {
-                id: IMPORTED_MAIN_FILE_TOAST_ID,
-                sticky: true,
-                action: {
-                    label: texts.change,
-                    onClick: () => this.openProjectSettings(project.projectId),
-                },
+                label: texts.change,
+                onClick: () => this.openProjectSettings(project.projectId),
             }
         );
     };
@@ -1094,7 +1086,7 @@ export class ProjectsPageService {
         if (this.entryPoint.mainFile()) {
             await this.loaderService.loadFiles(project.projectId);
         }
-        await this.textFileEditorService.openMainScreenIfUntouched();
+        await this.textFileEditorService.openProjectScreen();
     };
 
     /**

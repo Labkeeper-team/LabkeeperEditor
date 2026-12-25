@@ -674,6 +674,7 @@ export const createViewModelStateFromStore = (
                           createElement(ToastWithAction, {
                               message,
                               label: action.label,
+                              editsProject: action.editsProject,
                               onClick: () => {
                                   closeToast();
                                   action.onClick();

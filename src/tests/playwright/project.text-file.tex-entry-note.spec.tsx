@@ -122,70 +122,38 @@ test('tex-entry-note-stays-over-files-the-segments-do-not-include', async ({
     ]);
 });
 
-// GH-319: целый документ через \input ломал сборку. Его переносят в сегменты
+// GH-319: целый документ через \input ломал сборку
 const ARTICLE = { fileName: 'article.tex', url: '/files/article.tex' };
 const ARTICLE_TEXT =
     '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nТекст статьи\n\\end{document}';
 
-test('tex-entry-note-moves-a-whole-document-into-the-segments', async ({
-    page,
-}) => {
-    const saved = await openProject(
-        page,
-        'Введение\n\\input{article.tex}',
-        [ARTICLE],
-        { [ARTICLE.fileName]: ARTICLE_TEXT }
-    );
-    await page
-        .locator('.tree-row-label')
-        .getByText(ARTICLE.fileName, { exact: true })
-        .click();
-
-    await expect(note(page)).toContainText(
-        'this file is a whole document with its own preamble'
-    );
-    await expect(
-        note(page).getByRole('button', { name: 'Include' })
-    ).toHaveCount(0);
-
-    await note(page)
-        .getByRole('button', { name: 'Move into segments' })
-        .click();
-
-    // документ теперь в сегментах: файл закрыт, сегменты на экране
-    await expect(page.locator('.text-file-editor-panel')).toHaveCount(0);
-    await expect
-        .poll(() =>
-            saved[saved.length - 1]?.segments.map((segment) => segment.text)
-        )
-        .toEqual([
-            '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}',
-            'Текст статьи',
-            'Введение',
-            '\\end{document}',
-        ]);
-});
-
-test('tex-entry-note-explains-why-a-whole-document-cannot-join-own-preamble', async ({
-    page,
-}) => {
-    await openProject(
-        page,
+// GH-401: документ делают главным, перенести его в сегменты больше не предлагаем
+for (const [name, segmentText] of [
+    ['the segments include it', 'Введение\n\\input{article.tex}'],
+    [
+        'the segments have their own document',
         '\\documentclass{report}\n\\begin{document}\nОтчёт\n\\end{document}',
-        [ARTICLE],
-        { [ARTICLE.fileName]: ARTICLE_TEXT }
-    );
-    await page
-        .locator('.tree-row-label')
-        .getByText(ARTICLE.fileName, { exact: true })
-        .click();
+    ],
+] as const) {
+    test(`tex-entry-note over a whole document offers only to make it main: ${name}`, async ({
+        page,
+    }) => {
+        await openProject(page, segmentText, [ARTICLE], {
+            [ARTICLE.fileName]: ARTICLE_TEXT,
+        });
+        await page
+            .locator('.tree-row-label')
+            .getByText(ARTICLE.fileName, { exact: true })
+            .click();
 
-    await expect(note(page)).toContainText(
-        'the segments already have their own \\begin{document}'
-    );
-    // перенести некуда, а главным файлом сделать можно
-    await expect(note(page).getByRole('button')).toHaveText(['Make main']);
-});
+        await expect(note(page)).toContainText(
+            'this file is a whole document with its own preamble'
+        );
+        await expect(note(page)).toContainText('Make it the main file.');
+        await expect(note(page)).not.toContainText(/move/i);
+        await expect(note(page).getByRole('button')).toHaveText(['Make main']);
+    });
+}
 
 // GH-343: в файле одна преамбула без \begin{document}, а у сегментов своего документа нет
 test('tex-entry-note-explains-a-preamble-without-begin-document', async ({
@@ -206,3 +174,28 @@ test('tex-entry-note-explains-a-preamble-without-begin-document', async ({
     await expect(note(page)).not.toContainText('already have their own');
     await expect(note(page).getByRole('button')).toHaveText(['Make main']);
 });
+
+// GH-401: .ltx, .latex и .tikz главными не сделать, пока они не переименованы
+for (const [name, fileText, advice] of [
+    ['a whole document', ARTICLE_TEXT, 'the main one: rename this file.'],
+    [
+        'nothing but the preamble',
+        '\\documentclass{article}\n\\usepackage{amsmath}',
+        'the main one: add the text and rename the file.',
+    ],
+] as const) {
+    test(`tex-entry-note over .ltx advises to rename it: ${name}`, async ({
+        page,
+    }) => {
+        const file = { fileName: 'article.ltx', url: '/files/article.ltx' };
+        await openProject(page, 'Введение', [file], {
+            [file.fileName]: fileText,
+        });
+        await page
+            .locator('.tree-row-label')
+            .getByText(file.fileName, { exact: true })
+            .click();
+        await expect(note(page)).toContainText(advice);
+        await expect(note(page).getByRole('button')).toHaveCount(0);
+    });
+}

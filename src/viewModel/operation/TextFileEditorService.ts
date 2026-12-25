@@ -1,5 +1,5 @@
 import { Hunk } from '../../model/domain.ts';
-import { ViewModelRepository } from '../repository';
+import { EditorNavigationTarget, ViewModelRepository } from '../repository';
 import { RequestResult, Rpi } from '../../model/rpi';
 import { IdeService } from '../domain/IdeService.ts';
 import { EditingLockService } from '../domain/EditingLockService.ts';
@@ -27,6 +27,7 @@ import {
     isMainScreen,
 } from '../utils/editorScreen.ts';
 import { projectFilePathsMatch } from '../utils/projectFilePath.ts';
+import { isInsideFolder } from '../utils/entryPoint.ts';
 import { isBrokenUpload } from '../utils/uploadErrors.ts';
 import {
     HTTP_LOCKED,
@@ -39,7 +40,26 @@ type OpenTextFileOptions = {
     hunksOverride?: Hunk[];
     /** GH-401: главный файл открывает приложение, а не человек: в аналитику не идёт */
     auto?: boolean;
+    /** GH-401: прежний экран закрыли, и фокус переходит на новый */
+    focus?: boolean;
 };
+
+/** Файл, который сейчас сохраняется или ждёт повтора */
+interface FileSaving {
+    projectId: string;
+    fileName: string;
+    /** Файл удалили или заменили: слать его больше нельзя */
+    dropped: boolean;
+    /** Отбросить, не дожидаясь конца паузы перед повтором */
+    drop: () => void;
+}
+
+/** Файл или папка, которые прямо сейчас удаляют или заменяют */
+interface FileHold {
+    projectId: string;
+    path: string;
+    released: Promise<void>;
+}
 
 /**
  * Чем кончилось сохранение открытого файла. GH-401: раньше false значило и
@@ -83,6 +103,20 @@ export class TextFileEditorService {
     private fileSession = 0;
     /** Растёт с каждым переходом: пока файл сохранялся, могли уйти дальше */
     private navigation = 0;
+    /** GH-401: прежний проект закрыт, а новый ещё не открылся: открывать в нём нечего */
+    private projectClosed = false;
+    /** Основной экран, который открывается сам, и номер перехода, с которого он начал */
+    private mainScreenOpening: {
+        promise: Promise<void>;
+        navigation: number;
+    } | null = null;
+    /** Место в сегменте, с которого ушли в файл: туда же вернёт «К PDF» */
+    private segmentPlace: {
+        position: EditorNavigationTarget | null;
+        line: number | null;
+    } | null = null;
+    private saving: FileSaving | null = null;
+    private holds = new Set<FileHold>();
 
     constructor(
         repository: ViewModelRepository,
@@ -155,17 +189,23 @@ export class TextFileEditorService {
 
     /**
      * GH-401: основной экран это главный файл, а без него сегменты. Сюда ведут
-     * крестик и Esc у всего, что открыто поверх, и исчезновение файла
+     * крестик и Esc у всего, что открыто поверх, и исчезновение файла. Фокус
+     * переходит сразу, как сменился экран: пока файл грузится, человек уже
+     * может печатать в чате
      */
-    openMainScreen = async (): Promise<void> => {
+    openMainScreen = async ({
+        focus = false,
+    }: { focus?: boolean } = {}): Promise<void> => {
         const mainFile = this.entryPoint.mainFile();
         if (!mainFile) {
-            await this.openSegments();
+            if ((await this.openSegments()) && focus) {
+                this.ide.requestEditorFocus();
+            }
             return;
         }
         const file = this.findProjectFile(mainFile);
         if (file && !this.isGuestReader()) {
-            await this.onTextFileOpened(file.fileName, { auto: true });
+            await this.onTextFileOpened(file.fileName, { auto: true, focus });
             return;
         }
         if (!(await this.leaveOpenFile())) {
@@ -174,6 +214,9 @@ export class TextFileEditorService {
         this.closeSearch();
         this.ide.setActiveImageFile(null);
         this.ide.setEditorPane('main');
+        if (focus) {
+            this.ide.requestEditorFocus();
+        }
         if (this.isGuestReader()) {
             return;
         }
@@ -183,11 +226,25 @@ export class TextFileEditorService {
         }
     };
 
+    /** Новый проект на экране: открывается его основной экран */
+    openProjectScreen = (): Promise<void> => {
+        this.projectClosed = false;
+        return this.openMainScreenIfUntouched();
+    };
+
     /**
-     * Проект открылся, и список файлов пришёл. Если за это время человек сам
+     * Пришёл список файлов, при открытии проекта или позже. Если человек сам
      * открыл файл или сегменты или всё закрыл, поверх ничего не открываем
      */
     openMainScreenIfUntouched = async (): Promise<void> => {
+        if (this.projectClosed) {
+            return;
+        }
+        const running = this.mainScreenOpening;
+        if (running?.navigation === this.navigation) {
+            await running.promise;
+            return;
+        }
         if (
             this.ide.editorPane() !== 'main' ||
             this.ide.activeTextFile() ||
@@ -202,11 +259,40 @@ export class TextFileEditorService {
         ) {
             return;
         }
-        await this.openMainScreen();
+        const promise = this.openMainScreen();
+        const opening = { promise, navigation: this.navigation };
+        this.mainScreenOpening = opening;
+        await promise;
+        if (this.mainScreenOpening === opening) {
+            this.mainScreenOpening = null;
+        }
+    };
+
+    /** Список файлов пришёл, кто бы его ни запросил */
+    onFilesLoaded = (): void => {
+        // главный файл не загрузился и уже перечитывается: по кругу не ходим
+        if (this.rereading === 0) {
+            void this.openMainScreenIfUntouched();
+        }
+    };
+
+    /** Сколько перечитываний главного файла сейчас идёт */
+    private rereading = 0;
+
+    /**
+     * Человек открывает что-то с пустого экрана. Экран перестаёт быть пустым
+     * сразу, до первого ожидания: на телефоне «пустого редактора не бывает»
+     * открыло бы вместо выбранного главный файл
+     */
+    private leaveEmptyScreen = (pane: 'main' | 'segments' = 'main'): void => {
+        if (this.ide.editorPane() === 'none') {
+            this.ide.setEditorPane(pane);
+        }
     };
 
     /** Строка program.json и переходы к месту в сегменте. false, если открытый файл не сохранился */
     openSegments = async (): Promise<boolean> => {
+        this.leaveEmptyScreen('segments');
         if (!(await this.leaveOpenFile())) {
             return false;
         }
@@ -222,8 +308,7 @@ export class TextFileEditorService {
      */
     onCloseClicked = async (isMobile = false): Promise<void> => {
         if (!this.isMainScreenShown()) {
-            await this.openMainScreen();
-            this.ide.requestEditorFocus();
+            await this.openMainScreen({ focus: true });
             return;
         }
         if (!(await this.leaveOpenFile())) {
@@ -247,7 +332,7 @@ export class TextFileEditorService {
         if (this.isMainScreenShown()) {
             return false;
         }
-        void this.openMainScreen().then(() => this.ide.requestEditorFocus());
+        void this.openMainScreen({ focus: true });
         return true;
     };
 
@@ -281,7 +366,12 @@ export class TextFileEditorService {
         const navigation = this.navigation;
         this.ide.setLoadTextFileRequestState('loading');
         await this.entryPoint.refresh();
-        await this.loaderService.loadFiles(projectId);
+        this.rereading += 1;
+        try {
+            await this.loaderService.loadFiles(projectId);
+        } finally {
+            this.rereading -= 1;
+        }
         // проект сменился или человек уже открыл другое
         if (
             navigation !== this.navigation ||
@@ -341,12 +431,15 @@ export class TextFileEditorService {
 
     /** Сброс без сохранения: проекта больше нет или сессия кончилась */
     forgetProject = (): void => {
+        this.projectClosed = true;
         this.navigation += 1;
+        // место в сегментах прежнего проекта к новому не относится
+        this.segmentPlace = null;
         this.resetOpenFile();
         this.ide.setActiveImageFile(null);
         this.ide.setEditorPane('main');
-        this.repository.projectViewModelRepository.setFiles([]);
-        this.ide.setGetFilesRequestState('unknown');
+        this.loaderService.forgetFiles();
+        this.entryPoint.dismissNotice();
         // GH-421: PDF нового проекта считаем собранным из его документа
         this.ide.markDocumentBuilt(this.ide.documentRevision());
         this.ide.markDocumentChecked(null);
@@ -363,16 +456,33 @@ export class TextFileEditorService {
         this.reloadAfterLoad = false;
         this.fileProjectId = null;
         this.fileSession += 1;
-        // место в файле к сегментам не относится: «К PDF» увела бы к файлу
+        // место в файле к сегментам не относится: «К PDF» увела бы к файлу.
+        // Возвращается то, на котором стояли в сегментах до него
         if (this.ide.synctexEditorPosition()?.file) {
-            this.ide.setSynctexEditorPosition(null);
-            this.ide.setActiveEditorLine(null);
+            this.ide.setSynctexEditorPosition(
+                this.segmentPlace?.position ?? null
+            );
+            this.ide.setActiveEditorLine(this.segmentPlace?.line ?? null);
         }
         this.ide.setActiveTextFile(null);
         this.ide.setTextFileContent('');
         this.ide.setLoadTextFileRequestState('unknown');
         this.ide.setSaveTextFileRequestState('unknown');
         this.ide.resetTextFileRevisions();
+    };
+
+    /** До первого щелчка в файле «К PDF» ведёт к его началу, а не к строке, на которой стояли раньше */
+    private startAtFileBeginning = (fileName: string): void => {
+        const position = this.ide.synctexEditorPosition();
+        if (!position?.file) {
+            this.segmentPlace = { position, line: this.ide.activeEditorLine() };
+        }
+        this.ide.setActiveEditorLine(1);
+        this.ide.setSynctexEditorPosition({
+            segmentIndex: -1,
+            line: 1,
+            file: fileName,
+        });
     };
 
     private stopAutosaveTimer = (): void => {
@@ -411,12 +521,28 @@ export class TextFileEditorService {
         if (!this.ide.activeTextFile()) {
             return true;
         }
-        const saved = await this.saveBeforeLeaving();
-        if (!saved || navigation !== this.navigation) {
+        if (!(await this.saveBeforeLeaving())) {
+            this.explainStaying();
+            return false;
+        }
+        if (navigation !== this.navigation) {
             return false;
         }
         this.resetOpenFile();
         return true;
+    };
+
+    /** Файл не сохранился и остался открытым: без объяснения крестик, Esc и другой файл выглядели бы сломанными */
+    private explainStaying = (): void => {
+        if (this.lastSaveLocked) {
+            this.repository.toast(
+                this.repository.dictionary.projects.errors.project_busy,
+                'error',
+                { id: FILE_NOT_SAVED_TOAST_ID }
+            );
+            return;
+        }
+        this.reportSaveFailure();
     };
 
     reloadActiveTextFileIfOpen = async (
@@ -502,11 +628,15 @@ export class TextFileEditorService {
             this.ide.loadTextFileRequestState() !== 'loading';
 
         if (!silent) {
+            this.leaveEmptyScreen();
             const navigation = ++this.navigation;
             if (this.ide.activeTextFile()) {
-                const saved = await this.saveBeforeLeaving();
+                if (!(await this.saveBeforeLeaving())) {
+                    this.explainStaying();
+                    return;
+                }
                 // пока файл сохранялся, человек открыл что-то другое
-                if (!saved || navigation !== this.navigation) {
+                if (navigation !== this.navigation) {
                     return;
                 }
             }
@@ -519,14 +649,10 @@ export class TextFileEditorService {
                     ?.projectId ?? null;
             this.ide.setActiveTextFile(fileName);
             this.ide.setSaveTextFileRequestState('ok');
-            // до первого щелчка в файле «К PDF» ведёт к его началу, а не к
-            // строке, на которой стояли в прежнем файле
-            this.ide.setActiveEditorLine(1);
-            this.ide.setSynctexEditorPosition({
-                segmentIndex: -1,
-                line: 1,
-                file: fileName,
-            });
+            this.startAtFileBeginning(fileName);
+            if (options?.focus) {
+                this.ide.requestEditorFocus();
+            }
         }
 
         const loadRequestId = ++this.loadRequestId;
@@ -665,6 +791,7 @@ export class TextFileEditorService {
         if (!file) {
             return;
         }
+        this.leaveEmptyScreen();
         if (!(await this.leaveOpenFile())) {
             return;
         }
@@ -678,6 +805,7 @@ export class TextFileEditorService {
 
     /** Файл только что создан пустым: загружать нечего, можно сразу писать */
     openCreatedFile = async (fileName: string): Promise<void> => {
+        this.leaveEmptyScreen();
         if (!(await this.leaveOpenFile())) {
             return;
         }
@@ -690,12 +818,7 @@ export class TextFileEditorService {
         this.ide.setTextFileContent('');
         this.ide.setLoadTextFileRequestState('ok');
         this.ide.setSaveTextFileRequestState('ok');
-        this.ide.setActiveEditorLine(1);
-        this.ide.setSynctexEditorPosition({
-            segmentIndex: -1,
-            line: 1,
-            file: fileName,
-        });
+        this.startAtFileBeginning(fileName);
     };
 
     onTextFileContentChanged = (content: string) => {
@@ -740,6 +863,8 @@ export class TextFileEditorService {
         );
     };
     private lastSaveUnexplained = false;
+    /** Последнее сохранение не прошло, потому что проект занят: сборкой или другой вкладкой */
+    private lastSaveLocked = false;
 
     onTextFileSaveTimeout = async () => {
         // сюда приходит Ctrl+S, поэтому отказ объясняем, а не молчим
@@ -784,9 +909,9 @@ export class TextFileEditorService {
      * загрузило бы его обратно. GH-401: на его месте основной экран
      */
     onOpenFileDeleted = (fileName: string) => {
-        if (this.pendingSaveFileName === fileName) {
-            this.pendingSaveContent = null;
-            this.pendingSaveFileName = null;
+        const project = this.repository.projectViewModelRepository.project();
+        if (project) {
+            this.dropUnsaved(project.projectId, fileName);
         }
         if (this.ide.activeTextFile() === fileName) {
             this.navigation += 1;
@@ -797,6 +922,84 @@ export class TextFileEditorService {
         this.ide.setActiveImageFile(null);
         this.ide.setEditorPane('main');
         void this.openMainScreenIfUntouched();
+    };
+
+    /**
+     * GH-401: файл или папку удаляют либо заменяют загруженным файлом. Повтор
+     * автосохранения вернул бы удалённое и затёр бы замену, поэтому, пока
+     * сервер не ответил, оно ждёт. Удалось: набранное отбрасывается. Нет:
+     * сохраняется, как и сохранялось бы
+     */
+    holdSavesWhile = async <T>(
+        projectId: string,
+        path: string,
+        request: () => Promise<RequestResult<T>>
+    ): Promise<RequestResult<T>> => {
+        let release: () => void = () => undefined;
+        const hold: FileHold = {
+            projectId,
+            path,
+            released: new Promise((resolve) => {
+                release = resolve;
+            }),
+        };
+        this.holds.add(hold);
+        try {
+            const result = await request();
+            // 404: файла уже нет, например его удалили в другой вкладке
+            if (result.isOk || result.code === 404) {
+                this.dropUnsaved(projectId, path);
+            }
+            return result;
+        } finally {
+            this.holds.delete(hold);
+            release();
+        }
+    };
+
+    private isAtPath = (fileName: string, path: string): boolean =>
+        projectFilePathsMatch(fileName, path) || isInsideFolder(fileName, path);
+
+    /** Файла или папки с этим путём больше нет, или там уже другой текст: набранное туда не шлём */
+    private dropUnsaved = (projectId: string, path: string): void => {
+        if (
+            this.saving?.projectId === projectId &&
+            this.isAtPath(this.saving.fileName, path)
+        ) {
+            this.saving.drop();
+        }
+        if (this.fileProjectId !== projectId) {
+            return;
+        }
+        if (
+            this.pendingSaveFileName &&
+            this.isAtPath(this.pendingSaveFileName, path)
+        ) {
+            this.stopAutosaveTimer();
+            this.pendingSaveContent = null;
+            this.pendingSaveFileName = null;
+        }
+        const active = this.ide.activeTextFile();
+        if (active && this.isAtPath(active, path)) {
+            this.ide.markTextFileRevisionSaved(
+                this.ide.textFileChangeRevision()
+            );
+        }
+    };
+
+    /** Ждёт, чем кончится удаление или замена файла. true: слать его больше нельзя */
+    private wasDropped = async (saving: FileSaving): Promise<boolean> => {
+        for (;;) {
+            const hold = [...this.holds].find(
+                ({ projectId, path }) =>
+                    projectId === saving.projectId &&
+                    this.isAtPath(saving.fileName, path)
+            );
+            if (saving.dropped || !hold) {
+                return saving.dropped;
+            }
+            await hold.released;
+        }
     };
 
     /** Открытого файла нет ни в списке, ни в hunks, значит агент удалил или переименовал его, а сохранение загрузило бы его обратно */
@@ -826,6 +1029,10 @@ export class TextFileEditorService {
                 : path?.startsWith(`${oldPath}/`)
                   ? `${newPath}${path.slice(oldPath.length)}`
                   : null;
+        if (this.saving) {
+            this.saving.fileName =
+                renamed(this.saving.fileName) ?? this.saving.fileName;
+        }
         const activeText = renamed(this.ide.activeTextFile());
         if (activeText) {
             this.stopAutosaveTimer();
@@ -928,7 +1135,7 @@ export class TextFileEditorService {
 
     private saveCurrentTextFile = async (): Promise<boolean> => {
         const ide = this.ide;
-        let fileName = this.pendingSaveFileName ?? ide.activeTextFile();
+        const fileName = this.pendingSaveFileName ?? ide.activeTextFile();
         let content = this.pendingSaveContent ?? ide.textFileContent();
         const changed =
             this.pendingSaveContent != null ||
@@ -959,7 +1166,48 @@ export class TextFileEditorService {
 
         ide.setSaveTextFileRequestState('loading');
         const session = this.fileSession;
-        let result = await this.uploadText(projectId, fileName, content);
+        const saving: FileSaving = {
+            projectId,
+            fileName,
+            dropped: false,
+            drop: () => undefined,
+        };
+        const droppedNow = new Promise<void>((resolve) => {
+            saving.drop = () => {
+                saving.dropped = true;
+                resolve();
+            };
+        });
+        this.saving = saving;
+        // пока ждали, файл дописали или переименовали: шлём то, что на экране
+        const takeLatest = () => {
+            const active = ide.activeTextFile();
+            if (session === this.fileSession && active) {
+                saving.fileName = active;
+                content = ide.textFileContent();
+                savingRevision = ide.textFileChangeRevision();
+                this.pendingSaveContent = null;
+                this.pendingSaveFileName = null;
+            }
+        };
+        const abandon = () => {
+            this.saving = null;
+            this.lastSaveUnexplained = false;
+            this.lastSaveLocked = false;
+            if (session === this.fileSession) {
+                ide.setSaveTextFileRequestState('ok');
+            }
+            return true;
+        };
+        if (this.holds.size > 0) {
+            if (await this.wasDropped(saving)) {
+                return abandon();
+            }
+            takeLatest();
+        }
+        const upload = () =>
+            this.uploadText(projectId, saving.fileName, content);
+        let result = await upload();
         // GH-401: короткий замок снимается за доли секунды, как у программы.
         // GH-423: обрыв и сбой сервера тоже часто проходят сами
         const pauses = {
@@ -976,20 +1224,17 @@ export class TextFileEditorService {
             if (delay === undefined) {
                 break;
             }
-            await pause(delay);
-            // пока ждали, файл дописали или переименовали: шлём то, что на экране
-            const active = ide.activeTextFile();
-            if (session === this.fileSession && active) {
-                fileName = active;
-                content = ide.textFileContent();
-                savingRevision = ide.textFileChangeRevision();
-                this.pendingSaveContent = null;
-                this.pendingSaveFileName = null;
+            await Promise.race([pause(delay), droppedNow]);
+            if (await this.wasDropped(saving)) {
+                return abandon();
             }
-            result = await this.uploadText(projectId, fileName, content);
+            takeLatest();
+            result = await upload();
         }
+        this.saving = null;
 
         this.lastSaveUnexplained = false;
+        this.lastSaveLocked = result.code === HTTP_LOCKED;
         if (result.isUnauth) {
             this.repository.toast(
                 this.repository.dictionary.filemanager.errors.sessionExpired,

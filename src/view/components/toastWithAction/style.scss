@@ -16,5 +16,10 @@
         color: inherit;
         font: inherit;
         cursor: pointer;
+
+        &:disabled {
+            opacity: 0.5;
+            cursor: default;
+        }
     }
 }

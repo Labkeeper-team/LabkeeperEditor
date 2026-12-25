@@ -92,6 +92,7 @@ export const en: Translations = {
     entry_point: {
         label: 'Entry point',
         segments: 'Segments (program.json)',
+        add_segment: 'Add a segment',
         main_icon: 'Main file: the PDF is built from it',
         make_main: 'Make main',
         segments_note:
@@ -127,16 +128,13 @@ export const en: Translations = {
     },
     tex_entry_note: {
         full_document:
-            'The PDF is built from the segments, and this file is a whole document with its own preamble: {input} cannot include it. Make it the main file or move it into the segments.',
-        full_document_conflict:
-            'The PDF is built from the segments, and this file is a whole document with its own preamble: {input} cannot include it. Make it the main file. It cannot be moved as a whole: the segments already have their own {begin}, so move only what you need: packages and commands into the preamble, text after {begin}.',
+            'The PDF is built from the segments, and this file is a whole document with its own preamble: {input} cannot include it. Make it the main file.',
         full_document_preamble:
-            'This file has {class} but no {begin}: it is a preamble without text, and {input} cannot include it. Add the text and make the file the main one, or move the packages and commands you need into the "LaTeX heading" card above the segments.',
+            'This file has {class} but no {begin}: it is a preamble without text, and {input} cannot include it. Add the text and make the file the main one.',
         full_document_not_tex:
-            'The PDF is built from the segments, and this file is a whole document with its own preamble: {input} cannot include it. Only a .tex file can be the main one: rename this file or move it into the segments.',
-        move: 'Move into segments',
-        move_hint:
-            'The preamble becomes the first segment, the text the second, and the {input} lines are removed',
+            'The PDF is built from the segments, and this file is a whole document with its own preamble: {input} cannot include it. Only a .tex file can be the main one: rename this file.',
+        full_document_not_tex_preamble:
+            'This file has {class} but no {begin}: it is a preamble without text, and {input} cannot include it. Only a .tex file can be the main one: add the text and rename the file.',
         not_included:
             'The PDF is built from the segments, and they do not include this file. A line {input} in a segment adds it to the document.',
         include: 'Include',
@@ -187,7 +185,7 @@ export const en: Translations = {
             'A document made of segments: combine Markdown and LaTeX and insert computations into the document',
         type_latex_classic: 'Classic LaTeX',
         type_latex_classic_hint:
-            'A document in the main.tex file, without segments. The PDF is built right from the file',
+            'A regular LaTeX project: you write the code in main.tex and control the preamble yourself. You can add other .tex files, images and styles',
         type_markdown: 'Markdown',
         type_markdown_hint:
             'Segments turn into Markdown and render right in the browser. Fast, but complex LaTeX looks simpler',
@@ -331,7 +329,7 @@ export const en: Translations = {
         full_document_input:
             'The file {file} is a whole document with its own preamble ({place}), and \\input cannot include it: the server wraps the segments in its own preamble. Make it the main file of the project or move only the text between \\begin{document} and \\end{document} into the segments.',
         empty_document:
-            'The segments are empty, so the PDF comes out blank: the file {file} gets into the document only when it is included. Open the file: above it you can include it in the segments or move its text into them.',
+            'The segments are empty, so the PDF comes out blank: the file {file} gets into the document only when it is included. Open the file: above it you can include it in the segments or make it the main file.',
         fix_open_file: 'Open {file}',
         unicode_character_unknown:
             'The button does not know the characters {unknown} and leaves them: replace them yourself or build the document with XeLaTeX.',

@@ -27,7 +27,6 @@ import {
     RichProject,
 } from '../../model/rpi';
 import { TextFileEditorService } from './TextFileEditorService.ts';
-import { MAKE_MAIN_TOAST_ID } from './FileManagerService.ts';
 import { SearchService } from '../domain/SearchService.ts';
 import { HunkService } from './HunkService.ts';
 import { EditingLockService } from '../domain/EditingLockService.ts';
@@ -151,7 +150,12 @@ export class ProjectPageService {
 
     onBackButtonClicked = async () => {
         this.track(Events.EVENT_BACK_TO_PROJECTS);
+        const leaving = this.resetService.beginOpening();
         await this.textFileEditorService.leaveProject();
+        // GH-401: пока файл сохранялся, ушли в список сами и открыли другой проект
+        if (!this.resetService.isCurrentOpening(leaving)) {
+            return;
+        }
         this.resetService.resetProject();
         this.repository.projectViewModelRepository.setReadOnly(false);
         if (this.repository.userViewModelRepository.isAuthenticated()) {
@@ -561,7 +565,7 @@ export class ProjectPageService {
                 this.loaderService.loadProjects(),
                 this.loaderService
                     .loadFiles(result.body.projectId)
-                    .then(this.textFileEditorService.openMainScreenIfUntouched),
+                    .then(this.textFileEditorService.openProjectScreen),
             ]);
         } else {
             this.repository.ideViewModelRepository.setCloneRequestState(
@@ -692,6 +696,9 @@ export class ProjectPageService {
             this.repository.settingsViewModelRepository.setIsCompiling(true);
             const project =
                 this.repository.projectViewModelRepository.project();
+            // GH-421: до сохранения: набранное, пока оно идёт, в PDF не попадёт
+            const builtRevision =
+                this.repository.ideViewModelRepository.documentRevision();
             const ownProject =
                 this.repository.userViewModelRepository.isAuthenticated() &&
                 project !== undefined &&
@@ -708,7 +715,7 @@ export class ProjectPageService {
             ) {
                 return;
             }
-            await this.compilationService.runCompilation(start);
+            await this.compilationService.runCompilation(start, builtRevision);
         } finally {
             setTimeout(() => {
                 // собрать снова можно раньше, чем пройдёт секунда: признак уже
@@ -732,6 +739,8 @@ export class ProjectPageService {
         retry: () => Promise<void>
     ): Promise<boolean> => {
         this.repository.dismissToast(NOT_SAVED_BEFORE_BUILD_TOAST_ID);
+        const projects = this.repository.projectViewModelRepository;
+        const projectId = projects.project()?.projectId;
         const fileSaved = await this.textFileEditorService.saveForBuild();
         const programSaved =
             !saveProgram ||
@@ -748,7 +757,12 @@ export class ProjectPageService {
             id: NOT_SAVED_BEFORE_BUILD_TOAST_ID,
             action: {
                 label: texts.try_again,
-                onClick: () => void retry(),
+                onClick: () => {
+                    // сообщение могло провисеть, пока открывали другой проект
+                    if (projects.project()?.projectId === projectId) {
+                        void retry();
+                    }
+                },
             },
         });
         return false;
@@ -832,6 +846,8 @@ export class ProjectPageService {
                 );
                 return;
             case 203:
+                // GH-401: ошибка без файла относится к тому, из чего собирали
+                await this.entryPoint.refresh();
                 this.compilationService.applyCompileErrors(
                     result.body as CompileErrorResultList
                 );
@@ -897,6 +913,8 @@ export class ProjectPageService {
         const from = this.repository.projectViewModelRepository.mode();
         this.track(Events.EVENT_PROJECT_MODE_CHANGED, { from, to: type });
         this.repository.projectViewModelRepository.setProjectType(type);
+        // GH-401: в Markdown точка входа не действует
+        this.entryPoint.dismissNotice();
         // GH-284: свой выбор человека важнее отката правки агента
         this.hunkService.acceptProjectParameterHunks();
 
@@ -962,9 +980,11 @@ export class ProjectPageService {
                 source,
             });
             this.entryPoint.choose(fileName);
-            this.repository.dismissToast(MAKE_MAIN_TOAST_ID);
             // GH-284: свой выбор человека важнее отката правки агента
             this.hunkService.acceptProjectParameterHunks();
+            // прежний главный файл не загрузился, и на его месте ошибка:
+            // новый открываем, а не говорим, что не загрузился и он
+            await this.textFileEditorService.openMainScreenIfUntouched();
             return;
         }
         if (result.code === 404 && fileName !== null) {

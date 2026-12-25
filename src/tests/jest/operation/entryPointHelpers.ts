@@ -131,6 +131,14 @@ export function openedProject({
         projects,
         entryPoint: () => projects.project()?.entryPoint ?? null,
         toasts: () => repository.mockState().toasts.map((t) => t.message),
+        /** Кнопка сообщения о главном файле, пока оно на экране: оно всегда одно */
+        notice: () => {
+            const shown = repository
+                .shownToastActions()
+                .filter(([id]) => id.startsWith('main-file'));
+            expect(shown.length).toBeLessThanOrEqual(1);
+            return shown[0]?.[1];
+        },
         texts: repository.dictionary.entry_point,
     };
 }

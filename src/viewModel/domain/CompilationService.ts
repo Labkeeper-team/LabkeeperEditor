@@ -153,14 +153,15 @@ export class CompilationService {
         }
     };
 
+    /**
+     * GH-401: точка входа уже перечитана: её могли сменить в другой вкладке, а
+     * по ней сверяются правки параметров проекта
+     */
     private refreshProjectFiles = async (projectId: string) => {
         if (!this.repository.userViewModelRepository.isAuthenticated()) {
             return;
         }
 
-        // GH-401: точку входа могли сменить в другой вкладке. Она первой: по ней
-        // сверяются правки параметров проекта
-        await this.entryPoint.refresh();
         await this.loaderService.loadFiles(projectId);
         if (!this.repository.projectViewModelRepository.projectIsReadonly()) {
             await this.hunkService?.loadHunks();
@@ -243,7 +244,12 @@ export class CompilationService {
         );
     };
 
-    runCompilation = async (start: CompileStart) => {
+    /** builtRevision: какой документ собираем, если его перед сборкой сохраняли */
+    runCompilation = async (
+        start: CompileStart,
+        // GH-421: набранное во время сборки в этот PDF уже не попадёт
+        builtRevision = this.repository.ideViewModelRepository.documentRevision()
+    ) => {
         const projectId =
             this.repository.projectViewModelRepository.project()?.projectId;
         const program = this.programService.getCurrentProgram();
@@ -256,9 +262,6 @@ export class CompilationService {
         this.repository.settingsViewModelRepository.setIsCompiling(true);
 
         const mode = this.repository.projectViewModelRepository.mode();
-        // GH-421: набранное во время сборки в этот PDF уже не попадёт
-        const builtRevision =
-            this.repository.ideViewModelRepository.documentRevision();
         // GH-401: признак в событиях итога тот же, что был у старта
         const main_file = this.entryPoint.mainFile() !== null;
         logBreadcrumb('compile', `start ${mode}`, {
@@ -304,7 +307,12 @@ export class CompilationService {
                 this.track(Events.EVENT_COMPILE_RETRIED, retried);
             }
         }
-        await this.refreshUserInfo();
+        await Promise.all([
+            this.refreshUserInfo(),
+            // GH-401: ошибка без файла относится к главному файлу, а его могли
+            // сменить в другой вкладке: узнаём до разбора ошибок
+            result.code === 203 ? this.entryPoint.refresh() : undefined,
+        ]);
 
         this.repository.settingsViewModelRepository.setIsCompiling(false);
         logBreadcrumb('compile', `${mode} ${result.code}`, {
@@ -343,6 +351,7 @@ export class CompilationService {
                 error_count: 0,
             });
             if (projectId) {
+                await this.entryPoint.refresh();
                 await this.refreshProjectFiles(projectId);
             }
         } else if (result.code === 203) {

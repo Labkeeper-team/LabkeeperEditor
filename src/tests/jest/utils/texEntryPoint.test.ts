@@ -1,10 +1,9 @@
 import type { Segment } from '../../../model/domain.ts';
 import {
+    hasDocumentBody,
     isTexDocumentPart,
-    splitTexDocument,
     texEntryNoteKind,
     texIncludeLine,
-    texIncludeLinesOf,
 } from '../../../viewModel/utils/texEntryPoint.ts';
 
 /**
@@ -191,21 +190,10 @@ describe('a .tex file that is a whole document', () => {
         ).toBe('suggestInclude');
     });
 
-    test('splits into the preamble and the text before \\end{document}', () => {
-        expect(splitTexDocument(ARTICLE)).toEqual({
-            preamble:
-                '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}',
-            body: 'Text\n\nMore',
-        });
-        expect(splitTexDocument('\\section{A}')).toBeNull();
-    });
-
-    test('include lines cover the path with and without the extension', () => {
-        expect(texIncludeLinesOf('parts/article.tex')).toEqual([
-            '\\input{parts/article.tex}',
-            '\\input{parts/article}',
-            '\\include{parts/article.tex}',
-            '\\include{parts/article}',
-        ]);
+    test('a preamble without the text is told from the whole document', () => {
+        expect(hasDocumentBody(ARTICLE)).toBe(true);
+        expect(hasDocumentBody('\\documentclass{a}\n% \\begin{document}')).toBe(
+            false
+        );
     });
 });

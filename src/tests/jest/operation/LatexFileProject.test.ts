@@ -1,5 +1,4 @@
 import { CompileError, Project } from '../../../model/domain.ts';
-import { IMPORTED_MAIN_FILE_TOAST_ID } from '../../../viewModel/operation/ProjectsPageService.ts';
 import {
     describeCompileError,
     inMainFile,
@@ -139,7 +138,7 @@ describe('import of an archive', () => {
         );
         expect(repository.location()).toBe('/project/imported/agent');
 
-        repository.toastAction(IMPORTED_MAIN_FILE_TOAST_ID)?.onClick();
+        context.notice()?.onClick();
 
         expect(repository.location()).toBe('/project/imported');
         expect(repository.settingsViewModelRepository.mobileView()).toBe(
@@ -152,11 +151,40 @@ describe('import of an archive', () => {
         'says nothing when it is %s',
         async (entryPoint) => {
             const context = await importWith(entryPoint);
-            expect(
-                context.repository.toastAction(IMPORTED_MAIN_FILE_TOAST_ID)
-            ).toBeUndefined();
+            expect(context.notice()).toBeUndefined();
         }
     );
+
+    test('another entry point takes the message away: it would be untrue', async () => {
+        const context = await importWith('thesis.tex');
+        expect(context.notice()).toBeDefined();
+        await context.projectPageService.onEntryPointSelected(null, 'settings');
+        expect(context.notice()).toBeUndefined();
+    });
+
+    test('the second import has its own message', async () => {
+        const context = await importWith('thesis.tex');
+        context.server.project = projectWith('paper.tex', {
+            projectId: 'second',
+            title: 'Архив',
+        });
+        context.server.files = ['paper.tex'];
+        await context.projectsPageService.onProjectCreate(
+            {
+                ...request,
+                latexFile: false,
+                projectName: 'Архив',
+                archive: new File(['zip'], 'b.zip'),
+                agentMode: false,
+            },
+            jest.fn()
+        );
+        expect(context.toasts()).toContain(
+            context.texts.built_from.replace('{file}', 'paper.tex')
+        );
+        context.notice()?.onClick();
+        expect(context.repository.projectSettingsRequests()).toBe(1);
+    });
 });
 
 describe('errors of the build from the main file', () => {

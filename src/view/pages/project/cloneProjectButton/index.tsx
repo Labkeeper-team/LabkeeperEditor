@@ -1,3 +1,4 @@
+import classNames from 'classnames';
 import { useDispatch, useSelector } from 'react-redux';
 import { Button } from '../../../components/button';
 import { Typography } from '../../../components/typography';
@@ -10,7 +11,12 @@ import {
 import { controller } from '../../../../main.tsx';
 import './style.scss';
 
-export const CloneProjectButton = () => {
+/** compact: в узкой шапке файла без надписи: она вытесняла имя файла и крестик (GH-401) */
+export const CloneProjectButton = ({
+    compact = false,
+}: {
+    compact?: boolean;
+}) => {
     const dispatch = useDispatch<AppDispatch>();
     const dictionary = useSelector(useDictionary);
     const isReadonly = useSelector(useIsProjectReadonly);
@@ -32,13 +38,20 @@ export const CloneProjectButton = () => {
     const isCloneError = cloneRequestState === 'error';
 
     return (
-        <div className="clone-project-panel">
-            <div className="clone-project-panel__badge">
-                <Typography
-                    type="label-small"
-                    text={dictionary.readonly_public_project}
-                />
-            </div>
+        <div
+            className={classNames('clone-project-panel', {
+                'clone-project-panel--compact': compact,
+            })}
+            title={compact ? dictionary.readonly_public_project : undefined}
+        >
+            {compact ? null : (
+                <div className="clone-project-panel__badge">
+                    <Typography
+                        type="label-small"
+                        text={dictionary.readonly_public_project}
+                    />
+                </div>
+            )}
             <Button
                 title={guestCopy ? dictionary.edit_copy : dictionary.clone}
                 rounded

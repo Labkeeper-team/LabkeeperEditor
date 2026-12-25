@@ -382,6 +382,8 @@ export interface MockViewModelRepository extends ViewModelRepository {
     projectSettingsRequests: () => number;
     /** Кнопка сообщения с этим id, пока сообщение на экране */
     toastAction: (id: string) => ToastAction | undefined;
+    /** Все кнопки сообщений, которые сейчас на экране, по id */
+    shownToastActions: () => [string, ToastAction][];
 }
 
 export const mockViewModelState = (): MockViewModelRepository => {
@@ -422,6 +424,7 @@ export const mockViewModelState = (): MockViewModelRepository => {
         editorFocusRequests: () => editorFocusRequests,
         projectSettingsRequests: () => projectSettingsRequests,
         toastAction: (id) => toastActions.get(id),
+        shownToastActions: () => [...toastActions],
         scrollEditorToBottom: () => ({}),
         location: () => mockViewModelState.location,
         authViewModelRepository: {
@@ -933,6 +936,8 @@ export const mockViewModelState = (): MockViewModelRepository => {
 export interface ToastAction {
     label: string;
     onClick: () => void;
+    /** GH-401: кнопка меняет проект, и, пока его держит агент, она недоступна */
+    editsProject?: boolean;
 }
 
 /** id: сообщение с тем же id не повторяется, пока прежнее на экране */

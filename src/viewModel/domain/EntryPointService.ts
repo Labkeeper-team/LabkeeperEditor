@@ -1,4 +1,4 @@
-import { ViewModelRepository } from '../repository';
+import { ToastAction, ViewModelRepository } from '../repository';
 import { Rpi } from '../../model/rpi';
 import { mainFileOf } from '../utils/entryPoint.ts';
 import { projectFilePathsMatch } from '../utils/projectFilePath.ts';
@@ -31,6 +31,34 @@ export class EntryPointService {
     private get projects() {
         return this.repository.projectViewModelRepository;
     }
+
+    private notices = 0;
+    private shownNotice: string | null = null;
+
+    /**
+     * Сообщение о главном файле с кнопкой: предложение после загрузки и имя
+     * файла после импорта. Оно висит, пока на него не ответят, поэтому новое
+     * снимает прежнее. id каждый раз свой: сообщение с тем же id не
+     * показалось бы, пока прежнее исчезает с экрана
+     */
+    showNotice = (message: string, action: ToastAction): void => {
+        this.dismissNotice();
+        this.notices += 1;
+        this.shownNotice = `main-file-${this.notices}`;
+        this.repository.toast(message, 'info', {
+            id: this.shownNotice,
+            sticky: true,
+            action,
+        });
+    };
+
+    /** Проект закрыли или PDF собирается уже из другого: сообщение было бы неправдой */
+    dismissNotice = (): void => {
+        if (this.shownNotice) {
+            this.repository.dismissToast(this.shownNotice);
+            this.shownNotice = null;
+        }
+    };
 
     /** Главный файл или null, если собираются сегменты */
     mainFile = (): string | null =>
@@ -65,6 +93,7 @@ export class EntryPointService {
     /** Человек выбрал точку входа, и сервер её принял */
     choose = (entryPoint: string | null): void => {
         this.choice += 1;
+        this.dismissNotice();
         this.set(entryPoint);
         // GH-421: PDF на экране собран из другого
         this.repository.ideViewModelRepository.markDocumentChanged();
@@ -98,6 +127,7 @@ export class EntryPointService {
         if (!project || (project.entryPoint ?? null) === entryPoint) {
             return;
         }
+        this.dismissNotice();
         this.projects.setProject({ ...project, entryPoint });
     };
 }

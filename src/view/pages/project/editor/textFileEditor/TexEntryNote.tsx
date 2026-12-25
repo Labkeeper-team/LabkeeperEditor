@@ -12,8 +12,7 @@ import {
 import { InfoIcon, WarningIcon } from '../../../../icons';
 import { canBeMainFile } from '../../../../../viewModel/utils/entryPoint.ts';
 import {
-    segmentsHaveOwnDocument,
-    splitTexDocument,
+    hasDocumentBody,
     texEntryNoteKind,
     texIncludeLine,
 } from '../../../../../viewModel/utils/texEntryPoint.ts';
@@ -54,28 +53,21 @@ export const TexEntryNote = ({ file }: { file: string }) => {
     const fileText = useSelector(
         (state: StorageState) => state.ide.textFileContent
     );
+    const loaded = useSelector(
+        (state: StorageState) => state.ide.loadTextFileRequestState === 'ok'
+    );
 
     const kind = useMemo(
         () =>
             texEntryNoteKind(program?.segments ?? [], mainFile, file, fileText),
         [program, mainFile, file, fileText]
     );
-    // GH-319: перенести документ можно, только если у сегментов нет своей преамбулы.
-    // GH-343: и если в файле есть, что переносить: с одним \documentclass без
-    // \begin{document} тела нет. Такому файлу свой текст: своего \begin{document}
-    // у сегментов может и не быть
-    const ownDocument = useMemo(
-        () => segmentsHaveOwnDocument(program?.segments ?? []),
-        [program]
-    );
-    const hasBody = useMemo(
-        () => splitTexDocument(fileText) !== null,
-        [fileText]
-    );
-    const canMove = !ownDocument && hasBody;
+    // GH-343: с одним \documentclass без \begin{document} это преамбула без текста
+    const hasBody = useMemo(() => hasDocumentBody(fileText), [fileText]);
 
-    // в проекте Markdown LaTeX не компилируется, сегментам там нечего подключать
-    if (!isLatexMode || !kind) {
+    // в проекте Markdown LaTeX не компилируется, сегментам там нечего подключать.
+    // Пока файл едет, его текст пуст, и целый документ выглядел бы частью
+    if (!isLatexMode || !loaded || !kind) {
         return null;
     }
 
@@ -96,13 +88,13 @@ export const TexEntryNote = ({ file }: { file: string }) => {
                 {withCode(
                     kind === 'suggestInclude'
                         ? texts.not_included
-                        : !canBeMain
-                          ? texts.full_document_not_tex
-                          : canMove
-                            ? texts.full_document
-                            : ownDocument
-                              ? texts.full_document_conflict
-                              : texts.full_document_preamble,
+                        : hasBody
+                          ? canBeMain
+                              ? texts.full_document
+                              : texts.full_document_not_tex
+                          : canBeMain
+                            ? texts.full_document_preamble
+                            : texts.full_document_not_tex_preamble,
                     input
                 )}
             </span>
@@ -138,22 +130,6 @@ export const TexEntryNote = ({ file }: { file: string }) => {
                             }
                         >
                             {dictionary.entry_point.make_main}
-                        </button>
-                    ) : null}
-                    {kind === 'fullDocument' && canMove ? (
-                        <button
-                            type="button"
-                            className="tex-entry-note__action"
-                            title={texts.move_hint.replace('{input}', input)}
-                            onClick={() =>
-                                dispatch(
-                                    controller.onMoveTexDocumentToSegmentsRequest(
-                                        { file }
-                                    )
-                                )
-                            }
-                        >
-                            {texts.move}
                         </button>
                     ) : null}
                 </span>

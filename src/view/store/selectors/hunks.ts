@@ -91,12 +91,14 @@ export const selectDeletedSegmentsByPosition = createSelector(
 /**
  * GH-401: строка program.json в менеджере файлов. PDF собирается из главного
  * файла, а сегментов нет: показывать нечего. Удалённые агентом сегменты ждут
- * решения на том же экране, и без строки до них было бы не дойти
+ * решения на том же экране, а удалённые человеком там же можно вернуть отменой:
+ * без строки до них было бы не дойти. Первый сегмент добавляет кнопка над деревом
  */
 export const selectShowSegmentsRow = (state: StorageState): boolean =>
     selectMainFile(state) === null ||
     selectSegmentCount(state) > 0 ||
-    selectDeletedSegmentsByPosition(state).size > 0;
+    selectDeletedSegmentsByPosition(state).size > 0 ||
+    state.ide.undoEnabled;
 
 const selectSegmentId = (_state: StorageState, segmentId: number) => segmentId;
 const selectFileName = (_state: StorageState, fileName: string) => fileName;

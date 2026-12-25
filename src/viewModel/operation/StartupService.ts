@@ -633,6 +633,8 @@ export class StartupService {
                 this.repository.projectViewModelRepository.setPdfUri(undefined);
                 this.repository.ideViewModelRepository.setPdfUpdated(0);
             }
+            // GH-401: пока проект открывался, в прежнем могли перечитать его список
+            this.loader.forgetFiles();
             this.repository.projectViewModelRepository.setProject(project);
             this.repository.projectViewModelRepository.setReadOnly(
                 userInfo.id !== (result.body as Project).userId
@@ -679,7 +681,7 @@ export class StartupService {
                 this.useBuiltPdfFileIfNoLastPdf(project);
                 // GH-401: правки файл не ждут: он грузится из хранилища и может долго
                 const mainScreen =
-                    this.textFileEditorService?.openMainScreenIfUntouched();
+                    this.textFileEditorService?.openProjectScreen();
                 if (
                     !this.repository.projectViewModelRepository.projectIsReadonly()
                 ) {
@@ -792,6 +794,27 @@ export class StartupService {
         this.repository.persistenceViewModelRepository.setGuestAgentHistory([]);
     }
 
+    /**
+     * GH-401: проект по умолчанию не открылся, и на экране остаётся прежний.
+     * Файл и список у него уже сброшены: загружаем заново, иначе на месте
+     * главного файла вечный индикатор
+     */
+    private async returnToPreviousProject(
+        readonly: boolean,
+        isCurrent: () => boolean
+    ): Promise<void> {
+        const projects = this.repository.projectViewModelRepository;
+        const previous = projects.project();
+        if (!previous) {
+            return;
+        }
+        projects.setReadOnly(readonly);
+        await this.loader.loadFiles(previous.projectId);
+        if (isCurrent()) {
+            await this.textFileEditorService?.openProjectScreen();
+        }
+    }
+
     private async openDefaultProject(
         userInfo: UserInfo,
         open?: OpenParams,
@@ -804,6 +827,8 @@ export class StartupService {
         if (!isCurrent()) {
             return;
         }
+        const wasReadonly =
+            this.repository.projectViewModelRepository.projectIsReadonly();
         this.repository.projectViewModelRepository.setReadOnly(false);
         if (query.exampleProgram && (open === 'latex' || open === 'markdown')) {
             this.repository.projectViewModelRepository.setProjectType(open);
@@ -840,6 +865,7 @@ export class StartupService {
                     );
                     this.repository.ideViewModelRepository.setPdfUpdated(0);
                 }
+                this.loader.forgetFiles();
                 this.repository.projectViewModelRepository.setProject(project);
                 this.repository.projectViewModelRepository.setProjectType(
                     project.projectType
@@ -885,7 +911,7 @@ export class StartupService {
                     }
                 }
                 const mainScreen =
-                    this.textFileEditorService?.openMainScreenIfUntouched();
+                    this.textFileEditorService?.openProjectScreen();
                 if (
                     !this.repository.projectViewModelRepository.projectIsReadonly()
                 ) {
@@ -907,6 +933,8 @@ export class StartupService {
                     'error'
                 );
                 this.ideService.resetEditor();
+            } else if (!result.isOk) {
+                await this.returnToPreviousProject(wasReadonly, isCurrent);
             }
         } else {
             if (open === 'latex') {

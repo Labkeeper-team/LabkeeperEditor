@@ -5,6 +5,7 @@ import {
     fileTitle,
     filler,
     openProject,
+    PROJECT_ID,
     segments,
     serveProject,
     treeRow,
@@ -191,6 +192,167 @@ test.describe('desktop', () => {
         await expect(page.getByTestId('deleted-segment')).toContainText(
             'Введение'
         );
+    });
+
+    test('without segments «Add a segment» leads to them, a deleted one can be returned', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            segments: [],
+        });
+        await openProject(page);
+        await openManager(page);
+        const add = page.getByRole('button', { name: '+ Add a segment' });
+        await add.click();
+        // тот же выбор типа, что у пустого проекта из сегментов
+        await page
+            .locator('.ide-container')
+            .getByText('Latex', { exact: true })
+            .click();
+        await expect.poll(() => server.segments.length).toBe(1);
+        await expect(treeRow(page, 'program.json')).toBeVisible();
+        await expect(add).toHaveCount(0);
+
+        await page
+            .locator('.segment-editor-container .dropdown-menu-container')
+            .click();
+        await page.locator('.delete-segment-container').click();
+        await expect.poll(() => server.segments.length).toBe(0);
+        await closeButton(page).click();
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        // удаление ещё можно отменить, а отмена живёт на экране сегментов
+        await treeRow(page, 'program.json').click();
+        await page.keyboard.press(`${await mod(page)}+z`);
+        await expect.poll(() => server.segments.length).toBe(1);
+    });
+
+    test('a long path chosen in the settings does not stretch the menu', async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width: 1680, height: 900 });
+        const long =
+            'chapters/03-experimental-results/measurement-setup-and-calibration.tex';
+        const server = await serveProject(page, {
+            files: { ...FILES, [long]: DOCUMENT },
+        });
+        await openProject(page);
+        await openManager(page);
+        await openSettings(page);
+        const menu = page.locator(
+            '.code-settings-anchor .dropdown-menu-content-container'
+        );
+        const width = async () => (await menu.boundingBox())!.width;
+        const before = await width();
+        const select = entryPointSelect(page);
+        await select.locator('.selected-value').click();
+        await select.locator('li', { hasText: long }).click();
+        await expect.poll(() => server.entryPoint).toBe(long);
+        await expect(select.locator('.selected-value')).toHaveText(long);
+
+        expect(await width()).toBe(before);
+        const column = (await page.locator('.editor-container').boundingBox())!;
+        expect((await menu.boundingBox())!.x).toBeGreaterThanOrEqual(column.x);
+    });
+
+    test('a whole document is not offered to be included while it loads', async ({
+        page,
+    }) => {
+        await serveProject(page, {
+            files: { ...FILES, 'article.tex': DOCUMENT },
+            segments: ['\\input{chapter.tex}'],
+        });
+        await openProject(page);
+        await openManager(page);
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        await page.route('**/stored/article.tex', async (route) => {
+            await held;
+            await route.fallback();
+        });
+        await treeRow(page, 'article.tex').click();
+        await expect(fileTitle(page)).toHaveText('article.tex');
+        await expect(
+            page.locator('.text-file-editor-body .ide-loading-spinner')
+        ).toBeVisible();
+        await expect(note(page)).toHaveCount(0);
+
+        release();
+        await expect(note(page)).toContainText('whole document');
+        await expect(
+            note(page).getByRole('button', { name: 'Include' })
+        ).toHaveCount(0);
+    });
+
+    test('what is typed in the chat is not cut off by the closed file', async ({
+        page,
+    }) => {
+        await serveProject(page, { entryPoint: 'thesis.tex', files: FILES });
+        await openProject(page);
+        await openManager(page);
+        await treeRow(page, 'chapter.tex').click();
+        await expect(fileTitle(page)).toHaveText('chapter.tex');
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        await page.route('**/file/upload**', async (route) => {
+            await held;
+            await route.fallback();
+        });
+        await page.locator('.text-file-editor-panel .cm-content').click();
+        await page.keyboard.type('правка');
+        await closeButton(page).click();
+
+        const chat = page.locator('.agent-chat__input .cm-content');
+        await chat.click();
+        // латиницей: кириллицу Playwright вставляет мимо фокуса
+        await page.keyboard.type('Add an ');
+        release();
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        await page.keyboard.type('introduction');
+        await expect(chat).toHaveText('Add an introduction');
+    });
+
+    test('a project that did not open has no bar of the previous one', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+        });
+        const second = '33333333-3333-4333-8333-333333333333';
+        await page.route('**/api/v4/public/project/all**', (route) =>
+            route.fulfill({
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    projects: [
+                        { projectId: PROJECT_ID, title: 'Диплом' },
+                        { projectId: second, title: 'Второй' },
+                    ].map((project) => ({
+                        ...project,
+                        userId: 1,
+                        projectType: 'latex',
+                        lastModified: '2026-12-24T10:00:00Z',
+                        creationTime: '2026-12-24T10:00:00Z',
+                    })),
+                }),
+            })
+        );
+        await page.route(`**/project/${second}/get`, (route) =>
+            route.fulfill({ status: 500, body: '' })
+        );
+        const row = (title: string) =>
+            page.locator('tr').filter({ hasText: title });
+
+        await page.goto('/projects');
+        await row('Диплом').click();
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        await page.goBack();
+        await row('Второй').click();
+        await expect(page.locator('.ide-loading-caption')).toBeVisible();
+        // на экране была бы полоса прежнего проекта, и её кнопка меняла бы его
+        await expect(note(page)).toHaveCount(0);
+        expect(server.entryPoint).toBe('thesis.tex');
     });
 
     test('the code of a file looks like the code of a segment', async ({
@@ -476,7 +638,25 @@ test.describe('desktop', () => {
             page,
             'article.tex is a whole document. Build the PDF from it?'
         );
-        await offer.getByRole('button', { name: 'Make main' }).click();
+        const button = offer.getByRole('button', { name: 'Make main' });
+        await expect(button).toBeEnabled();
+
+        // проект взял агент: кнопка ждёт, а не закрывает вопрос впустую
+        const look = async (running: boolean) => {
+            await page.unroute('**/agent/status**');
+            await page.route('**/agent/status**', (route) =>
+                route.fulfill({ json: { running } })
+            );
+            await page.evaluate(() =>
+                document.dispatchEvent(new Event('visibilitychange'))
+            );
+        };
+        await look(true);
+        await expect(button).toBeDisabled();
+        await look(false);
+        await expect(button).toBeEnabled({ timeout: 15_000 });
+
+        await button.click();
         await expect.poll(() => server.entryPoint).toBe('article.tex');
         await expect(offer).toHaveCount(0);
         await expect(mainMark(page, 'article.tex')).toBeVisible();
@@ -488,7 +668,6 @@ test.describe('desktop', () => {
         const server = await serveProject(page, { files: {} });
         await page.goto('/projects/new');
         await page.locator('.new-project__name input').fill('Diploma');
-        await page.getByRole('button', { name: /^Classic LaTeX/ }).click();
         await page.getByRole('button', { name: 'Create project' }).click();
 
         await expect(fileTitle(page)).toHaveText('main.tex');
@@ -596,6 +775,34 @@ test.describe('desktop', () => {
             'Open the file',
         ]);
     });
+
+    test('a reader sees the name of the file and can close it in a narrow column', async ({
+        page,
+    }) => {
+        await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+            viewer: 'reader',
+            language: 'ru',
+        });
+        await openProject(page);
+        await openManager(page);
+        for (const width of [1100, 1280, 1440]) {
+            await page.setViewportSize({ width, height: 850 });
+            await treeRow(page, 'chapter.tex').click();
+            await expect(fileTitle(page)).toHaveText('chapter.tex');
+            const title = (await fileTitle(page).boundingBox())!;
+            expect(title.width).toBeGreaterThan(50);
+            await expect(
+                page
+                    .locator('.editor-container')
+                    .getByRole('button', { name: 'Клонировать' })
+            ).toBeInViewport({ ratio: 1 });
+            // нажатие проходит, только если крестик ничем не закрыт
+            await closeButton(page).click({ timeout: 3000 });
+            await expect(fileTitle(page)).toHaveText('thesis.tex');
+        }
+    });
 });
 
 test.describe('phone', () => {
@@ -635,6 +842,41 @@ test.describe('phone', () => {
         await show(page, 'Editor');
         await expect(fileTitle(page)).toHaveText('thesis.tex');
     });
+
+    for (const [name, opened] of [
+        ['program.json', '.editor-container .segments-container'],
+        ['fig.svg', '.image-file-preview-image'],
+    ] as const) {
+        test(`${name} opens at the first press after the main file was closed`, async ({
+            page,
+        }) => {
+            await serveProject(page, {
+                entryPoint: 'thesis.tex',
+                files: FILES,
+            });
+            await openProject(page);
+            // «Файлы» через переключатель ещё не открывали
+            await show(page, 'Editor');
+            await closeButton(page).click();
+            await treeRow(page, name).click();
+            await expect(page.locator(opened)).toBeVisible();
+            await expect(fileTitle(page).getByText('thesis.tex')).toHaveCount(
+                0
+            );
+
+            // и после другого файла, открытого с пустого экрана
+            await closeButton(page).click();
+            await expect(fileTitle(page)).toHaveText('thesis.tex');
+            await closeButton(page).click();
+            await treeRow(page, 'chapter.tex').click();
+            await expect(fileTitle(page)).toHaveText('chapter.tex');
+            await show(page, 'Files');
+            await treeRow(page, name).click();
+            await expect(page.locator(opened)).toBeVisible();
+            await page.waitForTimeout(300);
+            await expect(page.locator(opened)).toBeVisible();
+        });
+    }
 
     test('a long name leaves the buttons on the screen', async ({ page }) => {
         const name = `${'very-long-name-'.repeat(5)}.tex`;

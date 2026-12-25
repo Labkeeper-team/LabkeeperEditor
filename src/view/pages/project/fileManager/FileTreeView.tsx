@@ -46,6 +46,7 @@ import {
 import { canBeMainFile } from '../../../../viewModel/utils/entryPoint.ts';
 import { baseNameEnd } from '../../../../viewModel/utils/fileName.ts';
 import { SegmentsRow } from './SegmentsRow.tsx';
+import { useOpenSegments } from '../../../hooks/useOpenSegments.ts';
 import { MainFileMark } from './MainFileMark.tsx';
 import { MakeMainMenuItem } from './MakeMainMenuItem.tsx';
 
@@ -968,6 +969,7 @@ export const FileTreeView = (props: {
         setRenamingFilePath(path);
     }, []);
 
+    const openSegments = useOpenSegments();
     const toolbarDisabled =
         renamingFilePath !== null || creatingFolderIn !== null;
 
@@ -1035,6 +1037,18 @@ export const FileTreeView = (props: {
                     >
                         + {dictionary.filemanager.create_folder}
                     </button>
+                    {/* GH-401: без строки program.json к сегментам не попасть, а
+                        графики и вычисления для главного файла делают они */}
+                    {props.showSegmentsRow ? null : (
+                        <button
+                            type="button"
+                            className="file-tree-toolbar-button"
+                            onClick={openSegments}
+                            disabled={toolbarDisabled}
+                        >
+                            + {dictionary.entry_point.add_segment}
+                        </button>
+                    )}
                 </div>
             ) : null}
             <div className="file-tree-scroll">
