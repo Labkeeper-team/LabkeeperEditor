@@ -1,4 +1,3 @@
-import { MAKE_MAIN_TOAST_ID } from '../../../viewModel/operation/FileManagerService.ts';
 import { PROJECT_ID } from '../common.ts';
 import {
     answer,
@@ -171,7 +170,7 @@ describe('offer to build from the uploaded document', () => {
             source
         );
         await flush();
-        return context.repository.toastAction(MAKE_MAIN_TOAST_ID);
+        return context.notice();
     };
 
     test('one whole document is offered, the button makes it the main file', async () => {
@@ -190,9 +189,38 @@ describe('offer to build from the uploaded document', () => {
             'article.tex'
         );
         // вопрос решён, сообщение убрано
-        expect(
-            context.repository.toastAction(MAKE_MAIN_TOAST_ID)
-        ).toBeUndefined();
+        expect(context.notice()).toBeUndefined();
+    });
+
+    // прежний вопрос висел, а о новом файле не спрашивали
+    test('the next document replaces the offer about the previous one', async () => {
+        const context = openedProject();
+        await upload(context, [file('a.tex', DOCUMENT)]);
+        const [[firstId]] = context.repository.shownToastActions();
+        const action = await upload(context, [file('b.tex', DOCUMENT)]);
+
+        expect(context.toasts()).toEqual(
+            ['a.tex', 'b.tex'].map((name) =>
+                context.texts.upload_offer.replace('{file}', name)
+            )
+        );
+        // с прежним id новое сообщение не появилось бы, пока старое исчезает
+        const [[secondId]] = context.repository.shownToastActions();
+        expect(secondId).not.toBe(firstId);
+        action?.onClick();
+        await flush();
+        expect(context.entryPoint()).toBe('b.tex');
+    });
+
+    test('the offer goes away with the project and waits while the agent works', async () => {
+        const context = openedProject();
+        const action = await upload(context, [file('a.tex', DOCUMENT)]);
+        // пока проект держит агент, кнопка недоступна, а не молчит
+        expect(action?.editsProject).toBe(true);
+
+        context.server.project = projectWith(null, { projectId: 'second' });
+        await context.projectsPageService.onRowClickedInProjectsList('second');
+        expect(context.notice()).toBeUndefined();
     });
 
     test('there is no offer when it is out of place', async () => {

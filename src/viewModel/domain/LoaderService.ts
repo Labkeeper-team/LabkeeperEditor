@@ -36,10 +36,57 @@ export class LoaderService {
     /** GH-401: номер последнего запроса списка файлов: ответ на прежний его не затирает */
     private filesRequest = 0;
     private lastFilesRequest: Promise<void> = Promise.resolve();
+    /** Чем кончилась последняя загрузка списка */
+    private filesOutcome: 'ok' | 'error' | 'forbidden' = 'ok';
+    private onFilesLoaded: (() => void) | null = null;
+
+    /**
+     * GH-401: главный файл открывается, как только пришёл список, кто бы его ни
+     * запросил. Иначе после сбоя список приходил, а на месте файла оставался
+     * индикатор
+     */
+    setOnFilesLoaded = (onFilesLoaded: () => void) => {
+        this.onFilesLoaded = onFilesLoaded;
+    };
 
     loadFiles = (projectId: string): Promise<void> => {
+        // GH-401: сборка или загрузка файла закончилась в проекте, из которого
+        // уже ушли: список открытого проекта она не трогает
+        if (
+            this.repository.projectViewModelRepository.project()?.projectId !==
+            projectId
+        ) {
+            return Promise.resolve();
+        }
         this.lastFilesRequest = this.requestFiles(projectId);
         return this.lastFilesRequest;
+    };
+
+    /** GH-401: проект закрыт: его список не нужен, и тот, что ещё едет, тоже */
+    forgetFiles = (): void => {
+        this.filesRequest += 1;
+        this.lastFilesRequest = Promise.resolve();
+        this.filesOutcome = 'ok';
+        this.repository.projectViewModelRepository.setFiles([]);
+        this.repository.ideViewModelRepository.setGetFilesRequestState(
+            'unknown'
+        );
+    };
+
+    /**
+     * Действие с файлом не удалось, а список на это время показывал загрузку.
+     * GH-401: список, который и до того не загрузился, загруженным не
+     * становится: на месте главного файла индикатор крутился бы вечно
+     */
+    restoreFilesState = (): void => {
+        this.repository.ideViewModelRepository.setGetFilesRequestState(
+            this.filesOutcome
+        );
+    };
+
+    private finishFiles = (outcome: 'ok' | 'error' | 'forbidden'): void => {
+        this.filesOutcome = outcome;
+        this.restoreFilesState();
     };
 
     private requestFiles = async (projectId: string): Promise<void> => {
@@ -66,23 +113,16 @@ export class LoaderService {
             this.repository.projectViewModelRepository.setFiles(
                 result.body.files
             );
-            this.repository.ideViewModelRepository.setGetFilesRequestState(
-                'ok'
-            );
+            this.finishFiles('ok');
+            this.onFilesLoaded?.();
         } else if (result.isUnauth) {
             this.repository.toast(
                 this.repository.dictionary.filemanager.errors.sessionExpired,
                 'error'
             );
             this.ideService.resetEditor();
-        } else if (result.isForbidden) {
-            this.repository.ideViewModelRepository.setGetFilesRequestState(
-                'forbidden'
-            );
         } else {
-            this.repository.ideViewModelRepository.setGetFilesRequestState(
-                'error'
-            );
+            this.finishFiles(result.isForbidden ? 'forbidden' : 'error');
         }
     };
 

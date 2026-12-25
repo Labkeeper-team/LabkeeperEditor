@@ -2,7 +2,7 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import { controller } from '../../../../../main.tsx';
 import { WarningIcon } from '../../../../icons';
-import { AppDispatch } from '../../../../store';
+import { AppDispatch, StorageState } from '../../../../store';
 import {
     selectCanEditProject,
     selectMainFile,
@@ -20,7 +20,15 @@ export const SegmentsNote = () => {
     const mainFile = useSelector(selectMainFile);
     const canEdit = useSelector(selectCanEditProject);
 
-    if (!mainFile) {
+    // проект загружается или не открылся, а в состоянии ещё прежний: полоса
+    // была бы о нём, и кнопка меняла бы его
+    const projectShown = useSelector(
+        ({ ide }: StorageState) =>
+            ide.getProjectRequestState === 'ok' ||
+            ide.getProjectRequestState === 'unknown'
+    );
+
+    if (!mainFile || !projectShown) {
         return null;
     }
     return (

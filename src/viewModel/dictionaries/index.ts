@@ -118,6 +118,8 @@ export interface Translations {
     entry_point: {
         label: string;
         segments: string;
+        /** Вход к сегментам, когда их ещё нет и строка program.json скрыта */
+        add_segment: string;
         main_icon: string;
         make_main: string;
         segments_note: string;
@@ -148,13 +150,11 @@ export interface Translations {
     tex_entry_note: {
         /** GH-319: файл целый документ, \input его не подключит */
         full_document: string;
-        full_document_conflict: string;
-        /** GH-343: в файле один \documentclass без \begin{document}, переносить нечего */
+        /** GH-343: в файле один \documentclass без \begin{document} */
         full_document_preamble: string;
         /** GH-401: файл не .tex, главным его не сделать */
         full_document_not_tex: string;
-        move: string;
-        move_hint: string;
+        full_document_not_tex_preamble: string;
         /** {input}: строка \input с путём файла */
         not_included: string;
         include: string;

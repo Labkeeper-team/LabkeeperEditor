@@ -97,6 +97,7 @@ export const zh: Translations = {
     entry_point: {
         label: '入口文件',
         segments: '片段 (program.json)',
+        add_segment: '添加片段',
         main_icon: '主文件：PDF 由它生成',
         make_main: '设为主文件',
         segments_note: 'PDF 由 {file} 生成，片段中的文字不会进入 PDF',
@@ -129,16 +130,13 @@ export const zh: Translations = {
     },
     tex_entry_note: {
         full_document:
-            'PDF 由片段生成，而此文件是带有自己导言区的完整文档：无法用 {input} 引入。请将它设为主文件，或移入片段。',
-        full_document_conflict:
-            'PDF 由片段生成，而此文件是带有自己导言区的完整文档：无法用 {input} 引入。请将它设为主文件。它不能整体移入：片段中已有自己的 {begin}，因此只移入需要的内容：宏包和命令放入导言区，正文放在 {begin} 之后。',
+            'PDF 由片段生成，而此文件是带有自己导言区的完整文档：无法用 {input} 引入。请将它设为主文件。',
         full_document_preamble:
-            '此文件有 {class}，但没有 {begin}：这是没有正文的导言区，无法用 {input} 引入。请补充正文并将它设为主文件，或把需要的宏包和命令移到片段上方的“LaTeX 文首”卡片中。',
+            '此文件有 {class}，但没有 {begin}：这是没有正文的导言区，无法用 {input} 引入。请补充正文并将它设为主文件。',
         full_document_not_tex:
-            'PDF 由片段生成，而此文件是带有自己导言区的完整文档：无法用 {input} 引入。只有 .tex 文件才能设为主文件：请重命名此文件，或将它移入片段。',
-        move: '\u79FB\u5165\u7247\u6BB5',
-        move_hint:
-            '\u5BFC\u8A00\u533A\u6210\u4E3A\u7B2C\u4E00\u4E2A\u7247\u6BB5\uFF0C\u6B63\u6587\u6210\u4E3A\u7B2C\u4E8C\u4E2A\uFF0C{input} \u884C\u5C06\u88AB\u5220\u9664',
+            'PDF 由片段生成，而此文件是带有自己导言区的完整文档：无法用 {input} 引入。只有 .tex 文件才能设为主文件：请重命名此文件。',
+        full_document_not_tex_preamble:
+            '此文件有 {class}，但没有 {begin}：这是没有正文的导言区，无法用 {input} 引入。只有 .tex 文件才能设为主文件：请补充正文并重命名此文件。',
         not_included:
             'PDF 由片段生成，而片段没有引入此文件。在片段中写入 {input} 即可把它加入文档。',
         include: '引入',
@@ -192,7 +190,7 @@ export const zh: Translations = {
             '由片段组成的文档：可以结合 Markdown 和 LaTeX，并在文档中插入计算',
         type_latex_classic: '经典 LaTeX',
         type_latex_classic_hint:
-            '文档位于 main.tex 文件中，没有片段。PDF 直接由该文件生成',
+            '普通的 LaTeX 项目：您在 main.tex 中编写代码，并自行管理导言区。可以添加其他 .tex 文件、图片和样式',
         type_markdown: 'Markdown',
         type_markdown_hint:
             '\u7247\u6BB5\u4F1A\u8F6C\u6362\u4E3A Markdown \u5E76\u76F4\u63A5\u5728\u6D4F\u89C8\u5668\u4E2D\u6E32\u67D3\u3002\u901F\u5EA6\u5FEB\uFF0C\u4F46\u590D\u6742\u7684 LaTeX \u6548\u679C\u4F1A\u6709\u6240\u7B80\u5316',
@@ -343,7 +341,7 @@ export const zh: Translations = {
         full_document_input:
             '\u6587\u4EF6 {file} \u662F\u5E26\u6709\u81EA\u5DF1\u5BFC\u8A00\u533A\u7684\u5B8C\u6574\u6587\u6863\uFF08{place}\uFF09\uFF0C\u65E0\u6CD5\u901A\u8FC7 \\input \u5F15\u5165\uFF1A\u670D\u52A1\u5668\u4F1A\u7528\u81EA\u5DF1\u7684\u5BFC\u8A00\u533A\u5305\u88F9\u7247\u6BB5\u3002\u8BF7\u628A\u5B83\u8BBE\u4E3A\u9879\u76EE\u4E3B\u6587\u4EF6\uFF0C\u6216\u53EA\u628A \\begin{document} \u548C \\end{document} \u4E4B\u95F4\u7684\u6B63\u6587\u79FB\u5230\u7247\u6BB5\u4E2D\u3002',
         empty_document:
-            '\u7247\u6BB5\u4E3A\u7A7A\uFF0CPDF \u5C06\u662F\u7A7A\u767D\u7684\uFF1A\u6587\u4EF6 {file} \u53EA\u6709\u88AB\u5F15\u5165\u540E\u624D\u4F1A\u8FDB\u5165\u6587\u6863\u3002\u6253\u5F00\u6587\u4EF6\uFF1A\u5728\u6587\u4EF6\u4E0A\u65B9\u53EF\u4EE5\u628A\u5B83\u5F15\u5165\u7247\u6BB5\uFF0C\u6216\u628A\u5176\u4E2D\u7684\u6B63\u6587\u79FB\u5230\u7247\u6BB5\u4E2D\u3002',
+            '片段为空，PDF 将是空白的：文件 {file} 只有被引入后才会进入文档。打开文件：在文件上方可以把它引入片段，或将它设为主文件。',
         fix_open_file: '\u6253\u5F00 {file}',
         unicode_character_unknown:
             '\u6309\u94AE\u4E0D\u8BA4\u8BC6\u5B57\u7B26 {unknown}\uFF0C\u4F1A\u4FDD\u7559\u5B83\u4EEC\uFF1A\u8BF7\u624B\u52A8\u66FF\u6362\uFF0C\u6216\u7528 XeLaTeX \u7F16\u8BD1\u6587\u6863\u3002',

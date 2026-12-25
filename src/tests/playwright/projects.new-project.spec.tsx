@@ -185,9 +185,19 @@ test('пустой проект создаётся с выбранным тип�
 }) => {
     const calls = await openNewProject(page);
 
-    await expect(typeButton(page, 'Hybrid LaTeX')).toHaveAttribute(
+    // первым и выбранным стоит обычный LaTeX
+    await expect(
+        page
+            .locator('.new-project__types')
+            .first()
+            .locator('.new-project__type-name')
+    ).toHaveText(['Classic LaTeX', 'Hybrid LaTeX', 'Markdown']);
+    await expect(typeButton(page, 'Classic LaTeX')).toHaveAttribute(
         'aria-pressed',
         'true'
+    );
+    await expect(typeButton(page, 'Classic LaTeX')).toContainText(
+        'you write the code in main.tex'
     );
     await expect(typeButton(page, 'Markdown')).toContainText(
         'render right in the browser'
@@ -212,6 +222,7 @@ const compilerButton = (page: Page, compiler: 'pdflatex' | 'xelatex') =>
 
 test('пустой LaTeX-проект создаётся с выбранным XeLaTeX', async ({ page }) => {
     const calls = await openNewProject(page);
+    await typeButton(page, 'Hybrid LaTeX').click();
 
     await expect(compilerButton(page, 'pdflatex')).toHaveAttribute(
         'aria-pressed',
@@ -466,6 +477,7 @@ test('нажатие до ответа user-info всё равно создаё�
         releaseUser = resolve;
     });
     const calls = await openNewProject(page, { holdUserInfo: userHeld });
+    await typeButton(page, 'Hybrid LaTeX').click();
 
     await page.getByRole('textbox').fill('Отчёт');
     await page.getByRole('button', { name: 'Create project' }).click();

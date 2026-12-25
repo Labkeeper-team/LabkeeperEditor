@@ -44,6 +44,15 @@ export const Editor = () => {
             return;
         }
         const container = containerRef.current;
+        // пока файл сохранялся, человек перешёл в чат: ввод там не прерываем
+        const focused = document.activeElement;
+        if (
+            focused &&
+            focused !== document.body &&
+            !container?.contains(focused)
+        ) {
+            return;
+        }
         const target =
             container?.querySelector<HTMLElement>('[data-segments-row]') ??
             container;

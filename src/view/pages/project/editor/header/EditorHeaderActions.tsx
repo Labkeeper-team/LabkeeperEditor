@@ -12,7 +12,11 @@ export const EditorHeaderActions = ({ children }: PropsWithChildren) => {
     return (
         <div className="text-file-editor-header-actions">
             {children}
-            {isReadonly ? <CloneProjectButton /> : <ProjectSettingsMenu />}
+            {isReadonly ? (
+                <CloneProjectButton compact />
+            ) : (
+                <ProjectSettingsMenu />
+            )}
             <EditorCloseButton />
         </div>
     );

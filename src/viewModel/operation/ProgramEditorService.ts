@@ -34,13 +34,7 @@ import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
 import { isBrokenUpload } from '../utils/uploadErrors.ts';
 import { segmentCreateEvent, trackEvent } from '../utils/observerContext.ts';
 import { createRateLimiter } from '../utils/rateLimit.ts';
-import {
-    segmentsEndDocument,
-    segmentsHaveOwnDocument,
-    splitTexDocument,
-    texIncludeLine,
-    texIncludeLinesOf,
-} from '../utils/texEntryPoint.ts';
+import { texIncludeLine } from '../utils/texEntryPoint.ts';
 import {
     bodyStartIfInPreamble,
     insertOnOwnLine,
@@ -1413,61 +1407,6 @@ export class ProgramEditorService {
             line
         );
         await this.onSegmentTextEdited(target, inserted.text, inserted.cursor);
-    };
-
-    /**
-     * GH-319: открытый файл .tex целый документ, и \input его не подключит.
-     * Кнопка над ним переносит документ в сегменты: преамбула с
-     * \begin{document} встаёт первым сегментом, текст вторым, а \end{document}
-     * в конец, если его там нет. Строки, которые подключали этот файл,
-     * убираются. Своя преамбула в сегментах уже есть: переносить некуда
-     */
-    moveTexDocumentToSegments = async (filePath: string) => {
-        const ide = this.repository.ideViewModelRepository;
-        if (
-            this.repository.projectViewModelRepository.projectIsReadonly() ||
-            ide.activeTextFile() !== filePath ||
-            this.editingLock.rejectEdit()
-        ) {
-            return;
-        }
-        const parts = splitTexDocument(ide.textFileContent());
-        const segments = this.programService.getCurrentProgram().segments;
-        if (!parts || segmentsHaveOwnDocument(segments)) {
-            return;
-        }
-        const includes = new Set(texIncludeLinesOf(filePath));
-        let removedIncludes = 0;
-        for (const [index, segment] of segments.entries()) {
-            if (segment.type !== 'latex') {
-                continue;
-            }
-            const lines = segment.text.split('\n');
-            const kept = lines.filter((line) => !includes.has(line.trim()));
-            if (kept.length !== lines.length) {
-                removedIncludes += lines.length - kept.length;
-                await this.onSegmentTextEdited(index, kept.join('\n'));
-            }
-        }
-        const hasEnd = segmentsEndDocument(
-            this.programService.getCurrentProgram().segments
-        );
-        await this.addLatexBoundarySegment(parts.preamble, 'start');
-        if (parts.body) {
-            await this.onSegmentAddedViaDivider('latex', 0, 'tex_document');
-            await this.onSegmentTextEdited(1, parts.body);
-        }
-        if (!hasEnd) {
-            await this.addLatexBoundarySegment(this.documentEnd(), 'end');
-        }
-        this.track(Events.EVENT_TEX_DOCUMENT_MOVED_TO_SEGMENTS, {
-            preamble_lines: parts.preamble.split('\n').length,
-            body_lines: parts.body ? parts.body.split('\n').length : 0,
-            removed_includes: removedIncludes,
-            added_end: !hasEnd,
-        });
-        // документ теперь в сегментах, их и показываем
-        await this.textFileEditorService.openSegments();
     };
 
     onFocusSegment = async (segmentIndex: number) => {

@@ -43,7 +43,7 @@ import './style.scss';
  */
 type NewProjectKind = ProjectType | 'latex_file';
 
-const PROJECT_KINDS: NewProjectKind[] = ['latex', 'latex_file', 'markdown'];
+const PROJECT_KINDS: NewProjectKind[] = ['latex_file', 'latex', 'markdown'];
 const LATEX_COMPILERS: LatexCompiler[] = ['pdflatex', 'xelatex'];
 
 /** Архив со стрелкой наверх: проект приходит из файла */
@@ -114,7 +114,7 @@ export const NewProjectPage = () => {
     const [name, setName] = useState('');
     // имя, подставленное из шаблона или архива, меняется вместе с ними, а введённое остаётся
     const [nameFromSource, setNameFromSource] = useState(false);
-    const [kind, setKind] = useState<NewProjectKind>('latex');
+    const [kind, setKind] = useState<NewProjectKind>('latex_file');
     const projectType: ProjectType = kind === 'markdown' ? 'markdown' : 'latex';
     const [latexCompiler, setLatexCompiler] =
         useState<LatexCompiler>('pdflatex');

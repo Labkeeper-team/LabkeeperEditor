@@ -1,20 +1,14 @@
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 
-import { controller } from '../../../../main.tsx';
 import { SEGMENTS_FILE_NAME } from '../../../../model/domain.ts';
 import { DropdownMenu } from '../../../components/dropdownMenu';
-import { useIsMobile } from '../../../hooks/useMobile';
+import { useOpenSegments } from '../../../hooks/useOpenSegments.ts';
 import { FileIcon } from '../../../icons';
-import { AppDispatch, StorageState } from '../../../store';
+import { StorageState } from '../../../store';
 import {
-    selectEditorScreen,
     selectMainFile,
     useIsProjectReadonly,
 } from '../../../store/selectors/program.ts';
-import {
-    setMobileView,
-    setShoFileManager,
-} from '../../../store/slices/settings';
 import { MainFileMark } from './MainFileMark.tsx';
 import { MakeMainMenuItem } from './MakeMainMenuItem.tsx';
 
@@ -23,27 +17,12 @@ import { MakeMainMenuItem } from './MakeMainMenuItem.tsx';
  * нельзя скачать, удалить или переименовать, а нажатие открывает сегменты
  */
 export const SegmentsRow = () => {
-    const dispatch = useDispatch<AppDispatch>();
-    const isMobile = useIsMobile();
     const isReadonly = useSelector(useIsProjectReadonly);
     const isLatex = useSelector(
         (state: StorageState) => state.project.mode === 'latex'
     );
     const hasMainFile = useSelector(selectMainFile) !== null;
-    const nothingOpen = useSelector(
-        (state: StorageState) => selectEditorScreen(state) === 'none'
-    );
-
-    const open = () => {
-        // менеджер, стоявший на месте редактора, сужается до обычной колонки
-        if (nothingOpen) {
-            dispatch(setShoFileManager(true));
-        }
-        dispatch(controller.onSegmentsOpenedRequest());
-        if (isMobile) {
-            dispatch(setMobileView('editor'));
-        }
-    };
+    const open = useOpenSegments();
 
     return (
         <div

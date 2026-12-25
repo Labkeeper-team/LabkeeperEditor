@@ -39,9 +39,6 @@ import { isBrokenUpload } from '../utils/uploadErrors.ts';
 import { withKeptExtension } from '../utils/fileName.ts';
 import type { ProjectPageService } from './ProjectPageService.ts';
 
-/** GH-401: предложение сделать загруженный документ главным файлом */
-export const MAKE_MAIN_TOAST_ID = 'make-main-file';
-
 /** Как файл попал в проект: выбор в окне, бросок или вставка из буфера (GH-244) */
 export type FileUploadMethod = 'picker' | 'drop' | 'paste';
 
@@ -185,7 +182,6 @@ export class FileManagerService {
             return;
         }
         await this.loaderService.loadFiles(project.projectId);
-        await this.textFileEditorService.openMainScreenIfUntouched();
     };
 
     onCrossButtonInFileManagerClicked = () => {
@@ -361,11 +357,19 @@ export class FileManagerService {
                 const formData = new FormData();
                 formData.append('file', file);
 
-                const result = await this.rpi.uploadFileRequest(
-                    formData,
-                    project.projectId,
-                    name
-                );
+                const upload = () =>
+                    this.rpi.uploadFileRequest(
+                        formData,
+                        project.projectId,
+                        name
+                    );
+                const result = replaces
+                    ? await this.textFileEditorService.holdSavesWhile(
+                          project.projectId,
+                          name,
+                          upload
+                      )
+                    : await upload();
                 if (result.code === 413) {
                     this.fileService.rejectTooBig(file);
                 }
@@ -423,7 +427,11 @@ export class FileManagerService {
                 // открытый в редакторе файл заменили: на экране должен быть новый текст
                 const active =
                     this.repository.ideViewModelRepository.activeTextFile();
-                if (active && replaced.includes(active)) {
+                if (
+                    active &&
+                    replaced.includes(active) &&
+                    this.isOpenProject(project.projectId)
+                ) {
                     await this.textFileEditorService.reloadActiveTextFileAfterAgent();
                 }
                 if (!source) {
@@ -476,23 +484,19 @@ export class FileManagerService {
             return;
         }
         const texts = this.repository.dictionary.entry_point;
-        this.repository.toast(
+        this.entryPoint.showNotice(
             texts.upload_offer.replace('{file}', () => documents[0]),
-            'info',
             {
-                id: MAKE_MAIN_TOAST_ID,
-                sticky: true,
-                action: {
-                    label: texts.make_main,
-                    onClick: () => {
-                        // вопрос мог провисеть, пока открывали другой проект
-                        if (projects.project()?.projectId === projectId) {
-                            void this.projectPageService?.onEntryPointSelected(
-                                documents[0],
-                                'upload_offer'
-                            );
-                        }
-                    },
+                label: texts.make_main,
+                editsProject: true,
+                onClick: () => {
+                    // вопрос мог провисеть, пока открывали другой проект
+                    if (projects.project()?.projectId === projectId) {
+                        void this.projectPageService?.onEntryPointSelected(
+                            documents[0],
+                            'upload_offer'
+                        );
+                    }
                 },
             }
         );
@@ -884,9 +888,10 @@ export class FileManagerService {
         this.repository.ideViewModelRepository.setGetFilesRequestState(
             'loading'
         );
-        const result = await this.rpi.deleteFolderRequest(
+        const result = await this.textFileEditorService.holdSavesWhile(
+            project.projectId,
             folderPath,
-            project.projectId
+            () => this.rpi.deleteFolderRequest(folderPath, project.projectId)
         );
         if (
             this.repository.projectViewModelRepository.project()?.projectId !==
@@ -949,8 +954,27 @@ export class FileManagerService {
     };
 
     private restoreFilesReadyState = () => {
-        this.repository.ideViewModelRepository.setGetFilesRequestState('ok');
+        this.loaderService.restoreFilesState();
     };
+
+    private isOpenProject = (projectId: string): boolean =>
+        this.repository.projectViewModelRepository.project()?.projectId ===
+        projectId;
+
+    /** Пока файл удалялся, могли открыть другой проект, а файл с таким именем есть и в нём */
+    private closeDeleted = (fileName: string, projectId: string): void => {
+        if (this.isOpenProject(projectId)) {
+            this.textFileEditorService.onOpenFileDeleted(fileName);
+        }
+    };
+
+    /** 423: проект держит сохранение программы или прогон агента */
+    private deleteFile = (fileName: string, projectId: string) =>
+        this.textFileEditorService.holdSavesWhile(projectId, fileName, () =>
+            retryWhileLocked(() =>
+                this.rpi.deleteFileRequest(fileName, projectId)
+            )
+        );
 
     onDeleteFile = async (fileName: string) => {
         if (this.editingLock.rejectEdit()) {
@@ -971,10 +995,7 @@ export class FileManagerService {
         this.repository.ideViewModelRepository.setGetFilesRequestState(
             'loading'
         );
-        // 423: проект держит сохранение программы или прогон агента
-        const result = await retryWhileLocked(() =>
-            this.rpi.deleteFileRequest(fileName, project.projectId)
-        );
+        const result = await this.deleteFile(fileName, project.projectId);
         if (result.isUnauth) {
             this.repository.toast(
                 this.repository.dictionary.filemanager.errors.sessionExpired,
@@ -992,7 +1013,7 @@ export class FileManagerService {
                 });
             }
             // сразу: таймер автосохранения загрузил бы удалённый файл обратно
-            this.textFileEditorService.onOpenFileDeleted(fileName);
+            this.closeDeleted(fileName, project.projectId);
             await this.refreshAfterDelete(project.projectId);
         } else if (result.code === HTTP_CONFLICT) {
             this.restoreFilesReadyState();
@@ -1037,9 +1058,9 @@ export class FileManagerService {
         let failed = false;
         let conflict = false;
         for (const file of files) {
-            // 423: проект держит сохранение программы или прогон агента
-            const result = await retryWhileLocked(() =>
-                this.rpi.deleteFileRequest(file.fileName, project.projectId)
+            const result = await this.deleteFile(
+                file.fileName,
+                project.projectId
             );
             if (result.code === HTTP_LOCKED) {
                 // часть файлов могла уже удалиться: список берём с сервера
@@ -1075,7 +1096,7 @@ export class FileManagerService {
             }
             if (result.isOk) {
                 deleted++;
-                this.textFileEditorService.onOpenFileDeleted(file.fileName);
+                this.closeDeleted(file.fileName, project.projectId);
             } else if (result.code === HTTP_CONFLICT) {
                 conflict = true;
             } else {
@@ -1122,7 +1143,6 @@ export class FileManagerService {
     private refreshAfterDelete = async (projectId: string): Promise<void> => {
         await this.entryPoint.refresh();
         await this.loaderService.loadFiles(projectId);
-        await this.textFileEditorService.openMainScreenIfUntouched();
     };
 
     private renameFilePath = async (oldName: string, newName: string) => {

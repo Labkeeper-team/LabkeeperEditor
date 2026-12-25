@@ -134,6 +134,7 @@ export function setupContext(
             entryPointService
         );
     resetService.addBeforeProjectReset(textFileEditorService.forgetProject);
+    loaderService.setOnFilesLoaded(textFileEditorService.onFilesLoaded);
     const hunkService = new HunkService(
         repository,
         rpi,
