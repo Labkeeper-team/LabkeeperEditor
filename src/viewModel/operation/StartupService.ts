@@ -633,8 +633,7 @@ export class StartupService {
                 this.repository.projectViewModelRepository.setPdfUri(undefined);
                 this.repository.ideViewModelRepository.setPdfUpdated(0);
             }
-            // GH-401: пока проект открывался, в прежнем могли перечитать его список
-            this.loader.forgetFiles();
+            this.textFileEditorService?.enterProject(project.projectId);
             this.repository.projectViewModelRepository.setProject(project);
             this.repository.projectViewModelRepository.setReadOnly(
                 userInfo.id !== (result.body as Project).userId
@@ -681,7 +680,7 @@ export class StartupService {
                 this.useBuiltPdfFileIfNoLastPdf(project);
                 // GH-401: правки файл не ждут: он грузится из хранилища и может долго
                 const mainScreen =
-                    this.textFileEditorService?.openProjectScreen();
+                    this.textFileEditorService?.openMainScreenIfUntouched();
                 if (
                     !this.repository.projectViewModelRepository.projectIsReadonly()
                 ) {
@@ -706,11 +705,22 @@ export class StartupService {
             }
             return;
         }
-        if (!result.isOk) {
+        const projects = this.repository.projectViewModelRepository;
+        // GH-401: тот же проект не ответил, но он цел в памяти, а в нём может
+        // быть файл, который не удалось сохранить
+        if (projects.project()?.projectId === id) {
             this.repository.ideViewModelRepository.setGetProjectRequestState(
-                'error'
+                'ok'
             );
+            await this.returnToPreviousProject(
+                projects.projectIsReadonly(),
+                isCurrent
+            );
+            return;
         }
+        this.repository.ideViewModelRepository.setGetProjectRequestState(
+            'error'
+        );
     }
 
     /**
@@ -795,9 +805,9 @@ export class StartupService {
     }
 
     /**
-     * GH-401: проект по умолчанию не открылся, и на экране остаётся прежний.
-     * Файл и список у него уже сброшены: загружаем заново, иначе на месте
-     * главного файла вечный индикатор
+     * GH-401: проект не открылся, и на экране остаётся прежний. Файл и список у
+     * него уже сброшены: загружаем заново, иначе на месте главного файла вечный
+     * индикатор
      */
     private async returnToPreviousProject(
         readonly: boolean,
@@ -806,12 +816,14 @@ export class StartupService {
         const projects = this.repository.projectViewModelRepository;
         const previous = projects.project();
         if (!previous) {
+            this.textFileEditorService?.forgetProject();
             return;
         }
+        this.textFileEditorService?.enterProject(previous.projectId);
         projects.setReadOnly(readonly);
         await this.loader.loadFiles(previous.projectId);
         if (isCurrent()) {
-            await this.textFileEditorService?.openProjectScreen();
+            await this.textFileEditorService?.openMainScreenIfUntouched();
         }
     }
 
@@ -865,7 +877,7 @@ export class StartupService {
                     );
                     this.repository.ideViewModelRepository.setPdfUpdated(0);
                 }
-                this.loader.forgetFiles();
+                this.textFileEditorService?.enterProject(project.projectId);
                 this.repository.projectViewModelRepository.setProject(project);
                 this.repository.projectViewModelRepository.setProjectType(
                     project.projectType
@@ -911,7 +923,7 @@ export class StartupService {
                     }
                 }
                 const mainScreen =
-                    this.textFileEditorService?.openProjectScreen();
+                    this.textFileEditorService?.openMainScreenIfUntouched();
                 if (
                     !this.repository.projectViewModelRepository.projectIsReadonly()
                 ) {
@@ -948,6 +960,8 @@ export class StartupService {
                 );
             }
             this.setEditorLocation(Routes.ProjectDefault);
+            // у гостя проекта на сервере нет, и ждать больше нечего
+            this.textFileEditorService?.forgetProject();
             this.programService.setNewProgram(program);
             if (this.hasExampleProgram(query)) {
                 // пример заменил программу гостя: её правки и история больше ни к чему

@@ -821,6 +821,9 @@ export class FileManagerService {
         }
         if (result.isOk) {
             this.track(Events.EVENT_FOLDER_RENAMED);
+            if (!this.isOpenProject(project.projectId)) {
+                return;
+            }
             this.saveRenamedReferences({
                 from: oldPath,
                 to: normalizedNewPath,
@@ -1189,6 +1192,11 @@ export class FileManagerService {
             this.track(Events.EVENT_FILE_RENAMED, {
                 ext: fileExtension(newName),
             });
+            // пока сервер отвечал, открыли другой проект: в нём файл с прежним
+            // именем свой, и ссылки на него тоже
+            if (!this.isOpenProject(project.projectId)) {
+                return;
+            }
             this.saveRenamedReferences({
                 from: oldName,
                 to: newName,

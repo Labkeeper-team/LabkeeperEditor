@@ -136,6 +136,8 @@ import {
 import { createElement } from 'react';
 import { downloadFile } from '../utils/downloadFile.ts';
 import { ToastWithAction } from '../components/toastWithAction';
+import { MOBILE_BREAKPOINT } from '../hooks/useMobile';
+import { layoutViewportWidth } from '../utils/viewportSize';
 import {
     setProjects,
     setTemplates,
@@ -178,7 +180,7 @@ import { setUser } from './slices/user';
 import { setScrollEditorToBottom } from './slices/callback';
 import { getSegmentsViewportAnchor } from '../pages/project/editor/ide/segments/ideSegmentEditorView.ts';
 import { dictionary } from '../../viewModel/dictionaries';
-import { toast, TypeOptions } from 'react-toastify';
+import { Id, toast, TypeOptions } from 'react-toastify';
 import {
     CloneRequestState,
     BillingPricingRequestState,
@@ -229,6 +231,13 @@ export type AppThunk<R = void> = ThunkAction<
     unknown,
     AnyAction
 >;
+
+/**
+ * Сообщения с id, которые сейчас на экране. Библиотека помнит id, пока
+ * сообщение исчезает, и новое с тем же id молча пропало бы, поэтому ей id не
+ * отдаём, а дубли отсеиваем сами
+ */
+const shownToasts = new Map<string, Id>();
 
 export const createViewModelStateFromStore = (
     store: EnhancedStore
@@ -666,9 +675,13 @@ export const createViewModelStateFromStore = (
             type: TypeOptions,
             options?: ToastPlacement
         ) => {
-            const action = options?.action;
+            const id = options?.id;
             // одинаковый id не даёт второй копии, пока первая на экране
-            toast(
+            if (id && shownToasts.has(id)) {
+                return;
+            }
+            const action = options?.action;
+            const toastId = toast(
                 action
                     ? ({ closeToast }) =>
                           createElement(ToastWithAction, {
@@ -683,14 +696,36 @@ export const createViewModelStateFromStore = (
                     : message,
                 {
                     type,
-                    toastId: options?.id,
-                    ...(options?.sticky ? { autoClose: false } : {}),
+                    onClose: () => {
+                        if (id && shownToasts.get(id) === toastId) {
+                            shownToasts.delete(id);
+                        }
+                    },
+                    ...(options?.sticky
+                        ? {
+                              autoClose: false,
+                              // само не исчезнет, а сверху на телефоне закрыло
+                              // бы «Назад», переключатель экранов и шапку файла
+                              ...(layoutViewportWidth() <= MOBILE_BREAKPOINT
+                                  ? { position: 'bottom-center' as const }
+                                  : {}),
+                          }
+                        : {}),
                     // иначе щелчок по кнопке закрыл бы сообщение раньше, чем она сработает
                     ...(action ? { closeOnClick: false } : {}),
                 }
             );
+            if (id) {
+                shownToasts.set(id, toastId);
+            }
         },
-        dismissToast: (id) => toast.dismiss(id),
+        dismissToast: (id) => {
+            const toastId = shownToasts.get(id);
+            if (toastId !== undefined) {
+                shownToasts.delete(id);
+                toast.dismiss(toastId);
+            }
+        },
         downloadFile,
         scrollEditorToBottom: () =>
             store.dispatch(setScrollEditorToBottom(true)),

@@ -196,7 +196,6 @@ describe('offer to build from the uploaded document', () => {
     test('the next document replaces the offer about the previous one', async () => {
         const context = openedProject();
         await upload(context, [file('a.tex', DOCUMENT)]);
-        const [[firstId]] = context.repository.shownToastActions();
         const action = await upload(context, [file('b.tex', DOCUMENT)]);
 
         expect(context.toasts()).toEqual(
@@ -204,9 +203,6 @@ describe('offer to build from the uploaded document', () => {
                 context.texts.upload_offer.replace('{file}', name)
             )
         );
-        // с прежним id новое сообщение не появилось бы, пока старое исчезает
-        const [[secondId]] = context.repository.shownToastActions();
-        expect(secondId).not.toBe(firstId);
         action?.onClick();
         await flush();
         expect(context.entryPoint()).toBe('b.tex');

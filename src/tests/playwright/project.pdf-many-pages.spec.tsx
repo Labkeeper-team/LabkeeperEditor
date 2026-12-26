@@ -703,6 +703,25 @@ test('pages follow the width of the column and keep the reading place', async ({
     expect(downloads).toBe(loaded);
 });
 
+// GH-420: каждая смена ширины раскладывала заново текст всех страниц, и на
+// длинном документе редактор подвисал на секунды
+test('the text far from the screen is found but not laid out', async ({
+    page,
+}) => {
+    await openLongPdf(page);
+    const laidOut = (pageNumber: number) =>
+        page
+            .locator(`[data-pdf-page="${pageNumber - 1}"] .textLayer span`)
+            .filter({ hasText: `Page ${pageNumber}` })
+            .evaluate((node) =>
+                node.checkVisibility({ contentVisibilityAuto: true })
+            );
+    await expect.poll(() => laidOut(1), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => laidOut(FAR_PAGE), { timeout: 20_000 }).toBe(false);
+    await showPage(page, FAR_PAGE);
+    await expect.poll(() => laidOut(FAR_PAGE)).toBe(true);
+});
+
 // GH-420: холст больше предела браузера остаётся белым без ошибки
 test('a huge sheet after a tiny first page is drawn', async ({ page }) => {
     await openPdf(

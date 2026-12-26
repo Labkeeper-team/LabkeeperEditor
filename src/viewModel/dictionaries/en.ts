@@ -1265,7 +1265,7 @@ export const en: Translations = {
         title: 'Quota exceeded',
         operations: {
             save_program:
-                'The document is not saved: it exceeds a quota, so the PDF gets the last saved version.',
+                'The document is not saved: it exceeds a quota. The PDF cannot be built until the document is saved.',
             save_file: 'The file is not saved in the project.',
             create_project: 'The project is not created.',
             clone_project: 'The copy of the project is not created.',

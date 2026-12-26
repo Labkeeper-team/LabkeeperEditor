@@ -130,6 +130,18 @@ const fitPage = (wrapper: HTMLElement, viewport: pdfjs.PageViewport) => {
     );
 };
 
+/** Столько места справа от страницы занимает полоса прокрутки, см. App.scss */
+const SCROLLBAR_PX = 8;
+
+/**
+ * Ширина страницы в колонке. От того, поместилась ли страница без прокрутки,
+ * она не зависит: иначе полоса сужала бы страницу, от этого пропадала, и
+ * страница дёргалась бы без остановки
+ */
+const pageWidthIn = (container: HTMLElement): number =>
+    container.offsetWidth -
+    Math.max(SCROLLBAR_PX, container.offsetWidth - container.clientWidth);
+
 /** GH-381: страница документа: место на экране есть всегда, холст только у экрана */
 type PageSlot = {
     page: pdfjs.PDFPageProxy;
@@ -824,9 +836,7 @@ export const PdfResultViewer = () => {
                     return;
                 }
 
-                const scrollbarWidth = 8;
-                const containerWidth =
-                    (container.clientWidth ?? 0) - scrollbarWidth;
+                const containerWidth = pageWidthIn(container);
 
                 // на скрытой вкладке ширина нулевая, масштаб вышел бы отрицательным
                 if (containerWidth <= 0) {
@@ -877,6 +887,9 @@ export const PdfResultViewer = () => {
                     wrapper.style.background = '#fff';
                     wrapper.style.borderRadius = '4px';
                     wrapper.style.boxShadow = '0 1px 4px rgba(0,0,0,0.1)';
+                    // текст страниц вдали от экрана браузер не раскладывает: на
+                    // длинном PDF каждая смена ширины колонки занимала секунды
+                    wrapper.style.contentVisibility = 'auto';
                     fitPage(wrapper, viewport);
                     container.appendChild(wrapper);
                     // высота известна сразу: по ней встают отметки правок, строки текста придут с отрисовкой
@@ -1147,7 +1160,7 @@ export const PdfResultViewer = () => {
                  * страницы, рисовать заново надо только холсты
                  */
                 resizePagesRef.current = () => {
-                    const width = container.clientWidth - scrollbarWidth;
+                    const width = pageWidthIn(container);
                     const nextScale = width / unscaledViewport.width;
                     if (width <= 0 || Math.abs(nextScale / scale - 1) < 0.001) {
                         return;
@@ -1350,7 +1363,9 @@ export const PdfResultViewer = () => {
                         onMouseLeave={handlePdfMouseLeave}
                         className="pdf-result-scroll"
                         style={{
-                            overflow: 'auto',
+                            overflowX: 'auto',
+                            // место под полосу есть всегда, см. pageWidthIn
+                            overflowY: 'scroll',
                             height: '100%',
                             width: '100%',
                             flex: 1,

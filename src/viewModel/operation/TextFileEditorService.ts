@@ -103,7 +103,11 @@ export class TextFileEditorService {
     private fileSession = 0;
     /** Растёт с каждым переходом: пока файл сохранялся, могли уйти дальше */
     private navigation = 0;
-    /** GH-401: прежний проект закрыт, а новый ещё не открылся: открывать в нём нечего */
+    /**
+     * GH-401: из проекта ушли, а новый ещё не пришёл. В хранилище до ответа
+     * сервера лежит прежний, и открывать в нём уже нечего: набранное в таком
+     * файле пропало бы вместе с ним
+     */
     private projectClosed = false;
     /** Основной экран, который открывается сам, и номер перехода, с которого он начал */
     private mainScreenOpening: {
@@ -226,20 +230,11 @@ export class TextFileEditorService {
         }
     };
 
-    /** Новый проект на экране: открывается его основной экран */
-    openProjectScreen = (): Promise<void> => {
-        this.projectClosed = false;
-        return this.openMainScreenIfUntouched();
-    };
-
     /**
-     * Пришёл список файлов, при открытии проекта или позже. Если человек сам
+     * Проект открылся или пришёл список его файлов. Если человек сам
      * открыл файл или сегменты или всё закрыл, поверх ничего не открываем
      */
     openMainScreenIfUntouched = async (): Promise<void> => {
-        if (this.projectClosed) {
-            return;
-        }
         const running = this.mainScreenOpening;
         if (running?.navigation === this.navigation) {
             await running.promise;
@@ -418,20 +413,46 @@ export class TextFileEditorService {
             .find((file) => projectFilePathsMatch(file.fileName, path));
 
     /**
-     * GH-401: открытый проект меняется. Сначала файл прежнего проекта
-     * дописывается, потом сбрасывается: иначе он оставался на экране, и первая
-     * правка записывала его в новый проект
+     * GH-401: открытый проект меняется. С этой минуты в прежнем ничего не
+     * открывается, а его файл дописывается и уходит с экрана. Не сохранился:
+     * текст ждёт, пока не станет ясно, какой проект откроется (enterProject)
      */
     leaveProject = async (): Promise<void> => {
-        if (!(await this.saveBeforeLeaving())) {
-            this.reportSaveFailure();
+        this.projectClosed = true;
+        await this.saveBeforeLeaving();
+        if (!this.hasUnsavedText()) {
+            this.clearScreen();
+            return;
         }
-        this.forgetProject();
+        // о квоте, размере и истёкшей сессии уже сказано отдельно
+        if (
+            this.lastSaveUnexplained ||
+            this.lastSaveLocked ||
+            !this.canFlush()
+        ) {
+            this.sayFileNotSaved();
+        }
+    };
+
+    /**
+     * Проект пришёл с сервера, зовётся вместе с setProject. Тот же проект, а
+     * файл в нём так и не сохранился: он остаётся на экране с набранным текстом
+     */
+    enterProject = (projectId: string): void => {
+        if (this.fileProjectId !== projectId || !this.hasUnsavedText()) {
+            this.clearScreen();
+        }
+        this.projectClosed = false;
     };
 
     /** Сброс без сохранения: проекта больше нет или сессия кончилась */
     forgetProject = (): void => {
-        this.projectClosed = true;
+        this.clearScreen();
+        this.projectClosed = false;
+    };
+
+    /** От прежнего проекта на экране ничего не остаётся */
+    private clearScreen = (): void => {
         this.navigation += 1;
         // место в сегментах прежнего проекта к новому не относится
         this.segmentPlace = null;
@@ -513,10 +534,13 @@ export class TextFileEditorService {
 
     /**
      * Уводит с открытого файла, не решая, что покажется вместо него. false:
-     * файл не сохранился и остаётся открытым или, пока он сохранялся, человек
-     * ушёл дальше сам
+     * файл не сохранился и остаётся открытым, пока он сохранялся, человек
+     * ушёл дальше сам или проект уже закрыт
      */
     private leaveOpenFile = async (): Promise<boolean> => {
+        if (this.projectClosed) {
+            return false;
+        }
         const navigation = ++this.navigation;
         if (!this.ide.activeTextFile()) {
             return true;
@@ -610,7 +634,7 @@ export class TextFileEditorService {
         fileName: string,
         options?: OpenTextFileOptions
     ) => {
-        if (!isTextFilePath(fileName)) {
+        if (!isTextFilePath(fileName) || this.projectClosed) {
             return;
         }
         if (!options?.silent && !options?.auto) {
@@ -853,15 +877,17 @@ export class TextFileEditorService {
      * а проект под замком освободится сам
      */
     private reportSaveFailure = (): void => {
-        if (!this.lastSaveUnexplained) {
-            return;
+        if (this.lastSaveUnexplained) {
+            this.sayFileNotSaved();
         }
+    };
+
+    private sayFileNotSaved = (): void =>
         this.repository.toast(
             this.repository.dictionary.filemanager.errors.file_not_saved,
             'error',
             { id: FILE_NOT_SAVED_TOAST_ID }
         );
-    };
     private lastSaveUnexplained = false;
     /** Последнее сохранение не прошло, потому что проект занят: сборкой или другой вкладкой */
     private lastSaveLocked = false;
@@ -1092,16 +1118,19 @@ export class TextFileEditorService {
         if (!accepted) {
             return 'failed';
         }
-        // GH-400: незагруженный файл не сохраняется, и ждать тут нечего: на
-        // сервере его прежний текст, с ним и работают сборка, экспорт и агент
-        return this.ide.activeTextFile() !== null &&
-            this.ide.loadTextFileRequestState() === 'ok' &&
-            this.canSaveTextFile() &&
-            this.ide.textFileChangeRevision() !==
-                this.ide.savedTextFileRevision()
-            ? 'changed'
-            : 'saved';
+        return this.hasUnsavedText() ? 'changed' : 'saved';
     };
+
+    /**
+     * На экране текст, которого нет на сервере. GH-400: незагруженный файл не
+     * сохраняется, и ждать тут нечего: на сервере его прежний текст, с ним и
+     * работают сборка, экспорт и агент
+     */
+    private hasUnsavedText = (): boolean =>
+        this.ide.activeTextFile() !== null &&
+        this.ide.loadTextFileRequestState() === 'ok' &&
+        this.canSaveTextFile() &&
+        this.ide.textFileChangeRevision() !== this.ide.savedTextFileRevision();
 
     /** false, если последнее сохранение сервер не принял */
     private flushSaveRequests = async (): Promise<boolean> => {

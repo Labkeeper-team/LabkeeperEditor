@@ -29,10 +29,15 @@ export class ResetService {
     /**
      * GH-401: открывается другой проект или уходим из этого. Проект запрашивают
      * список, «В редактор», вход и копия, и ответ, который обогнали, на экран
-     * не попадает
+     * не попадает. Вместе с ним заканчивается и его загрузка на экране: иначе
+     * индикатор крутился бы на месте проекта, который открыли вместо него
      */
     beginOpening(): number {
         this.openings += 1;
+        const ide = this.repository.ideViewModelRepository;
+        if (ide.getProjectRequestState() === 'loading') {
+            ide.setGetProjectRequestState('unknown');
+        }
         return this.openings;
     }
 

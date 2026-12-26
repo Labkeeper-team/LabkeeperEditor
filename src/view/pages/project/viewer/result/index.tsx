@@ -85,11 +85,20 @@ export const Result = () => {
         save();
     };
 
-    /** GH-421: «Собрать и сохранить». Не собралось: сохранять нечего, об этом скажет панель ошибок или сообщение */
+    /**
+     * GH-421: «Собрать и сохранить». Не собралось: сохранять нечего, об этом
+     * скажет панель ошибок или сообщение. Набранное, пока шла сборка, не мешает:
+     * просили сохранить то, что было на экране при нажатии
+     */
     const buildAndSave = async () => {
+        const asked = store.getState();
         await dispatch(controller.onRunButtonPressedRequest('save_pdf'));
         const state = store.getState();
-        if (selectPdfIsOutdated(state)) {
+        if (
+            state.ide.builtDocumentRevision < asked.ide.documentRevision ||
+            state.project.project?.projectId !==
+                asked.project.project?.projectId
+        ) {
             return;
         }
         if (state.project.compileErrorResult?.errors.length) {
