@@ -435,14 +435,19 @@ export class TextFileEditorService {
     };
 
     /**
-     * Проект пришёл с сервера, зовётся вместе с setProject. Тот же проект, а
-     * файл в нём так и не сохранился: он остаётся на экране с набранным текстом
+     * Проект на экране, зовётся вместе с setProject. Тот же проект, а файл в
+     * нём так и не сохранился: он остаётся на экране с набранным текстом
      */
     enterProject = (projectId: string): void => {
         if (this.fileProjectId !== projectId || !this.hasUnsavedText()) {
             this.clearScreen();
         }
         this.projectClosed = false;
+        // загрузка и ошибка были о проекте, который открывали до этого. unknown
+        // остаётся: с ok гостя после входа с телефона уводило бы на PDF
+        if (this.ide.getProjectRequestState() !== 'unknown') {
+            this.ide.setGetProjectRequestState('ok');
+        }
     };
 
     /** Сброс без сохранения: проекта больше нет или сессия кончилась */
@@ -1126,10 +1131,9 @@ export class TextFileEditorService {
      * сохраняется, и ждать тут нечего: на сервере его прежний текст, с ним и
      * работают сборка, экспорт и агент
      */
-    private hasUnsavedText = (): boolean =>
+    hasUnsavedText = (): boolean =>
         this.ide.activeTextFile() !== null &&
         this.ide.loadTextFileRequestState() === 'ok' &&
-        this.canSaveTextFile() &&
         this.ide.textFileChangeRevision() !== this.ide.savedTextFileRevision();
 
     /** false, если последнее сохранение сервер не принял */

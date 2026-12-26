@@ -460,6 +460,36 @@ describe('text that could not be saved', () => {
     });
 });
 
+describe('a project that does not answer when it is opened again', () => {
+    test.each([
+        ['5xx, segments', answer(500, {}), null],
+        ['5xx, a saved main file', answer(500, {}), 'thesis.tex'],
+        [
+            'a broken connection, segments',
+            { ...answer(0, {}), isNetworkError: true },
+            null,
+        ],
+    ])(
+        'its old copy is not left for editing: %s',
+        async (_name, failure, entryPoint) => {
+            const context = openedProject({ entryPoint });
+            const { textFileEditorService: editor, ide } = context;
+            await editor.openMainScreen();
+            context.rpi.getProjectRequest = jest.fn(
+                async () => failure
+            ) as never;
+
+            await context.startupService.openProjectById(user, PROJECT_ID);
+
+            // в другой вкладке проект могли изменить: первая же правка старой
+            // копии затёрла бы новую версию
+            expect(ide.getProjectRequestState()).toBe('error');
+            expect(editor.screen()).toBe('segments');
+            expect(ide.activeTextFile()).toBeNull();
+        }
+    );
+});
+
 describe('the screen while a project is changed', () => {
     test('a guest who has no project on the server opens the segments', async () => {
         const context = openedProject({ authenticated: false });
@@ -609,6 +639,160 @@ describe('the default project does not open', () => {
             expect(context.projects.projectIsReadonly()).toBe(true);
         }
     );
+});
+
+describe('the error of a project that did not open', () => {
+    const failures: [string, Answer][] = [
+        ['404', answer(404, {})],
+        ['403', answer(403, {})],
+        ['5xx', answer(500, {})],
+    ];
+    const missing = '99999999-9999-4999-8999-999999999999';
+
+    /** Проект missing не открылся: на экране его ошибка, в памяти прежний */
+    async function afterFailure(
+        failure: Answer,
+        options: Parameters<typeof openedProject>[0] = {}
+    ) {
+        const context = openedProject({ entryPoint: 'thesis.tex', ...options });
+        await context.textFileEditorService.openMainScreen();
+        const requested = context.rpi.getProjectRequest;
+        context.rpi.getProjectRequest = jest.fn((id: string) =>
+            id === missing ? Promise.resolve(failure) : requested(id)
+        ) as never;
+        const fail = () =>
+            context.startupService.openProjectById(user, missing);
+        const openDefault = (response: Answer) => {
+            context.rpi.getDefaultProjectRequest = jest.fn(
+                async () => response
+            ) as never;
+            return context.startupService.openEditorAfterSpaNavigation();
+        };
+        return { ...context, fail, openDefault };
+    }
+
+    test.each(failures)(
+        '%s is not left over the default project',
+        async (_name, failure) => {
+            const context = await afterFailure(failure);
+            const { textFileEditorService: editor, ide } = context;
+            await context.fail();
+            await context.openDefault(
+                answer(200, projectWith('thesis.tex', { projectId: 'default' }))
+            );
+            expect(ide.getProjectRequestState()).toBe('ok');
+            expect(editor.screen()).toBe('file');
+            expect(ide.activeTextFile()).toBe('thesis.tex');
+            expect(context.projects.projectIsReadonly()).toBe(false);
+
+            await editor.onTextFileOpened('chapter.tex');
+            expect(editor.screen()).toBe('file');
+            expect(ide.activeTextFile()).toBe('chapter.tex');
+        }
+    );
+
+    test.each(failures)(
+        '%s is not left over a copy',
+        async (_name, failure) => {
+            const context = await afterFailure(failure);
+            await context.fail();
+            context.rpi.cloneProjectRequest = jest.fn(async () =>
+                answer(200, projectWith('thesis.tex', { projectId: 'copy' }))
+            ) as never;
+            await context.projectPageService.onCloneProject();
+            expect(context.textFileEditorService.screen()).toBe('file');
+        }
+    );
+
+    test.each(failures)(
+        '%s is not left over the document of a guest',
+        async (_name, failure) => {
+            const context = openedProject({ authenticated: false });
+            context.projects.setProject(undefined);
+            context.rpi.getProjectRequest = jest.fn(
+                async () => failure
+            ) as never;
+            await context.startupService.openProjectById(
+                { ...user, isAuthenticated: false },
+                missing
+            );
+            await context.startupService.openEditorAfterSpaNavigation();
+            expect(context.ide.getProjectRequestState()).toBe('unknown');
+            expect(context.projects.projectIsReadonly()).toBe(false);
+        }
+    );
+
+    // как при первом входе: с ok телефон после входа уводил бы гостя на PDF
+    test('the default project opened first keeps the chosen screen', async () => {
+        const context = await afterFailure(answer(404, {}));
+        context.ide.setGetProjectRequestState('unknown');
+        await context.openDefault(answer(200, projectWith('thesis.tex')));
+        expect(context.ide.getProjectRequestState()).toBe('unknown');
+        expect(context.textFileEditorService.screen()).toBe('file');
+    });
+
+    test.each(failures)(
+        '%s stays when the default project does not open either',
+        async (_name, failure) => {
+            const context = await afterFailure(failure);
+            await context.fail();
+            const state = context.ide.getProjectRequestState();
+            const readonly = context.projects.projectIsReadonly();
+            await context.openDefault(answer(500, {}));
+            // адрес того проекта, что не открылся: файлы прежнего под ним чужие
+            expect(context.ide.getProjectRequestState()).toBe(state);
+            expect(context.projects.projectIsReadonly()).toBe(readonly);
+            expect(names(context)).toEqual([]);
+            expect(context.ide.activeTextFile()).toBeNull();
+        }
+    );
+
+    describe('with text that could not be saved in the previous one', () => {
+        beforeEach(() => {
+            jest.useFakeTimers();
+        });
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        async function typedBeforeFailure(failure: Answer) {
+            const context = await afterFailure(failure);
+            context.rpi.uploadFileRequest = jest.fn(async () =>
+                answer(500, {})
+            ) as never;
+            context.textFileEditorService.onTextFileContentChanged('набранное');
+            const settled = async (opening: Promise<void>) => {
+                await jest.advanceTimersByTimeAsync(60_000);
+                await opening;
+            };
+            await settled(context.fail());
+            return { ...context, settled };
+        }
+
+        test.each(failures)(
+            '%s gives way to that text when the default project does not open',
+            async (_name, failure) => {
+                const context = await typedBeforeFailure(failure);
+                await context.settled(context.openDefault(answer(500, {})));
+                expect(context.ide.textFileContent()).toBe('набранное');
+                expect(context.textFileEditorService.screen()).toBe('file');
+                expect(context.projects.projectIsReadonly()).toBe(false);
+            }
+        );
+
+        test.each(failures)(
+            '%s gives way to that text when its project is opened again',
+            async (_name, failure) => {
+                const context = await typedBeforeFailure(failure);
+                await context.settled(
+                    context.startupService.openProjectById(user, PROJECT_ID)
+                );
+                expect(context.ide.textFileContent()).toBe('набранное');
+                expect(context.textFileEditorService.screen()).toBe('file');
+                expect(context.projects.projectIsReadonly()).toBe(false);
+            }
+        );
+    });
 });
 
 describe('the main file opens as soon as the list of files comes', () => {

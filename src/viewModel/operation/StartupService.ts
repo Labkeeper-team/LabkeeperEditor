@@ -33,6 +33,7 @@ import { trackEvent } from '../utils/observerContext.ts';
 import { AGENT_MODE_SUFFIX } from '../utils/agentModePath.ts';
 import type { Language } from '../dictionaries';
 import { resetAgentRunMode } from '../utils/agentRunMode.ts';
+import { isProjectShown } from '../utils/editorScreen.ts';
 
 /** Server error code for a Yandex ID account without any email */
 export const OAUTH_NO_EMAIL_ERROR = 'oauth_no_email';
@@ -665,9 +666,6 @@ export class StartupService {
             this.repository.projectViewModelRepository.setPdfUri(
                 project.lastPdf
             );
-            this.repository.ideViewModelRepository.setGetProjectRequestState(
-                'ok'
-            );
             const agentWaitsForFiles = this.pdfMayComeWithFiles(userInfo);
             if (!agentWaitsForFiles) {
                 this.showAgentIfNeverCompiled(project);
@@ -705,17 +703,15 @@ export class StartupService {
             }
             return;
         }
-        const projects = this.repository.projectViewModelRepository;
-        // GH-401: тот же проект не ответил, но он цел в памяти, а в нём может
-        // быть файл, который не удалось сохранить
-        if (projects.project()?.projectId === id) {
-            this.repository.ideViewModelRepository.setGetProjectRequestState(
-                'ok'
-            );
-            await this.returnToPreviousProject(
-                projects.projectIsReadonly(),
-                isCurrent
-            );
+        // GH-401: тот же проект не ответил. Копия из памяти остаётся на экране,
+        // только если в ней файл, который не удалось сохранить: проект могли
+        // изменить в другой вкладке, и правка старой копии затёрла бы новую версию
+        if (
+            this.repository.projectViewModelRepository.project()?.projectId ===
+                id &&
+            this.textFileEditorService?.hasUnsavedText()
+        ) {
+            await this.returnToPreviousProject(userInfo, isCurrent);
             return;
         }
         this.repository.ideViewModelRepository.setGetProjectRequestState(
@@ -810,7 +806,7 @@ export class StartupService {
      * индикатор
      */
     private async returnToPreviousProject(
-        readonly: boolean,
+        userInfo: UserInfo,
         isCurrent: () => boolean
     ): Promise<void> {
         const projects = this.repository.projectViewModelRepository;
@@ -820,7 +816,8 @@ export class StartupService {
             return;
         }
         this.textFileEditorService?.enterProject(previous.projectId);
-        projects.setReadOnly(readonly);
+        // у проекта, который не открылся, признак был свой
+        projects.setReadOnly(userInfo.id !== previous.userId);
         await this.loader.loadFiles(previous.projectId);
         if (isCurrent()) {
             await this.textFileEditorService?.openMainScreenIfUntouched();
@@ -839,9 +836,6 @@ export class StartupService {
         if (!isCurrent()) {
             return;
         }
-        const wasReadonly =
-            this.repository.projectViewModelRepository.projectIsReadonly();
-        this.repository.projectViewModelRepository.setReadOnly(false);
         if (query.exampleProgram && (open === 'latex' || open === 'markdown')) {
             this.repository.projectViewModelRepository.setProjectType(open);
         }
@@ -879,6 +873,7 @@ export class StartupService {
                 }
                 this.textFileEditorService?.enterProject(project.projectId);
                 this.repository.projectViewModelRepository.setProject(project);
+                this.repository.projectViewModelRepository.setReadOnly(false);
                 this.repository.projectViewModelRepository.setProjectType(
                     project.projectType
                 );
@@ -945,8 +940,17 @@ export class StartupService {
                     'error'
                 );
                 this.ideService.resetEditor();
-            } else if (!result.isOk) {
-                await this.returnToPreviousProject(wasReadonly, isCurrent);
+            } else if (
+                !result.isOk &&
+                // GH-401: на экране ошибка проекта, который не открылся.
+                // Прежний под его адресом нужен, только если в нём осталось
+                // несохранённое
+                (isProjectShown(
+                    this.repository.ideViewModelRepository.getProjectRequestState()
+                ) ||
+                    this.textFileEditorService?.hasUnsavedText())
+            ) {
+                await this.returnToPreviousProject(userInfo, isCurrent);
             }
         } else {
             if (open === 'latex') {
@@ -960,8 +964,13 @@ export class StartupService {
                 );
             }
             this.setEditorLocation(Routes.ProjectDefault);
-            // у гостя проекта на сервере нет, и ждать больше нечего
+            // у гостя проекта на сервере нет, и ждать больше нечего. Ошибка
+            // проекта, который он открывал до этого, к его документу не относится
             this.textFileEditorService?.forgetProject();
+            this.repository.projectViewModelRepository.setReadOnly(false);
+            this.repository.ideViewModelRepository.setGetProjectRequestState(
+                'unknown'
+            );
             this.programService.setNewProgram(program);
             if (this.hasExampleProgram(query)) {
                 // пример заменил программу гостя: её правки и история больше ни к чему
