@@ -152,6 +152,44 @@ test.describe('на компьютере', () => {
         await expect(warning(page)).toHaveCount(0);
     });
 
+    // сборка прошла, а PDF молча не скачивался
+    test('набранное во время «собрать и сохранить» скачиванию не мешает', async ({
+        page,
+    }) => {
+        await openProject(page, false);
+        await page.locator('.run-button').click();
+        await expect(saveButton(page)).toBeEnabled();
+        const code = page.locator('#ide-segment-0 .cm-content');
+        await code.click();
+        await page.keyboard.type('x');
+        let release = () => {};
+        const released = new Promise<void>((resolve) => (release = resolve));
+        await page.route(
+            `**/public/project/${uuid}/compile/pdf**`,
+            async (route) => {
+                await released;
+                await route.fulfill({ json: { pdfUri: '/files/next.pdf' } });
+            }
+        );
+        await saveButton(page).click();
+        const built = page.waitForRequest('**/compile/pdf**');
+        const download = page.waitForEvent('download');
+        await warning(page)
+            .getByRole('button', { name: 'Build and save' })
+            .click();
+        await built;
+        await code.click();
+        await page.keyboard.type('y');
+        release();
+        expect((await download).suggestedFilename()).toBe('result.pdf');
+        // набранное в этот PDF не попало, и следующее сохранение об этом скажет
+        await expect(saveButton(page)).toBeEnabled();
+        await saveButton(page).click();
+        await expect(warning(page)).toContainText(
+            'The document has changed since the last build'
+        );
+    });
+
     // GH-407: обрыв связи проходил молча, и кнопку жали снова и снова
     test('скачивание, которое не удалось, объясняется, а кнопка ждёт конца', async ({
         page,

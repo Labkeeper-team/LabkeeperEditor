@@ -88,8 +88,14 @@ export const FileManager = ({ fill = false }: { fill?: boolean }) => {
         setFilesLoadedOnce(false);
     }
 
+    const projectIsLoading = useSelector(
+        (s: StorageState) => s.ide.getProjectRequestState === 'loading'
+    );
+
+    // GH-401: пока проект едет, списка ещё нет, а не «файлов нет»
     const showInitialLoader =
-        getFilesRequestState === 'loading' && !filesLoadedOnce;
+        projectIsLoading ||
+        (getFilesRequestState === 'loading' && !filesLoadedOnce);
     const showRefreshLoader =
         getFilesRequestState === 'loading' && filesLoadedOnce;
 
@@ -130,6 +136,7 @@ export const FileManager = ({ fill = false }: { fill?: boolean }) => {
             <div className="manager-body">
                 {/* в дереве своя строка сегментов, эта на время без него */}
                 {showSegmentsRow &&
+                !projectIsLoading &&
                 (showInitialLoader ||
                     getFilesRequestState === 'error' ||
                     getFilesRequestState === 'forbidden') ? (

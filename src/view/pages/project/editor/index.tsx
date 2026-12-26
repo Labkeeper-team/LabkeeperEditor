@@ -28,6 +28,23 @@ const PANELS: Record<EditorScreen, ComponentType> = {
     sign_in: MainFilePlaceholder,
 };
 
+/**
+ * Фокус на контейнер, который сам его не принимает. С постоянным tabindex он
+ * забирал бы фокус у списка сегментов при любом щелчке мимо поля, и клавиши
+ * прокрутки переставали бы работать
+ */
+const focusOnce = (container: HTMLElement): void => {
+    container.tabIndex = -1;
+    container.focus({ preventScroll: true });
+    const release = () => {
+        container.removeAttribute('tabindex');
+        container.removeEventListener('blur', release);
+        container.removeEventListener('mousedown', release, true);
+    };
+    container.addEventListener('blur', release);
+    container.addEventListener('mousedown', release, true);
+};
+
 export const Editor = () => {
     const screen = useSelector(selectEditorScreen);
     const focusRequest = useSelector(
@@ -53,16 +70,19 @@ export const Editor = () => {
         ) {
             return;
         }
-        const target =
-            container?.querySelector<HTMLElement>('[data-segments-row]') ??
-            container;
-        target?.focus({ preventScroll: true });
+        const target = container?.querySelector<HTMLElement>(
+            '[data-segments-row]'
+        );
+        if (target) {
+            target.focus({ preventScroll: true });
+        } else if (container) {
+            focusOnce(container);
+        }
     }, [focusRequest]);
 
     return (
         <div
             ref={containerRef}
-            tabIndex={-1}
             className={classNames('editor-container', {
                 'editor-container--text-file': screen === 'file',
             })}

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
     closeButton,
     DOCUMENT,
@@ -353,6 +353,166 @@ test.describe('desktop', () => {
         // на экране была бы полоса прежнего проекта, и её кнопка меняла бы его
         await expect(note(page)).toHaveCount(0);
         expect(server.entryPoint).toBe('thesis.tex');
+    });
+
+    /** Список из двух проектов. Второй сервер отдаёт, только когда его отпустят */
+    async function withSecondProject(page: Page) {
+        const second = '33333333-3333-4333-8333-333333333333';
+        const listed = (projectId: string, title: string) => ({
+            projectId,
+            title,
+            userId: 1,
+            isPublic: false,
+            projectType: 'latex',
+            lastModified: '2026-12-24T10:00:00Z',
+            creationTime: '2026-12-24T10:00:00Z',
+        });
+        await page.route('**/api/v4/public/project/all**', (route) =>
+            route.fulfill({
+                json: {
+                    projects: [
+                        listed(PROJECT_ID, 'Диплом'),
+                        listed(second, 'Второй'),
+                    ],
+                },
+            })
+        );
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        await page.route(`**/project/${second}/get`, async (route) => {
+            await held;
+            await route.fulfill({
+                json: {
+                    ...listed(second, 'Второй'),
+                    entryPoint: 'thesis.tex',
+                    program: {
+                        segments: [],
+                        parameters: { roundStrategy: 'noRound' },
+                    },
+                },
+            });
+        });
+        const open = (title: string) =>
+            page.locator('tr').filter({ hasText: title }).click();
+        return { second, open, release };
+    }
+
+    test('a file pressed while another project loads is not saved into the previous one', async ({
+        page,
+    }) => {
+        await serveProject(page, { entryPoint: 'thesis.tex', files: FILES });
+        const { second, open, release } = await withSecondProject(page);
+        const uploads: string[] = [];
+        page.on('request', (request) => {
+            if (request.url().includes('/file/upload')) {
+                uploads.push(request.url());
+            }
+        });
+        await page.goto('/projects');
+        await open('Диплом');
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        await page.goBack();
+        await open('Второй');
+        await openManager(page);
+        // списка второго проекта ещё нет, а файлов первого уже не видно
+        await expect(
+            page.locator('.manager-body .ide-loading-spinner')
+        ).toBeVisible();
+        await expect(treeRow(page, 'thesis.tex')).toHaveCount(0);
+        release();
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        await page.locator('.text-file-editor-panel .cm-content').click();
+        await page.keyboard.type('x');
+        await expect.poll(() => uploads.length).toBe(1);
+        expect(uploads[0]).toContain(second);
+    });
+
+    test('text that was not saved is there when the project is opened again', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+        });
+        const { open } = await withSecondProject(page);
+        await page.goto('/projects');
+        await open('Диплом');
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        server.fail['PUT /file/upload'] = 500;
+        const code = page.locator('.text-file-editor-panel .cm-content');
+        await code.click();
+        await page.keyboard.type('typed text ');
+        await page.goBack();
+        await open('Диплом');
+        // пока файл пробует сохраниться, на его месте индикатор
+        await expect(
+            page.locator('.editor-container .ide-loading-spinner')
+        ).toBeVisible();
+        await expect(toast(page, 'Could not save the file')).toBeVisible({
+            timeout: 15_000,
+        });
+        await expect(code).toContainText('typed text');
+
+        delete server.fail['PUT /file/upload'];
+        await code.click();
+        await page.keyboard.type('more ');
+        await expect
+            .poll(() => server.files['thesis.tex'])
+            .toContain('typed text');
+    });
+
+    test('«Run» explains every time why there is no build', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, { segments: ['Введение'] });
+        await openProject(page);
+        server.fail['POST /program'] = 500;
+        await page.locator('#ide-segment-0 .cm-content').click();
+        await page.keyboard.type('x');
+        const message = toast(page, 'The changes are not saved');
+        await runButton(page).click();
+        await expect(message).toBeVisible();
+        for (const again of [
+            runButton(page),
+            message.getByRole('button', { name: 'Try again' }),
+        ]) {
+            await message.evaluate((node) => node.setAttribute('data-old', ''));
+            await again.click();
+            await expect(
+                page.locator('.Toastify__toast:not([data-old])')
+            ).toBeVisible();
+            // прежнее уходит, и сообщение на экране одно
+            await expect(message).toHaveCount(1);
+        }
+        expect(server.compiles).toBe(0);
+    });
+
+    test('the keyboard scrolls the segments after a click beside the text', async ({
+        page,
+    }) => {
+        await serveProject(page, {
+            files: FILES,
+            segments: Array.from({ length: 30 }, (_, i) => `Segment ${i + 1}`),
+        });
+        await openProject(page);
+        await expect(page.locator('#ide-segment-0')).toBeVisible();
+        const top = () => segments(page).evaluate((node) => node.scrollTop);
+        const box = (await segments(page).boundingBox())!;
+        await page.mouse.click(box.x + 2, box.y + 40);
+        await page.keyboard.press('PageDown');
+        await expect.poll(top).toBeGreaterThan(100);
+
+        // и после того, как фокус на экран поставило само приложение
+        await openManager(page);
+        await treeRow(page, 'chapter.tex').click();
+        await expect(fileTitle(page)).toHaveText('chapter.tex');
+        await closeButton(page).click();
+        await expect(segments(page)).toBeVisible();
+        expect(await top()).toBe(0);
+        const again = (await segments(page).boundingBox())!;
+        await page.mouse.click(again.x + 2, again.y + 40);
+        await page.keyboard.press('End');
+        await expect.poll(top).toBeGreaterThan(100);
     });
 
     test('the code of a file looks like the code of a segment', async ({
@@ -877,6 +1037,44 @@ test.describe('phone', () => {
             await expect(page.locator(opened)).toBeVisible();
         });
     }
+
+    test('a message that waits for an answer covers no buttons', async ({
+        page,
+    }) => {
+        await serveProject(page, { files: {}, built: true });
+        await openProject(page);
+        await show(page, 'Files');
+        await page.locator('.file-tree-toolbar input').setInputFiles({
+            name: 'thesis.tex',
+            mimeType: 'text/x-tex',
+            buffer: Buffer.from(DOCUMENT),
+        });
+        const offer = page.locator('.Toastify__toast');
+        await expect(offer).toBeVisible();
+        const back = page.locator('.labkeeper_header button').first();
+        const free = async (...buttons: Locator[]) => {
+            for (const button of [back, switcher(page), ...buttons]) {
+                // щелчок «вхолостую»: кнопка видна, и её ничто не закрывает
+                await button.click({ trial: true });
+            }
+            await expect(offer).toBeVisible();
+        };
+
+        await free(page.locator('.file-tree-toolbar button').first());
+        await treeRow(page, 'thesis.tex').click();
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        await free(
+            closeButton(page),
+            note(page).getByRole('button', { name: 'Make main' }),
+            runButton(page)
+        );
+        await show(page, 'PDF');
+        await free(page.getByRole('button', { name: 'Save to PDF' }));
+        await show(page, 'AI agent');
+        await page.locator('.agent-chat__input .cm-content').click();
+        await page.keyboard.type('Fix it');
+        await free(page.locator('.agent-chat__submit'));
+    });
 
     test('a long name leaves the buttons on the screen', async ({ page }) => {
         const name = `${'very-long-name-'.repeat(5)}.tex`;

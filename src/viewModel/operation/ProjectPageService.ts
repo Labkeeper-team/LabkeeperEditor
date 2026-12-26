@@ -151,6 +151,11 @@ export class ProjectPageService {
     onBackButtonClicked = async () => {
         this.track(Events.EVENT_BACK_TO_PROJECTS);
         const leaving = this.resetService.beginOpening();
+        // GH-401: файл дописывается до секунд, и всё это время кнопка выглядела
+        // бы сломанной
+        this.repository.ideViewModelRepository.setGetProjectRequestState(
+            'loading'
+        );
         await this.textFileEditorService.leaveProject();
         // GH-401: пока файл сохранялся, ушли в список сами и открыли другой проект
         if (!this.resetService.isCurrentOpening(leaving)) {
@@ -557,6 +562,7 @@ export class ProjectPageService {
             );
             this.repository.settingsViewModelRepository.forgetViewChoice();
             this.resetService.resetFileManagerProjectState();
+            this.textFileEditorService.enterProject(result.body.projectId);
             this.repository.projectViewModelRepository.setProject(result.body);
             this.repository.projectViewModelRepository.setReadOnly(false);
             this.ideService.setNewProgram(result.body.program);
@@ -565,7 +571,7 @@ export class ProjectPageService {
                 this.loaderService.loadProjects(),
                 this.loaderService
                     .loadFiles(result.body.projectId)
-                    .then(this.textFileEditorService.openProjectScreen),
+                    .then(this.textFileEditorService.openMainScreenIfUntouched),
             ]);
         } else {
             this.repository.ideViewModelRepository.setCloneRequestState(

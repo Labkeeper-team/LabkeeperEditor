@@ -1,3 +1,18 @@
+@use '../../styles/common' as *;
+
+// GH-401: на телефоне внизу стоят «Выполнить» и «Сохранить PDF», а в чате поле
+// с кнопкой отправки: сообщение, которое ждёт ответа, встаёт над ними
+@media screen and (max-width: $mobile-breakpoint) {
+    .Toastify__toast-container.Toastify__toast-container--bottom-center {
+        bottom: 100px;
+    }
+
+    body:has(.project-pane--active .agent-chat)
+        .Toastify__toast-container--bottom-center {
+        bottom: 290px;
+    }
+}
+
 .toast-with-action {
     display: flex;
     flex-direction: column;

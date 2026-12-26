@@ -1086,7 +1086,7 @@ export class ProjectsPageService {
         if (this.entryPoint.mainFile()) {
             await this.loaderService.loadFiles(project.projectId);
         }
-        await this.textFileEditorService.openProjectScreen();
+        await this.textFileEditorService.openMainScreenIfUntouched();
     };
 
     /**

@@ -36,15 +36,16 @@ export interface EditorScreenState {
 }
 
 export const editorScreenOf = (state: EditorScreenState): EditorScreen => {
+    // проект ещё едет или не открылся: об этом говорит экран сегментов. Файл
+    // прежнего проекта, пока он дописывается, выглядел бы файлом нового
+    if (state.projectState !== 'ok' && state.projectState !== 'unknown') {
+        return 'segments';
+    }
     if (state.activeTextFile) {
         return 'file';
     }
     if (state.activeImageFile) {
         return 'image';
-    }
-    // проект ещё едет или не открылся: об этом говорит экран сегментов
-    if (state.projectState !== 'ok' && state.projectState !== 'unknown') {
-        return 'segments';
     }
     if (state.mainFile && state.isGuestReader) {
         return 'sign_in';
