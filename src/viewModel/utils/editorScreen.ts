@@ -35,10 +35,17 @@ export interface EditorScreenState {
     fileState: SaveProjectRequestState;
 }
 
+/**
+ * Проект открыт, а не едет и не отказал. unknown бывает у документа гостя и у
+ * проекта по умолчанию при первом входе
+ */
+export const isProjectShown = (state: GetProjectRequestState): boolean =>
+    state === 'ok' || state === 'unknown';
+
 export const editorScreenOf = (state: EditorScreenState): EditorScreen => {
     // проект ещё едет или не открылся: об этом говорит экран сегментов. Файл
     // прежнего проекта, пока он дописывается, выглядел бы файлом нового
-    if (state.projectState !== 'ok' && state.projectState !== 'unknown') {
+    if (!isProjectShown(state.projectState)) {
         return 'segments';
     }
     if (state.activeTextFile) {

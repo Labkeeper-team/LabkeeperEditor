@@ -1,6 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 
 import { controller } from '../../../../../main.tsx';
+import { isProjectShown } from '../../../../../viewModel/utils/editorScreen.ts';
 import { WarningIcon } from '../../../../icons';
 import { AppDispatch, StorageState } from '../../../../store';
 import {
@@ -22,10 +23,8 @@ export const SegmentsNote = () => {
 
     // проект загружается или не открылся, а в состоянии ещё прежний: полоса
     // была бы о нём, и кнопка меняла бы его
-    const projectShown = useSelector(
-        ({ ide }: StorageState) =>
-            ide.getProjectRequestState === 'ok' ||
-            ide.getProjectRequestState === 'unknown'
+    const projectShown = useSelector(({ ide }: StorageState) =>
+        isProjectShown(ide.getProjectRequestState)
     );
 
     if (!mainFile || !projectShown) {

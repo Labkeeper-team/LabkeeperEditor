@@ -461,6 +461,70 @@ test.describe('desktop', () => {
             .toContain('typed text');
     });
 
+    test('an old copy of a project is not shown when the server does not answer', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, { segments: ['Старый текст'] });
+        const open = () =>
+            page.locator('tr').filter({ hasText: 'Диплом' }).click();
+        await page.goto('/projects');
+        await open();
+        await expect(segments(page)).toContainText('Старый текст');
+        await page.goBack();
+
+        // тем временем проект изменили в другой вкладке
+        server.segments = [{ ...server.segments[0], text: 'Новый текст' }];
+        server.fail['GET /get'] = 500;
+        await open();
+        await expect(page.locator('.ide-loading-caption')).toContainText(
+            'Internal error'
+        );
+        await expect(segments(page)).toHaveCount(0);
+
+        await page.goBack();
+        delete server.fail['GET /get'];
+        await open();
+        await expect(segments(page)).toContainText('Новый текст');
+        expect(server.requests).not.toContain('POST /program');
+    });
+
+    test('«Editor» after a project that was not found opens the default one', async ({
+        page,
+    }) => {
+        await serveProject(page, { entryPoint: 'thesis.tex', files: FILES });
+        const missing = '99999999-9999-4999-8999-999999999999';
+        await page.route(`**/project/${missing}/get`, (route) =>
+            route.fulfill({ status: 404, json: {} })
+        );
+        // проект по умолчанию тот же, что отдаёт заглушка сервера
+        await page.route('**/api/v4/public/project/default**', async (route) =>
+            route.fulfill({
+                json: await page.evaluate(
+                    (id) =>
+                        fetch(`/api/v4/public/project/${id}/get`).then(
+                            (response) => response.json()
+                        ),
+                    PROJECT_ID
+                ),
+            })
+        );
+        await page.goto(`/project/${missing}`);
+        await expect(page.locator('.ide-loading-caption')).toBeVisible();
+        await page.locator('.header-tokens__add').click();
+        await expect(page).toHaveURL('/tokens');
+        await page
+            .locator('.marketing-header__right')
+            .getByRole('button', { name: 'Editor' })
+            .click();
+
+        await expect(page).toHaveURL(`/project/${PROJECT_ID}`);
+        await expect(page.locator('.ide-loading-caption')).toHaveCount(0);
+        await expect(fileTitle(page)).toHaveText('thesis.tex');
+        await openManager(page);
+        await treeRow(page, 'chapter.tex').click();
+        await expect(fileTitle(page)).toHaveText('chapter.tex');
+    });
+
     test('«Run» explains every time why there is no build', async ({
         page,
     }) => {
