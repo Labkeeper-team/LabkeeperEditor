@@ -555,19 +555,50 @@ function rangeTest(
     };
 }
 
+/** GH-440: команда текста, открывающая группу, с её скобкой на конце */
+const TEXT_GROUP_OPEN =
+    /\\(?:text|textrm|textit|textbf|textsf|texttt|textup|textnormal|mbox|hbox)\s*\{/y;
+
+/**
+ * GH-440: \text{…} внутри формулы, в которой стоят свои $…$: их диапазоны и
+ * конец группы. Формулы внутри ищутся только до конца группы, и внешняя
+ * формула идёт дальше. Группа без $ внутри не в счёт: null
+ */
+function textGroupMath(
+    code: string,
+    at: number
+): { ranges: [number, number][]; end: number } | null {
+    TEXT_GROUP_OPEN.lastIndex = at;
+    const opened = TEXT_GROUP_OPEN.exec(code);
+    if (!opened) {
+        return null;
+    }
+    const open = at + opened[0].length - 1;
+    const close = groupEnd(code, open);
+    if (close < 0 || !code.slice(open, close).includes('$')) {
+        return null;
+    }
+    const inner = scanMath(code.slice(0, close), open + 1).ranges;
+    return inner.length > 0 ? { ranges: inner, end: close + 1 } : null;
+}
+
 /**
  * GH-375: формулы и знаки $, которые не закрылись. TeX заканчивает формулу
  * на пустой строке и на границе окружения с ошибкой. Раньше поиск пары шёл
  * дальше, один незакрытый $ переворачивал все формулы ниже, и подсказка
- * советовала обернуть в $…$ уже правильную формулу
+ * советовала обернуть в $…$ уже правильную формулу. GH-440: поиск начинается
+ * с start, а $ внутри \text{…} формулы дают свои диапазоны
  */
-function scanMath(code: string): {
+function scanMath(
+    code: string,
+    start = 0
+): {
     ranges: [number, number][];
     unclosed: number[];
 } {
     const unclosed: number[] = [];
     const ranges: [number, number][] = [];
-    let at = 0;
+    let at = start;
     while (at < code.length) {
         if (code[at] === '\\') {
             const next = code[at + 1];
@@ -605,6 +636,13 @@ function scanMath(code: string): {
             while (end < code.length) {
                 if (stopsMath(code.slice(end, end + 40))) {
                     break;
+                }
+                const inText =
+                    code[end] === '\\' ? textGroupMath(code, end) : null;
+                if (inText) {
+                    ranges.push(...inText.ranges);
+                    end = inText.end;
+                    continue;
                 }
                 if (code[end] === '\\') {
                     end += 2;

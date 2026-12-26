@@ -1580,6 +1580,31 @@ describe('fixes keep formulas and units', () => {
         );
     });
 
+    test('Cyrillic index inside text nested in a formula is wrapped', () => {
+        // GH-440: $ внутри \text{…} в формуле открывает свою формулу, внешняя не кончается на нём
+        expect(wrapCyrillicIndexes('$\\text{формула $x_д$}$')).toBe(
+            '$\\text{формула $x_{\\text{д}}$}$'
+        );
+        expect(
+            wrapCyrillicIndexes(
+                '$\\text{внешний $\\text{внутренний $x_д$}$}$'
+            )
+        ).toBe(
+            '$\\text{внешний $\\text{внутренний $x_{\\text{д}}$}$}$'
+        );
+        expect(
+            hints(
+                latex(`${PDFLATEX}\n$\\text{формула $x_д$}$\n\\end{document}`),
+                ['Missing } inserted.']
+            )
+        ).toContainEqual({
+            kind: 'cyrillic_index',
+            fix: 'wrap_cyrillic_index',
+            segment: 1,
+            line: 7,
+        });
+    });
+
     test('with mathtext or under XeLaTeX Cyrillic in formulas prints, no hint', () => {
         expect(
             kinds(
