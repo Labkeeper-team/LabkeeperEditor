@@ -22,6 +22,21 @@ export const en: Translations = {
     label_add_more: 'Add',
     label_add_more_short: 'More',
     label_save_to_pdf: 'Save to PDF',
+    save_pdf_help: {
+        pdf_title: 'The PDF is ready',
+        pdf: 'Open it and save it from the Share or Download menu.',
+        pdf_in_app:
+            'The site is open inside an app, and the file may not be saved. If the PDF does not open, copy the link and paste it into Safari or Chrome.',
+        print_title: 'The document cannot be saved here',
+        print_in_app:
+            'The site is open inside an app that cannot print pages. Open the project in Safari or Chrome.',
+        print_blocked:
+            'The browser did not let the print window open. Allow pop-ups for the site and press Save PDF again.',
+        open: 'Open PDF',
+        copy: 'Copy link',
+        link_copied: 'Link copied',
+        copy_failed: 'Could not copy the link',
+    },
     save_pdf_warning: {
         outdated_title: 'The document has changed since the last build',
         build_and_save: 'Build and save',

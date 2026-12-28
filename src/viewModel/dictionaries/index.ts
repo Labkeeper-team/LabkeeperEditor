@@ -42,6 +42,18 @@ export interface Translations {
     label_add_more_short: string;
     label_add_code: string;
     label_save_to_pdf: string;
+    save_pdf_help: {
+        pdf_title: string;
+        pdf: string;
+        pdf_in_app: string;
+        print_title: string;
+        print_in_app: string;
+        print_blocked: string;
+        open: string;
+        copy: string;
+        link_copied: string;
+        copy_failed: string;
+    };
     save_pdf_warning: {
         /** GH-421: PDF собран не из того текста, что на экране */
         outdated_title: string;

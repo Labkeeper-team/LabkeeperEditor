@@ -194,4 +194,10 @@
         flex-wrap: wrap;
         gap: 8px;
     }
+
+    // GH-287: ссылка на PDF выглядит как кнопка рядом
+    &__link {
+        box-sizing: border-box;
+        text-decoration: none;
+    }
 }

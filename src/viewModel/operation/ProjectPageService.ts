@@ -1,6 +1,7 @@
 import {
     Events,
     ObserverService,
+    SavePdfMethod,
 } from '../../model/service/ObserverService.ts';
 import { ViewModelRepository } from '../repository';
 import { HTTP_CONFLICT, HTTP_QUOTA_EXCEEDED, Rpi } from '../../model/rpi';
@@ -313,7 +314,7 @@ export class ProjectPageService {
         );
     };
 
-    onPrintButtonPressed = (method: 'print' | 'download' = 'print'): void => {
+    onPrintButtonPressed = (method: SavePdfMethod = 'print'): void => {
         this.track(Events.EVENT_PRINT, {
             mode: this.repository.projectViewModelRepository.mode(),
             method,

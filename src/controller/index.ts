@@ -15,7 +15,11 @@ import { HeaderHelpItem } from '../model/help';
 import type { Language } from '../viewModel/dictionaries';
 import type { UploadConflictDecision } from '../viewModel/repository';
 import * as Sentry from '@sentry/react';
-import { Events, ObserverService } from '../model/service/ObserverService.ts';
+import {
+    Events,
+    ObserverService,
+    SavePdfMethod,
+} from '../model/service/ObserverService.ts';
 import { AuthService } from '../viewModel/operation/AuthService.ts';
 import {
     FileManagerService,
@@ -344,7 +348,7 @@ export class Controller {
 
     onPrintButtonPressedRequest = createAsyncThunk(
         'onPrintButtonPressedRequest',
-        async (method?: 'print' | 'download') => {
+        async (method?: SavePdfMethod) => {
             await this.wrapper('onPrintButtonPressedRequest', () =>
                 this.projectPageService.onPrintButtonPressed(method ?? 'print')
             );

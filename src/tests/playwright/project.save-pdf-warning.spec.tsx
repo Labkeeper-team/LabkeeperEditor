@@ -321,3 +321,95 @@ test.describe('на телефоне', () => {
         ).toContainText('Environment tikzpicture undefined');
     });
 });
+
+/** GH-287: на телефоне файл, собранный скриптом, терялся молча */
+const IPHONE =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+const help = (page: Page) =>
+    page.getByRole('dialog', { name: 'The PDF is ready' });
+
+const showOnPhone = async (page: Page, view: 'Editor' | 'PDF') => {
+    await page.locator('.mobile-view-switcher-bar__toggle').click();
+    await page.getByRole('option', { name: view, exact: true }).click();
+};
+
+async function buildOnPhone(page: Page) {
+    await openProject(page, false);
+    await page.locator('.run-button').click();
+    await expect(page.locator('.mobile-view-switcher-bar__label')).toHaveText(
+        'PDF'
+    );
+    await expect(saveButton(page)).toBeEnabled();
+}
+
+test.describe('браузер телефона', () => {
+    test.use({
+        viewport: { width: 390, height: 844 },
+        userAgent: `${IPHONE} Version/18.1 Mobile/15E148 Safari/604.1`,
+    });
+
+    test('PDF открывается по своей ссылке прямо в нажатии', async ({
+        page,
+    }) => {
+        await buildOnPhone(page);
+        const popup = page.waitForEvent('popup');
+        await saveButton(page).click();
+        expect(new URL((await popup).url()).pathname).toBe('/files/result.pdf');
+        await expect(help(page)).toHaveCount(0);
+    });
+
+    test('вкладку открыть не дали: ссылка в окне', async ({ page }) => {
+        await buildOnPhone(page);
+        await page.evaluate(() => {
+            window.open = () => null;
+        });
+        await saveButton(page).click();
+        const link = help(page).getByRole('link', { name: 'Open PDF' });
+        await expect(link).toHaveAttribute('href', /\/files\/result\.pdf$/);
+        await expect(link).toHaveAttribute('target', '_blank');
+        // окно целиком на экране телефона
+        await expect(help(page)).toBeInViewport({ ratio: 1 });
+    });
+
+    test('после «собрать и сохранить» нажатие уже кончилось: сразу ссылка', async ({
+        page,
+    }) => {
+        await buildOnPhone(page);
+        await showOnPhone(page, 'Editor');
+        await page.locator('#ide-segment-0 .cm-content').click();
+        await page.keyboard.type('x');
+        await showOnPhone(page, 'PDF');
+        await saveButton(page).click();
+        await warning(page)
+            .getByRole('button', { name: 'Build and save' })
+            .click();
+        await expect(
+            help(page).getByRole('link', { name: 'Open PDF' })
+        ).toBeVisible();
+    });
+});
+
+test.describe('встроенный браузер приложения', () => {
+    test.use({
+        viewport: { width: 390, height: 844 },
+        userAgent: `${IPHONE} GSA/390.0 Mobile/15E148 Safari/604.1`,
+        permissions: ['clipboard-read', 'clipboard-write'],
+    });
+
+    test('совет открыть в Safari или Chrome и ссылка в буфере', async ({
+        page,
+    }) => {
+        await buildOnPhone(page);
+        await saveButton(page).click();
+        await expect(help(page)).toContainText(
+            'paste it into Safari or Chrome'
+        );
+        await help(page).getByRole('button', { name: 'Copy link' }).click();
+        await expect(page.locator('.Toastify__toast')).toContainText(
+            'Link copied'
+        );
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+            new URL('/files/result.pdf', page.url()).href
+        );
+    });
+});

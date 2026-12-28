@@ -24,6 +24,21 @@ export const zh: Translations = {
     label_add_more: '\u6DFB\u52A0',
     label_add_more_short: '\u66F4\u591A',
     label_save_to_pdf: '\u4FDD\u5B58\u4E3A PDF',
+    save_pdf_help: {
+        pdf_title: 'PDF 已生成',
+        pdf: '请打开它，并通过“分享”或“下载”菜单保存。',
+        pdf_in_app:
+            '网站是在应用内打开的，文件可能无法保存。如果 PDF 打不开，请复制链接并粘贴到 Safari 或 Chrome 中。',
+        print_title: '此处无法保存文档',
+        print_in_app:
+            '网站是在应用内打开的，而该应用无法打印页面。请在 Safari 或 Chrome 中打开项目。',
+        print_blocked:
+            '浏览器阻止了打印窗口。请允许网站弹出窗口，然后重新点击保存 PDF。',
+        open: '打开 PDF',
+        copy: '复制链接',
+        link_copied: '链接已复制',
+        copy_failed: '无法复制链接',
+    },
     save_pdf_warning: {
         outdated_title: '自上次构建后文档已更改',
         build_and_save: '构建并保存',

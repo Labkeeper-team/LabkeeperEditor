@@ -16,10 +16,18 @@ import {
 import { useReactToPrint } from 'react-to-print';
 import { useRef, useState } from 'react';
 import { SavePdfWarning, SavePdfWarningReason } from './SavePdfWarning.tsx';
+import { SavePdfHelp, SavePdfHelpRequest } from './SavePdfHelp.tsx';
+import {
+    isInAppBrowser,
+    isPhoneOrTablet,
+} from '../../../../utils/saveBrowser.ts';
 import { useDictionary } from '../../../../store/selectors/translations';
 import { AppDispatch, StorageState } from '../../../../store';
 import { controller } from '../../../../../main.tsx';
-import { Events } from '../../../../../model/service/ObserverService.ts';
+import {
+    Events,
+    SavePdfMethod,
+} from '../../../../../model/service/ObserverService.ts';
 
 declare global {
     interface Window {
@@ -60,6 +68,7 @@ export const Result = () => {
 
     const compileErrors = useSelector(useCompiledErrors);
     const [warning, setWarning] = useState<SavePdfWarningReason | null>(null);
+    const [help, setHelp] = useState<SavePdfHelpRequest | null>(null);
 
     const warn = (reason: SavePdfWarningReason) => {
         controller.trackUiEvent(Events.EVENT_SAVE_PDF_WARNING, {
@@ -105,11 +114,54 @@ export const Result = () => {
             warn('errors');
             return;
         }
-        await downloadPdf(state.project.pdfUri);
+        await savePdf(state.project.pdfUri, false);
     };
 
-    const downloadPdf = async (uri: string | undefined) => {
+    /** GH-287: чем кончилось нажатие. Раньше в аналитике было только само нажатие */
+    const trackResult = (
+        method: SavePdfMethod,
+        outcome:
+            | 'downloaded'
+            | 'opened'
+            | 'printed'
+            | 'failed'
+            | 'blocked'
+            | 'help_shown'
+            | 'link_opened'
+            | 'link_copied'
+    ) =>
+        controller.trackUiEvent(Events.EVENT_SAVE_PDF_RESULT, {
+            mode,
+            method,
+            outcome,
+            in_app_browser: isInAppBrowser(),
+        });
+
+    /**
+     * GH-287: на телефоне PDF открывается по своей ссылке прямо в нажатии. Файл,
+     * собранный скриптом, iOS и встроенные браузеры приложений молча теряют.
+     * Если открыть не дали, окно показывает обычную ссылку
+     */
+    const openPdfOnPhone = (uri: string, inPress: boolean) => {
+        const url = new URL(uri, window.location.href).href;
+        dispatch(controller.onPrintButtonPressedRequest('open'));
+        const inApp = isInAppBrowser();
+        const opened = inPress && !inApp ? window.open(url, '_blank') : null;
+        if (opened) {
+            trackResult('open', 'opened');
+            return;
+        }
+        trackResult('open', inPress && !inApp ? 'blocked' : 'help_shown');
+        setHelp({ kind: inApp ? 'pdf_in_app' : 'pdf', url });
+    };
+
+    /** inPress: нажатие ещё длится, и браузер разрешает открыть вкладку. После сборки уже нет */
+    const savePdf = async (uri: string | undefined, inPress: boolean) => {
         if (!uri || downloading) {
+            return;
+        }
+        if (isPhoneOrTablet()) {
+            openPdfOnPhone(uri, inPress);
             return;
         }
         dispatch(controller.onPrintButtonPressedRequest('download'));
@@ -126,7 +178,9 @@ export const Result = () => {
             link.click();
             // ссылку отзываем позже: Safari начинает скачивание не сразу после щелчка
             setTimeout(() => URL.revokeObjectURL(objectUrl), 60 * 1000);
+            trackResult('download', 'downloaded');
         } catch {
+            trackResult('download', 'failed');
             // GH-407: обрыв связи раньше проходил молча, и кнопку жали снова и снова
             dispatch(controller.onPdfDownloadFailedRequest());
         } finally {
@@ -136,30 +190,49 @@ export const Result = () => {
 
     const save = () => {
         if (mode === 'latex') {
-            void downloadPdf(pdfUri);
+            void savePdf(pdfUri, true);
             return;
         }
         dispatch(controller.onPrintButtonPressedRequest('print'));
-        const isMobile =
-            /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(
-                navigator.userAgent
-            );
-
-        if (isMobile) {
+        if (isPhoneOrTablet()) {
+            // GH-287: окно открываем сразу в нажатии: после ожидания формул
+            // телефон его уже не даёт, и кнопка молча ничего не делала
+            const newWindow = isInAppBrowser()
+                ? null
+                : window.open('', '_blank', 'width=800,height=600');
+            if (!newWindow) {
+                trackResult(
+                    'print',
+                    isInAppBrowser() ? 'help_shown' : 'blocked'
+                );
+                setHelp(
+                    isInAppBrowser()
+                        ? {
+                              kind: 'print_in_app',
+                              // проект гостя живёт только в этом браузере
+                              ...(currentProject
+                                  ? { url: window.location.href }
+                                  : {}),
+                          }
+                        : { kind: 'print_blocked' }
+                );
+                return;
+            }
             setTimeout(async () => {
                 const mathElements =
                     document.querySelectorAll('#compile-result');
-                await window.MathJax.typesetPromise(mathElements);
+                try {
+                    await window.MathJax.typesetPromise(mathElements);
+                } catch {
+                    // без набранных формул документ всё равно полезнее пустого окна
+                }
 
                 const content = contentRef.current;
-                if (!content) return;
-
-                const newWindow = window.open(
-                    '',
-                    '_blank',
-                    'width=800,height=600'
-                );
-                if (!newWindow) return;
+                if (!content) {
+                    newWindow.close();
+                    trackResult('print', 'failed');
+                    return;
+                }
                 const collectStyles = () => {
                     const links = Array.from(
                         document.querySelectorAll('link[rel="stylesheet"]')
@@ -202,6 +275,7 @@ export const Result = () => {
 
                 newWindow.focus();
                 newWindow.print();
+                trackResult('print', 'printed');
             }, 100);
             return;
         }
@@ -212,6 +286,7 @@ export const Result = () => {
                     document.querySelectorAll('#compile-result');
                 await window.MathJax.typesetPromise(mathElements);
                 reactToPrintFn();
+                trackResult('print', 'printed');
             };
             print();
         }, 100);
@@ -240,6 +315,16 @@ export const Result = () => {
                 onSave={save}
                 onBuildAndSave={() => void buildAndSave()}
                 onClose={() => setWarning(null)}
+            />
+            <SavePdfHelp
+                request={help}
+                onAction={(action) =>
+                    trackResult(
+                        help?.kind.startsWith('print') ? 'print' : 'open',
+                        action
+                    )
+                }
+                onClose={() => setHelp(null)}
             />
         </div>
     );
