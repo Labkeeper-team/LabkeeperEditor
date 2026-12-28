@@ -93,7 +93,33 @@ export type LatexHintKind =
     | 'unknown_command_in_preamble'
     | 'line_break_without_line'
     // GH-416
-    | 'tag_in_inner_environment';
+    | 'tag_in_inner_environment'
+    // GH-382
+    | 'inputenc_not_utf8'
+    // GH-415
+    | 'nested_display_math'
+    | 'display_math_in_formula'
+    | 'two_documentclass'
+    | 'text_before_item'
+    | 'list_without_items'
+    | 'numero_command'
+    | 'ampersand_in_text'
+    | 'script_outside_math'
+    | 'tikz_empty_coordinate'
+    | 'tikz_missing_point'
+    // GH-428
+    | 'included_end_document'
+    // GH-432
+    | 'digit_in_command_name'
+    // GH-433
+    | 'too_many_columns'
+    | 'frame_needs_fragile'
+    | 'math_dollar_in_macro'
+    | 'dvips_option'
+    | 'display_math_in_box'
+    | 'missing_begin_document'
+    // GH-438
+    | 'image_input';
 
 /** Что умеет починить кнопка подсказки */
 export type LatexHintFix =
@@ -148,7 +174,21 @@ export type LatexHintFix =
     | 'move_preamble_up'
     | 'remove_line_break'
     // GH-416
-    | 'move_tag_out';
+    | 'move_tag_out'
+    // GH-382
+    | 'use_utf8'
+    // GH-415
+    | 'remove_outer_math'
+    | 'replace_numero'
+    | 'escape_ampersand'
+    | 'wrap_scripts'
+    // GH-433
+    | 'add_fragile'
+    | 'dollars_to_ensuremath'
+    | 'remove_dvips'
+    | 'fbox_to_boxed'
+    // GH-438
+    | 'input_to_includegraphics';
 
 export interface LatexHint {
     kind: LatexHintKind;
@@ -183,6 +223,8 @@ export interface LatexHint {
     passed?: number;
     /** GH-416: преамбула написана под pdfLaTeX, и совет собрать XeLaTeX был бы вредным */
     writtenForPdflatex?: boolean;
+    /** GH-435: символы стоят на разных строках, а место названо только первое */
+    severalPlaces?: boolean;
 }
 
 /** GH-328: семейство шрифта, у которого нет кириллицы */
@@ -221,10 +263,11 @@ const blank = (text: string, from: number, to: number) =>
 
 /**
  * GH-362: \verb|…|, \verb*|…|, \lstinline[…]|…|, \lstinline{…} и
- * \mintinline{язык}|…|: между разделителями текст, а не команды
+ * \mintinline{язык}|…|: между разделителями текст, а не команды. GH-442:
+ * разделителем бывает и @
  */
 const INLINE_VERB =
-    /\\(?:verb\*?|lstinline(?:\s*\[[^\]]*\])?|mintinline(?:\s*\[[^\]]*\])?\s*\{[^}]*\})(?![A-Za-z@*])([^A-Za-z\s[*])/g;
+    /\\(?:verb\*?|lstinline(?:\s*\[[^\]]*\])?|mintinline(?:\s*\[[^\]]*\])?\s*\{[^}]*\})(?![A-Za-z*])([^A-Za-z\s[*])/g;
 
 function withoutInlineVerb(line: string): string {
     let result = line;
@@ -555,11 +598,38 @@ function rangeTest(
     };
 }
 
+/** Команды текста: кириллица в их аргументе печатается текстовым шрифтом и в формуле */
+const TEXT_IN_MATH =
+    /\\(?:text|textrm|textit|textbf|textsf|texttt|textup|textnormal|mbox|hbox)\s*\{/g;
+const TEXT_GROUP = new RegExp(TEXT_IN_MATH.source, 'y');
+
+/**
+ * GH-441: конец группы \text{…} внутри формулы, если в ней стоят свои $…$: они
+ * открывают новые формулы, а не закрывают внешнюю. null, если группы тут нет
+ * или её $ не сходятся: тогда ошибку ищет обычный разбор
+ */
+function textWithFormulasEnd(code: string, at: number): number | null {
+    TEXT_GROUP.lastIndex = at;
+    const opened = TEXT_GROUP.exec(code);
+    if (!opened) {
+        return null;
+    }
+    const open = at + opened[0].length - 1;
+    const close = groupEnd(code, open);
+    const body = close < 0 ? '' : code.slice(open + 1, close);
+    return body.includes('$') &&
+        !/\n[ \t]*\n/.test(body) &&
+        scanMath(body).unclosed.length === 0
+        ? close + 1
+        : null;
+}
+
 /**
  * GH-375: формулы и знаки $, которые не закрылись. TeX заканчивает формулу
  * на пустой строке и на границе окружения с ошибкой. Раньше поиск пары шёл
  * дальше, один незакрытый $ переворачивал все формулы ниже, и подсказка
- * советовала обернуть в $…$ уже правильную формулу
+ * советовала обернуть в $…$ уже правильную формулу. GH-432: в таблице формула
+ * не выходит за ячейку, её границы & и \\
  */
 function scanMath(code: string): {
     ranges: [number, number][];
@@ -567,6 +637,7 @@ function scanMath(code: string): {
 } {
     const unclosed: number[] = [];
     const ranges: [number, number][] = [];
+    const inTable = rangeTest(tableRanges(code));
     let at = 0;
     while (at < code.length) {
         if (code[at] === '\\') {
@@ -600,16 +671,34 @@ function scanMath(code: string): {
         }
         if (code[at] === '$') {
             const display = code[at + 1] === '$';
+            const inCell = !display && inTable(at);
+            // скобки и cases, pmatrix, открытые в самой формуле: & и \\ в них свои
+            let depth = 0;
             let end = at + (display ? 2 : 1);
             let closed = false;
             while (end < code.length) {
-                if (stopsMath(code.slice(end, end + 40))) {
+                const rest = code.slice(end, end + 40);
+                if (
+                    stopsMath(rest) ||
+                    (inCell && depth <= 0 && /^(?:&|\\\\)/.test(rest))
+                ) {
                     break;
                 }
                 if (code[end] === '\\') {
+                    const afterText = textWithFormulasEnd(code, end);
+                    if (afterText !== null) {
+                        end = afterText;
+                        continue;
+                    }
+                    depth += /^\\begin\s*\{/.test(rest)
+                        ? 1
+                        : /^\\end\s*\{/.test(rest)
+                          ? -1
+                          : 0;
                     end += 2;
                     continue;
                 }
+                depth += code[end] === '{' ? 1 : code[end] === '}' ? -1 : 0;
                 if (code[end] === '$' && (!display || code[end + 1] === '$')) {
                     closed = true;
                     break;
@@ -742,19 +831,31 @@ export function closeDisplayMath(
 /** Индексы с кириллицей внутри формул */
 function cyrillicIndexes(code: string): RegExpMatchArray[] {
     const inMath = rangeTest(mathRanges(code));
-    return Array.from(code.matchAll(CYRILLIC_INDEX)).filter((match) =>
-        inMath(match.index)
+    const inText = rangeTest(textGroupRanges(code));
+    return Array.from(code.matchAll(CYRILLIC_INDEX)).filter(
+        (match) => inMath(match.index) && !inText(match.index)
     );
 }
 
-/** Команды текста: кириллица в их аргументе печатается текстовым шрифтом и в формуле */
-const TEXT_IN_MATH =
-    /\\(?:text|textrm|textit|textbf|textsf|texttt|textup|textnormal|mbox|hbox)\s*\{/g;
-/** Команды текста с их аргументом целиком: от \ до закрывающей скобки */
+/**
+ * Команды текста с их аргументом: от \ до закрывающей скобки. GH-441: формулы
+ * $…$ внутри аргумента это снова формулы, и в эти куски они не входят
+ */
 function textGroupRanges(code: string): [number, number][] {
-    return Array.from(code.matchAll(TEXT_IN_MATH), (match) => {
-        const end = groupEnd(code, match.index + match[0].length - 1);
-        return [match.index, end < 0 ? code.length : end + 1];
+    return Array.from(code.matchAll(TEXT_IN_MATH)).flatMap((match) => {
+        const open = match.index + match[0].length;
+        const close = groupEnd(code, open - 1);
+        const end = close < 0 ? code.length : close + 1;
+        const pieces: [number, number][] = [];
+        let from = match.index;
+        for (const [start, stop] of mathRanges(
+            code.slice(open, close < 0 ? code.length : close)
+        )) {
+            pieces.push([from, open + start]);
+            from = open + stop;
+        }
+        pieces.push([from, end]);
+        return pieces;
     });
 }
 
@@ -1110,7 +1211,10 @@ function foreachInAxis(sources: LatexSource[]) {
     return null;
 }
 
-/** Есть ли что-то, кроме пробелов, после первого \end{document} */
+/**
+ * Есть ли текст после первого \end{document}. GH-432: ещё один \end{document}
+ * не текст: так бывает у целого документа рядом с карточкой «LaTeX футер»
+ */
 function textAfterEndDocument(sources: LatexSource[]) {
     let end: { segment: number; line: number } | null = null;
     for (const source of sources) {
@@ -1123,7 +1227,7 @@ function textAfterEndDocument(sources: LatexSource[]) {
             end = placeOf(source, found.index);
             rest = source.text.slice(found.index + found[0].length);
         }
-        if (rest.trim()) {
+        if (rest.replace(/\\end\s*\{document\}/g, '').trim()) {
             return end;
         }
     }
@@ -1270,10 +1374,11 @@ export const providesTextCommand = (segments: Segment[]): boolean =>
  */
 export function detectLatexHints({
     segments,
-    errors,
+    errors: allErrors,
     compiler,
     files = [],
     header,
+    documentEndFiles = [],
 }: {
     segments: Segment[];
     errors: CompileErrorResult[];
@@ -1282,6 +1387,8 @@ export function detectLatexHints({
     files?: readonly string[];
     /** GH-354: автопреамбула сервера для движка проекта: ею он оборачивает сегменты без своей */
     header?: string;
+    /** GH-428: файлы .tex, в которых стоит лишний \end{document} */
+    documentEndFiles?: readonly string[];
 }): LatexHint[] {
     const sources = latexSources(segments);
     // GH-343: в сегментах ничего нет, а текст лежит файлом .tex: PDF выйдет пустым
@@ -1293,6 +1400,16 @@ export function detectLatexHints({
     if (textSources(segments).length === 0) {
         return [];
     }
+    // GH-438: байты картинки TeX читает как текст: причина одна, а ошибок сотни
+    const errors = allErrors.filter((error) => !isInsideImage(error));
+    const image = errors.length < allErrors.length ? imageInput(sources) : null;
+    // GH-382: сервер хранит текст в UTF-8, и с cp1251 русские буквы читаются
+    // чужими. Ошибок от этого десятки, и сами они о кодировке не говорят
+    const encoding =
+        compiler === 'xelatex' ? null : foreignInputenc(sources, segments);
+    if (encoding) {
+        return [encoding];
+    }
     const messages = latexMessages(errors);
     const failed = messages.length > 0;
     // GH-408: преамбула ниже текста: без неё не работает ничего выше, и советы
@@ -1301,12 +1418,17 @@ export function detectLatexHints({
     if (lowPreamble) {
         return [lowPreamble];
     }
-    const hints: LatexHint[] = [];
+    const hints: LatexHint[] = image ? [image] : [];
     const ownPreamble = hasOwnPreamble(segments);
+    // GH-432: \newcommand{\QA1} объявляет \QA, а остаток имени печатает
+    const brokenName = failed ? digitInCommandName(sources) : null;
+    if (brokenName) {
+        hints.push(brokenName.hint);
+    }
     // GH-387, GH-396: сервер называет неизвестную команду: пакет или опечатка
     const inPaths = commandsInLocalPaths(sources);
     const unknownCommands = undefinedCommands(messages).filter(
-        (command) => !inPaths.has(command)
+        (command) => !inPaths.has(command) && command !== brokenName?.letters
     );
     const packageHint = commandPackageMissing(
         sources,
@@ -1350,7 +1472,14 @@ export function detectLatexHints({
         hints.push({ kind: 'package_without_preamble' });
     } else if (setupBlank) {
         hints.push(setupBlank);
-    } else if (has(messages, MISSING_BEGIN_DOCUMENT)) {
+    } else if (
+        // GH-433: вставили одну преамбулу
+        has(messages, /No pages of output|Missing \\begin\{document\}/) &&
+        sources.some((source) => DOCUMENT_CLASS.test(source.text)) &&
+        !sources.some((source) => BEGIN_DOCUMENT.test(source.text))
+    ) {
+        hints.push({ kind: 'missing_begin_document' });
+    } else if (has(messages, MISSING_BEGIN_DOCUMENT) && !brokenName) {
         const [place] = errorPlaces(errors, MISSING_BEGIN_DOCUMENT);
         // GH-408: текстом стал аргумент неизвестной команды: называем её
         const unknown = place
@@ -1392,6 +1521,35 @@ export function detectLatexHints({
         );
     }
 
+    // GH-428: \end{document} в подключённом файле кончает весь документ, и
+    // сервер об этом молчит. О файле с преамбулой уже сказано выше
+    const documentEnd = includedEndDocument(sources, documentEndFiles);
+    if (
+        documentEnd &&
+        !hints.some(
+            ({ kind, file }) =>
+                kind === 'full_document_input' && file === documentEnd.file
+        )
+    ) {
+        hints.push(documentEnd);
+    }
+
+    // GH-415: документ вставлен дважды
+    if (has(messages, TWO_DOCUMENTCLASS)) {
+        hints.push({
+            kind: 'two_documentclass',
+            ...(secondDocumentclass(sources) ??
+                errorPlaces(errors, TWO_DOCUMENTCLASS)[0] ??
+                {}),
+        });
+    }
+
+    // GH-433: файл стиля журнала тянет настройки старой сборки через dvips
+    const dvips = dvipsHint(sources, errors, files);
+    if (dvips) {
+        hints.push(dvips);
+    }
+
     // GH-396: в LaTeX-сегмент вставили код программы: # и _ в нём дают десятки ошибок
     const programCode = failed ? programCodeInLatex(sources) : null;
     if (programCode) {
@@ -1402,6 +1560,20 @@ export function detectLatexHints({
     const parameterHint = parameterWithoutArguments(sources, messages);
     if (parameterHint) {
         hints.push(parameterHint);
+    }
+    // GH-433: beamer читает тело слайда целиком, и #1 в нём без fragile теряется
+    if (has(messages, FRAME_PARAMETER_ERROR)) {
+        for (const source of sources) {
+            const [frame] = framesWithParameters(source.text);
+            if (frame) {
+                hints.push({
+                    kind: 'frame_needs_fragile',
+                    fix: 'add_fragile',
+                    ...placeOf(source, frame.at),
+                });
+                break;
+            }
+        }
     }
 
     // GH-342: код вставлен не целиком, и советы про пакет и \end не помогут
@@ -1470,6 +1642,7 @@ export function detectLatexHints({
             hints.push({ kind: 'tikz_missing_semicolon', ...path });
         }
     }
+    hints.push(...tikzCoordinateHints(sources, errors));
 
     if (has(messages, /Illegal unit of measure|Package calc Error/)) {
         const place = bracketAfterBreak(sources);
@@ -1508,8 +1681,18 @@ export function detectLatexHints({
     const writtenForPdflatex =
         sources.some((source) => PDFLATEX_ENCODING.test(source.text)) &&
         !sources.some((source) => FONTSPEC_USED.test(source.text));
-    const otherCharacters = unicode.filter((char) => !CYRILLIC.test(char));
-    if (compiler !== 'xelatex' && otherCharacters.length > 0) {
+    const namedCharacters = unicode.filter((char) => !CYRILLIC.test(char));
+    if (compiler !== 'xelatex' && namedCharacters.length > 0) {
+        const texts = textSources(segments);
+        const otherCharacters = [
+            ...namedCharacters,
+            ...unreachedCharacters(
+                texts,
+                namedCharacters,
+                errors.length,
+                ownPreamble ? undefined : header
+            ),
+        ];
         const pattern = new RegExp(
             otherCharacters.map(escapeRegExp).join('|'),
             'u'
@@ -1529,7 +1712,8 @@ export function detectLatexHints({
             chars: otherCharacters,
             ...(unknownChars.length ? { unknownChars } : {}),
             ...(writtenForPdflatex ? { writtenForPdflatex } : {}),
-            ...(firstMatch(textSources(segments), pattern) ?? {}),
+            ...(onSeveralLines(texts, pattern) ? { severalPlaces: true } : {}),
+            ...(firstMatch(texts, pattern) ?? {}),
         });
     }
 
@@ -1636,7 +1820,23 @@ export function detectLatexHints({
                 fix: 'add_arraybackslash',
                 ...place,
             });
+        } else {
+            // GH-433: & в строке больше, чем столбцов в описании таблицы
+            const row = tooManyColumns(sources, errors);
+            if (row) {
+                hints.push(row);
+            }
         }
+    }
+    // GH-415: & в обычном тексте
+    const ampersand = ampersandInText(sources, errors);
+    if (ampersand) {
+        hints.push(ampersand);
+    }
+    // GH-415: текст в списке до первого \item или список без \item
+    const missingItem = missingItemHint(sources, errors);
+    if (missingItem) {
+        hints.push(missingItem);
     }
     if (has(messages, /Misplaced \\noalign/)) {
         const place = ruleOutsideTable(sources);
@@ -1684,6 +1884,14 @@ export function detectLatexHints({
     if (typos) {
         hints.push(typos);
     }
+    // GH-415: знак номера из старых русских пакетов, в pdfLaTeX с T2A его нет
+    if (unknownCommands.includes('No')) {
+        hints.push({
+            kind: 'numero_command',
+            fix: 'replace_numero',
+            ...(firstMatch(sources, NUMERO_COMMAND) ?? {}),
+        });
+    }
 
     // GH-349: \а в label= не команда, буквы пунктов пропадают
     if (has(messages, /Invalid UTF-8 byte|Undefined control sequence/)) {
@@ -1717,6 +1925,8 @@ export function detectLatexHints({
             const unknownGlyphs = glyphs.filter(
                 (char) => !unicodeReplaceable(char)
             );
+            const texts = textSources(segments);
+            const pattern = new RegExp(glyphs.map(escapeRegExp).join('|'), 'u');
             hints.push({
                 kind: 'missing_glyph',
                 ...(unknownGlyphs.length < glyphs.length
@@ -1726,10 +1936,10 @@ export function detectLatexHints({
                 ...(unknownGlyphs.length
                     ? { unknownChars: unknownGlyphs }
                     : {}),
-                ...(firstMatch(
-                    textSources(segments),
-                    new RegExp(glyphs.map(escapeRegExp).join('|'), 'u')
-                ) ?? {}),
+                ...(onSeveralLines(texts, pattern)
+                    ? { severalPlaces: true }
+                    : {}),
+                ...(firstMatch(texts, pattern) ?? {}),
             });
         }
         if (writtenForPdflatex && (fonts.length > 0 || t2aBroken)) {
@@ -1790,13 +2000,23 @@ export function detectLatexHints({
         }
     }
 
+    // GH-415: align внутри $$ или equation: внешняя формула лишняя
+    const nested = nestedDisplayHint(sources, errors);
+    if (nested) {
+        hints.push(nested);
+    }
     // GH-375: незакрытый $ объясняет ошибки формул ниже, его подсказка первая,
     // а совет про $…$ на формуле ниже был бы ложным
     const mathErrors = has(
         messages,
         /Missing \$ inserted|invalid in math mode|Display math should end with \$\$|Extra \}, or forgotten \$|Bad math environment delimiter/
     );
-    const openDollar = mathErrors ? unclosedDollar(sources) : null;
+    // GH-433: своя команда с $…$ внутри формулы закрывает эту формулу
+    const macroDollar = mathErrors ? mathDollarInMacro(sources) : null;
+    // GH-433: $$…$$ в \fbox
+    const boxed = mathErrors ? boxedDisplayHint(sources, errors) : null;
+    hints.push(...[macroDollar, boxed?.hint].filter((hint) => hint != null));
+    const openDollar = mathErrors && !nested ? unclosedDollar(sources) : null;
     if (openDollar) {
         hints.push({ kind: 'unclosed_math', ...openDollar });
     }
@@ -1814,15 +2034,24 @@ export function detectLatexHints({
     const misplacedTags = misplacedTagHints(sources, errors);
     hints.push(...misplacedTags);
     if (
+        !brokenName &&
+        !nested &&
+        !macroDollar &&
         !openDollar &&
         openBrackets.length === 0 &&
         misplacedTags.length === 0 &&
         has(messages, MATH_MODE_ERROR)
     ) {
-        const errorLines = mathModeErrorLines(errors);
+        const errorLines = errorLinesOf(
+            boxed ? errors.filter((error) => !boxed.explains(error)) : errors,
+            MATH_MODE_ERROR
+        );
         const found =
-            mathInText(sources, errorLines) ??
-            underscoreInText(sources, errorLines);
+            boxed && errorLines.size === 0
+                ? null
+                : (mathInText(sources, errorLines) ??
+                  scriptOutsideMath(sources, errorLines) ??
+                  underscoreInText(sources, errorLines));
         if (found) {
             hints.push(found);
         }
@@ -2379,11 +2608,12 @@ const MATH_MODE_ERROR =
     /Missing \$ inserted|invalid in math mode|allowed only in math mode/;
 
 /** GH-375: строки таких ошибок по номеру сегмента: _ в файлах проекта не в сегментах */
-function mathModeErrorLines(
-    errors: CompileErrorResult[]
+function errorLinesOf(
+    errors: CompileErrorResult[],
+    pattern: RegExp
 ): Map<number, number[]> {
     const lines = new Map<number, number[]>();
-    for (const { segment, line } of errorPlaces(errors, MATH_MODE_ERROR)) {
+    for (const { segment, line } of errorPlaces(errors, pattern)) {
         lines.set(segment, [...(lines.get(segment) ?? []), line]);
     }
     return lines;
@@ -2414,28 +2644,11 @@ function underscoreInText(
     sources: LatexSource[],
     errorLines: Map<number, number[]>
 ): LatexHint | null {
-    const places: { segment: number; line: number }[] = [];
-    for (const source of sources) {
-        const lines = errorLines.get(source.index + 1);
-        if (!lines) {
-            continue;
-        }
-        const rawLines = source.raw.split('\n');
-        const spans = lines.map((line) => paragraphUpTo(rawLines, line));
-        const taken = new Set<number>();
-        for (const at of textUnderscores(source.text)) {
-            const place = placeOf(source, at);
-            if (
-                !taken.has(place.line) &&
-                spans.some(
-                    ([from, to]) => place.line >= from && place.line <= to
-                )
-            ) {
-                taken.add(place.line);
-                places.push(place);
-            }
-        }
-    }
+    const places = linesOf(
+        placesNearErrors(sources, errorLines, (code) =>
+            textUnderscores(code).map((at) => ({ at }))
+        )
+    );
     return places.length > 0
         ? {
               kind: 'unescaped_underscore',
@@ -2870,6 +3083,53 @@ const CYRILLIC_ENCODING_LINES: { line: string; present: RegExp }[] = [
     },
 ];
 
+const INPUTENC = /\\usepackage\s*\[([^\]]*)\]\s*\{\s*inputenc\s*\}/g;
+
+/** Кодировка inputenc: работает последняя из перечисленных */
+const encodingOf = (options: string): string =>
+    options.split(',').pop()?.trim() ?? '';
+
+const isUtf8 = (encoding: string): boolean => /^utf8x?$/i.test(encoding);
+
+/** GH-382: inputenc с другой кодировкой, а в тексте есть буквы не из ASCII */
+function foreignInputenc(
+    sources: LatexSource[],
+    segments: Segment[]
+): LatexHint | null {
+    if (!textSources(segments).some(({ text }) => /[^\0-\x7F]/.test(text))) {
+        return null;
+    }
+    for (const source of sources) {
+        for (const match of source.text.matchAll(INPUTENC)) {
+            const encoding = encodingOf(match[1]);
+            if (!isUtf8(encoding)) {
+                return {
+                    kind: 'inputenc_not_utf8',
+                    fix: 'use_utf8',
+                    command: encoding,
+                    ...placeOf(source, match.index),
+                };
+            }
+        }
+    }
+    return null;
+}
+
+/** Исправление GH-382: кодировка inputenc становится utf8, вторая строка рядом не нужна */
+export const useUtf8Inputenc = (text: string): string =>
+    Array.from(latexCode(text).matchAll(INPUTENC))
+        .filter((match) => !isUtf8(encodingOf(match[1])))
+        .reverse()
+        .reduce(
+            (result, { 0: found, index }) =>
+                `${result.slice(0, index)}\\usepackage[utf8]{inputenc}${result.slice(index + found.length)}`,
+            text
+        );
+
+/** Есть ли в проекте русские буквы: без них строки кириллицы не нужны */
+export const hasCyrillic = (segments: Segment[]): boolean =>
+    textSources(segments).some(({ text }) => CYRILLIC.test(text));
+
 /** GH-328: строки кириллицы, которых нет в своей преамбуле */
 export function missingCyrillicEncodingLines(segments: Segment[]): string {
     const sources = latexSources(segments);
@@ -2948,6 +3208,21 @@ const MATH_SYMBOLS: Record<string, string> = {
     '∂': '\\partial',
     '∇': '\\nabla',
     '∈': '\\in',
+    // GH-415
+    '≪': '\\ll',
+    '≫': '\\gg',
+    '⊇': '\\supseteq',
+    '∋': '\\ni',
+    '⊕': '\\oplus',
+    '⊗': '\\otimes',
+    '∘': '\\circ',
+    '∖': '\\setminus',
+    '≅': '\\cong',
+    '↦': '\\mapsto',
+    '⇑': '\\Uparrow',
+    '⇓': '\\Downarrow',
+    '⟨': '\\langle',
+    '⟩': '\\rangle',
     '∉': '\\notin',
     '⇒': '\\Rightarrow',
     '⇔': '\\Leftrightarrow',
@@ -3057,6 +3332,14 @@ const SUBSCRIPTS: Record<string, string> = {
     ₚ: 'p',
     ₛ: 's',
     ₜ: 't',
+    // GH-415
+    ᵢ: 'i',
+    ⱼ: 'j',
+    ᵣ: 'r',
+    ᵤ: 'u',
+    ᵥ: 'v',
+    ₕ: 'h',
+    ₗ: 'l',
 };
 
 /** Смайлики и украшения из ответов нейросетей: их кнопка убирает, смысла в них нет */
@@ -3139,7 +3422,7 @@ export function replaceUnicodeCharacters(
     const isMath = rangeTest(mathRanges(code));
     // \text{…} внутри формулы печатает текст: туда нужен $…$, а не ^{…}
     const isText = rangeTest(textGroupRanges(code));
-    const inMath = (at: number) => isMath(at, true) && !isText(at, true);
+    const inMath = (at: number) => isMath(at, true) && !isText(at);
     const wanted = new Set(chars);
     // куски подряд стоящих нужных символов, без незнакомых внутри
     const runs: {
@@ -3207,7 +3490,7 @@ function replaceCombiningMarksIn(
         text,
         code,
         marks,
-        (at) => isMath(at, true) && !isText(at, true)
+        (at) => isMath(at, true) && !isText(at)
     );
 }
 
@@ -5177,6 +5460,1194 @@ function replaceCombiningMarks(
         );
 }
 
+/* ------------------------------------------------------------------ */
+/* GH-415: выключная формула внутри другой формулы                    */
+/* ------------------------------------------------------------------ */
+
+const NESTED_DISPLAY_ERROR =
+    /Erroneous nesting of equation structures|allowed only in paragraph mode|Bad math environment delimiter/;
+const DISPLAY_BEGIN =
+    /\\begin\s*\{((?:equation|align|gather|multline|flalign|alignat|eqnarray)\*?)\}/g;
+/** Чем открыта внешняя формула: этим кончается код перед \begin{align} */
+const OUTER_MATH_OPEN = /(?:\$\$?|\\\[|\\begin\s*\{(equation\*?)\})\s*$/;
+
+/** Чем заменить выключное окружение, если в формуле есть что-то ещё */
+const INNER_COUNTERPART: Record<string, string> = {
+    align: 'aligned',
+    flalign: 'aligned',
+    alignat: 'alignedat',
+    gather: 'gathered',
+    multline: 'multlined',
+    eqnarray: 'aligned',
+};
+
+interface NestedDisplay {
+    environment: string;
+    /** Начало внешней формулы и её знаки: $$, \[ или \begin{equation} */
+    at: number;
+    opener: string;
+    /** Начало и конец открывающих и закрывающих знаков: их и убирает кнопка */
+    wrappers: { at: number; end: number }[];
+}
+
+/** align и похожие, вокруг которых стоят только знаки ещё одной формулы */
+function nestedDisplays(code: string): NestedDisplay[] {
+    return Array.from(code.matchAll(DISPLAY_BEGIN)).flatMap((begin) => {
+        const before = OUTER_MATH_OPEN.exec(code.slice(0, begin.index));
+        const close = `\\end{${begin[1]}}`;
+        const from = code.indexOf(close, begin.index);
+        if (!before || from < 0) {
+            return [];
+        }
+        const opener = before[0].trimEnd();
+        const closer = before[1]
+            ? `\\end{${before[1]}}`
+            : opener === '\\['
+              ? '\\]'
+              : opener;
+        const end = from + close.length;
+        const gap = /^\s*/.exec(code.slice(end))?.[0].length ?? 0;
+        // $$ перед \begin бывает и концом прошлой формулы: открывающий знак
+        // разбор считает незакрытым, ведь align внутри формулы её обрывает
+        if (
+            !code.startsWith(closer, end + gap) ||
+            (opener.startsWith('$')
+                ? !scanMath(code).unclosed.includes(before.index)
+                : !isLineBreakAt(code, before.index))
+        ) {
+            return [];
+        }
+        return [
+            {
+                environment: begin[1],
+                at: before.index,
+                opener,
+                wrappers: [
+                    { at: before.index, end: before.index + opener.length },
+                    { at: end + gap, end: end + gap + closer.length },
+                ],
+            },
+        ];
+    });
+}
+
+function nestedDisplayHint(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint | null {
+    if (!has(latexMessages(errors), NESTED_DISPLAY_ERROR)) {
+        return null;
+    }
+    for (const source of sources) {
+        const [first] = nestedDisplays(source.text);
+        if (first) {
+            return {
+                kind: 'nested_display_math',
+                fix: 'remove_outer_math',
+                environment: first.environment,
+                command: first.opener === '\\[' ? '\\[…\\]' : first.opener,
+                ...placeOf(source, first.at),
+            };
+        }
+    }
+    // вокруг align есть и другие знаки: убрать внешнюю формулу нельзя, нужен aligned
+    for (const place of errorPlaces(errors, NESTED_DISPLAY_ERROR)) {
+        const source = sources.find(({ index }) => index + 1 === place.segment);
+        const begin = Array.from(
+            source?.text.matchAll(DISPLAY_BEGIN) ?? []
+        ).find((match) => {
+            const end = source?.text.indexOf(`\\end{${match[1]}}`, match.index);
+            return (
+                source &&
+                end !== undefined &&
+                end >= 0 &&
+                lineAt(source, match.index) <= place.line &&
+                lineAt(source, end) >= place.line
+            );
+        });
+        const suggestion =
+            INNER_COUNTERPART[begin?.[1].replace(/\*$/, '') ?? ''];
+        if (source && begin && suggestion) {
+            return {
+                kind: 'display_math_in_formula',
+                environment: begin[1],
+                suggestion,
+                ...placeOf(source, begin.index),
+            };
+        }
+    }
+    return null;
+}
+
+/** Исправление GH-415: знаки внешней формулы вокруг align убираются, пустая строка от них тоже */
+export function removeOuterMath(text: string): string {
+    const code = latexCode(text);
+    return withoutRanges(
+        text,
+        nestedDisplays(code)
+            .flatMap(({ wrappers }) => wrappers)
+            .map((range) => withOwnLine(text, range))
+    );
+}
+
+/** Кусок вместе со своей строкой, если на ней больше ничего нет */
+function withOwnLine(
+    text: string,
+    { at, end }: { at: number; end: number }
+): { at: number; end: number } {
+    const start = text.lastIndexOf('\n', at - 1) + 1;
+    const next = text.indexOf('\n', end);
+    return next >= 0 &&
+        !text.slice(start, at).trim() &&
+        !text.slice(end, next).trim()
+        ? { at: start, end: next + 1 }
+        : { at, end };
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-415: два \documentclass, список без \item, \No                  */
+/* ------------------------------------------------------------------ */
+
+const TWO_DOCUMENTCLASS = /Two \\documentclass/;
+
+/** Второй \documentclass в сегментах: документ вставлен дважды */
+function secondDocumentclass(sources: LatexSource[]): CodePlace | null {
+    const [, second] = sources.flatMap((source) =>
+        Array.from(source.text.matchAll(globalOf(DOCUMENT_CLASS)), (match) =>
+            placeOf(source, match.index)
+        )
+    );
+    return second ?? null;
+}
+
+const MISSING_ITEM = /perhaps a missing \\item/;
+const LIST_ENVIRONMENT =
+    /^(?:itemize|enumerate|description|compactitem|compactenum|thebibliography)\*?$/;
+const LIST_TOKEN = /\\(begin|end)\s*\{([^}]+)\}|\\(?:bib)?item(?![A-Za-z@])/g;
+
+/** Настройки списка до первого \item: сами они ничего не печатают */
+const LIST_SETUP = new RegExp(
+    [
+        String.raw`\\(?:setlength|addtolength|setcounter|renewcommand)\s*(?:\{[^{}]*\}|\\[A-Za-z@]+)\s*\{[^{}]*\}`,
+        String.raw`\\(?:vspace\*?|label|setstretch)\s*\{[^{}]*\}`,
+        String.raw`\\(?:itemsep|parskip|parsep|topsep|partopsep|leftskip|itemindent|labelsep)\s*=?\s*-?[\d.,]*\s*(?:[a-z]{2}|\\[a-z]+)`,
+        String.raw`\\(?:tiny|scriptsize|footnotesize|small|normalsize|large|bfseries|itshape|sloppy|centering|raggedright)(?![A-Za-z@])`,
+        // незнакомая команда одна на строке тоже настройка: \\tightlist, \\beamertemplatebookbibitems
+        String.raw`^[ \t]*\\[A-Za-z@]+[ \t]*$`,
+    ].join('|'),
+    'gm'
+);
+
+interface BrokenList {
+    environment: string;
+    /** Начало лишнего текста, а у пустого списка сам \begin */
+    at: number;
+    /** Первый \item или \end: на этой строке TeX и сообщает об ошибке */
+    until: number;
+    hasItem: boolean;
+}
+
+/** Списки, у которых до первого \item стоит текст или \item нет вовсе */
+function brokenLists(code: string): BrokenList[] {
+    const found: BrokenList[] = [];
+    const open: {
+        environment: string;
+        begin: number;
+        from: number;
+        item?: number;
+    }[] = [];
+    for (const token of code.matchAll(LIST_TOKEN)) {
+        const environment = token[2]?.trim();
+        if (token[1] === 'begin') {
+            if (LIST_ENVIRONMENT.test(environment)) {
+                open.push({
+                    environment,
+                    begin: token.index,
+                    from: argumentsEnd(code, token.index + token[0].length),
+                });
+            }
+            continue;
+        }
+        const list = open[open.length - 1];
+        if (!list) {
+            continue;
+        }
+        if (!token[1]) {
+            list.item ??= token.index;
+            continue;
+        }
+        if (environment !== list.environment) {
+            continue;
+        }
+        open.pop();
+        const until = list.item ?? token.index;
+        const head = code
+            .slice(list.from, until)
+            .replace(LIST_SETUP, (setup) => ' '.repeat(setup.length));
+        const text = head.search(/\S/);
+        if (text >= 0 || list.item === undefined) {
+            found.push({
+                environment,
+                at: text >= 0 ? list.from + text : list.begin,
+                until,
+                hasItem: list.item !== undefined,
+            });
+        }
+    }
+    return found;
+}
+
+/** Список, на котором TeX споткнулся: по строке ошибки, иначе причина не в нём */
+function missingItemHint(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint | null {
+    const places = errorPlaces(errors, MISSING_ITEM);
+    for (const source of sources) {
+        const list = brokenLists(source.text).find(({ at, until }) =>
+            places.some(
+                ({ segment, line }) =>
+                    segment === source.index + 1 &&
+                    line >= lineAt(source, at) &&
+                    line <= lineAt(source, until)
+            )
+        );
+        if (list) {
+            return {
+                kind: list.hasItem ? 'text_before_item' : 'list_without_items',
+                environment: list.environment,
+                ...placeOf(source, list.at),
+            };
+        }
+    }
+    return null;
+}
+
+const NUMERO_COMMAND = /\\No(?![A-Za-z@])/g;
+
+/** Исправление GH-415: \No это команда старых русских пакетов, знак № печатается и сам */
+export const replaceNumero = (text: string): string =>
+    Array.from(latexCode(text).matchAll(NUMERO_COMMAND))
+        .reverse()
+        .reduce(
+            (result, { 0: command, index }) =>
+                `${result.slice(0, index)}№${result.slice(index + command.length)}`,
+            text
+        );
+
+/* ------------------------------------------------------------------ */
+/* GH-415, GH-432: &, индексы и степени в обычном тексте              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Места из абзацев с ошибкой, по одному на строку: верный код в другом месте
+ * документа подсказка не трогает
+ */
+function placesNearErrors<T extends { at: number }>(
+    sources: LatexSource[],
+    errorLines: Map<number, number[]>,
+    find: (code: string) => T[]
+): (T & CodePlace)[] {
+    return sources.flatMap((source) => {
+        const lines = errorLines.get(source.index + 1);
+        if (!lines) {
+            return [];
+        }
+        const rawLines = source.raw.split('\n');
+        const spans = lines.map((line) => paragraphUpTo(rawLines, line));
+        const taken = new Set<number>();
+        return find(source.text).flatMap((found) => {
+            const place = placeOf(source, found.at);
+            if (
+                taken.has(place.line) ||
+                !spans.some(
+                    ([from, to]) => place.line >= from && place.line <= to
+                )
+            ) {
+                return [];
+            }
+            taken.add(place.line);
+            return [{ ...found, ...place }];
+        });
+    });
+}
+
+const linesOf = (places: CodePlace[]): CodePlace[] =>
+    places.map(({ segment, line }) => ({ segment, line }));
+
+const MISPLACED_AMPERSAND = /Misplaced alignment tab character &/;
+/**
+ * Окружения, которых редактор не знает. Это бывают и свои таблицы, как tbl в
+ * шаблонах ГОСТ, где & на месте: что в них текст, решить нельзя
+ */
+const unknownEnvironments = (code: string): [number, number][] =>
+    Array.from(code.matchAll(ENVIRONMENT_TOKEN)).flatMap((token) => {
+        const name = token[2].trim();
+        if (
+            token[1] !== 'begin' ||
+            name === 'document' ||
+            KNOWN_ENVIRONMENTS.includes(name.replace(/\*$/, ''))
+        ) {
+            return [];
+        }
+        const end = environmentEnd(code, name, token.index + token[0].length);
+        return [[token.index, end < 0 ? code.length : end]];
+    });
+
+/** Голые & в тексте: вне таблиц, формул, адресов и рисунков */
+function textAmpersands(code: string): { at: number }[] {
+    const skipped = rangeTest([
+        ...mathRanges(code),
+        ...nameRanges(code),
+        ...tableRanges(code),
+        ...unknownEnvironments(code),
+    ]);
+    return Array.from(code.matchAll(/&/g), ({ index }) => ({
+        at: index,
+    })).filter(({ at }) => isLineBreakAt(code, at) && !skipped(at));
+}
+
+function ampersandInText(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint | null {
+    const places = placesNearErrors(
+        sources,
+        errorLinesOf(errors, MISPLACED_AMPERSAND),
+        textAmpersands
+    );
+    const [first] = places;
+    return first
+        ? {
+              kind: 'ampersand_in_text',
+              fix: 'escape_ampersand',
+              segment: first.segment,
+              line: first.line,
+              lines: linesOf(places),
+          }
+        : null;
+}
+
+/** Исправление GH-415: голый & в тексте этих строк становится \& */
+export function escapeTextAmpersands(
+    text: string,
+    lines: readonly number[]
+): string {
+    const source = sourceOf(0, text);
+    return insertAt(
+        text,
+        textAmpersands(source.text)
+            .filter(({ at }) => lines.includes(lineAt(source, at)))
+            .map(({ at }) => ({ at, text: '\\' }))
+    );
+}
+
+interface TextScript {
+    at: number;
+    end: number;
+    /** Что стоит в коде и чем это заменит кнопка */
+    text: string;
+    replacement: string;
+}
+
+/** Конец знака _ или ^ со своим аргументом, -1 если аргумента нет */
+function scriptEnd(code: string, at: number): number {
+    const argument = /^[_^][ \t]*/.exec(code.slice(at, at + 20))?.[0].length;
+    if (!argument) {
+        return -1;
+    }
+    const from = at + argument;
+    if (code[from] === '{') {
+        const close = groupEnd(code, from);
+        return close < 0 ? -1 : close + 1;
+    }
+    const plain = /^(?:\\[A-Za-z]+|[A-Za-z0-9*+-])/.exec(code.slice(from));
+    return plain ? from + plain[0].length : -1;
+}
+
+/**
+ * Индексы и степени вне формул: H_{after}, m^2, $1.4\times10$^{15}. Имя вроде
+ * sp_1 сюда не входит: там _ это знак, а не индекс, и пишется он \_
+ */
+function textScripts(code: string): TextScript[] {
+    const formulas = scanMath(code).ranges;
+    const skipped = rangeTest([...formulas, ...nameRanges(code)]);
+    const found: TextScript[] = [];
+    let done = 0;
+    for (const { index } of code.matchAll(/[_^]/g)) {
+        // ^^e2 это запись символа его кодом, а не степень
+        const isCode = code[index + 1] === '^' || code[index - 1] === '^';
+        if (
+            index < done ||
+            isCode ||
+            skipped(index) ||
+            !isLineBreakAt(code, index)
+        ) {
+            continue;
+        }
+        let end = index;
+        for (
+            let next = scriptEnd(code, end);
+            next > 0;
+            next = scriptEnd(code, end)
+        ) {
+            end = next;
+        }
+        const scripts = code.slice(index, end);
+        done = Math.max(end, index + 1);
+        const isPower = scripts.includes('^');
+        if (
+            end === index ||
+            scripts.includes('$') ||
+            !(isPower || /^_[ \t]*\{/.test(scripts))
+        ) {
+            continue;
+        }
+        // степень сразу за формулой: $10$^{15} это $10^{15}$
+        const formula = formulas.find(([, stop]) => stop === index);
+        if (formula && code[formula[0]] === '$' && code[index - 2] !== '$') {
+            found.push({
+                at: index - 1,
+                end,
+                text: code.slice(formula[0], end),
+                replacement: `${scripts}$`,
+            });
+            continue;
+        }
+        // у степени в формулу уходит одна буква: 5 m^2, но cm$^2$ и 10$^3$
+        const base =
+            (isPower
+                ? /(?:^|[^A-Za-z0-9])([A-Za-z])$/
+                : /([A-Za-z0-9]+)$/
+            ).exec(code.slice(Math.max(0, index - 40), index))?.[1] ?? '';
+        const at = index - base.length;
+        // рядом с $ соседней формулы получился бы $$: разделяем пустой группой
+        const before = code[at - 1] === '$' ? '{}' : '';
+        const after = code[end] === '$' ? '{}' : '';
+        found.push({
+            at,
+            end,
+            text: code.slice(at, end),
+            replacement: `${before}$${code.slice(at, end)}$${after}`,
+        });
+    }
+    return found;
+}
+
+function scriptOutsideMath(
+    sources: LatexSource[],
+    errorLines: Map<number, number[]>
+): LatexHint | null {
+    const places = placesNearErrors(sources, errorLines, textScripts);
+    const [first] = places;
+    return first
+        ? {
+              kind: 'script_outside_math',
+              fix: 'wrap_scripts',
+              command: first.text,
+              suggestion: first.text.startsWith('$')
+                  ? `${first.text.slice(0, first.text.lastIndexOf('$'))}${first.replacement}`
+                  : `$${first.text}$`,
+              segment: first.segment,
+              line: first.line,
+              lines: linesOf(places),
+          }
+        : null;
+}
+
+/** Исправление GH-432: индексы и степени на этих строках встают в формулу */
+export function wrapTextScripts(
+    text: string,
+    lines: readonly number[]
+): string {
+    const source = sourceOf(0, text);
+    return textScripts(source.text)
+        .filter(({ at }) => lines.includes(lineAt(source, at)))
+        .reverse()
+        .reduce(
+            (result, { at, end, replacement }) =>
+                `${result.slice(0, at)}${replacement}${result.slice(end)}`,
+            text
+        );
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-415: пустая координата в TikZ                                   */
+/* ------------------------------------------------------------------ */
+
+const EMPTY_SHAPE_NAME = /No shape named [`']' is known/;
+const BAD_COORDINATE = /Cannot parse this coordinate/;
+
+/** Ближайшее к строке ошибки место в рисунке: TikZ сообщает о пути, когда дочитал его */
+function inPictureNearErrors(
+    sources: LatexSource[],
+    errors: CompileErrorResult[],
+    message: RegExp,
+    pattern: RegExp
+): CodePlace | null {
+    const places = errorPlaces(errors, message);
+    const found = sources.flatMap((source) =>
+        Array.from(source.text.matchAll(TIKZ_PICTURE)).flatMap((picture) =>
+            Array.from(picture[0].matchAll(pattern), ({ index }) =>
+                placeOf(source, picture.index + index)
+            )
+        )
+    );
+    return (
+        places
+            .map((place) =>
+                found
+                    .filter(
+                        ({ segment, line }) =>
+                            segment === place.segment && line <= place.line
+                    )
+                    .pop()
+            )
+            .find(Boolean) ?? null
+    );
+}
+
+function tikzCoordinateHints(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint[] {
+    const empty = inPictureNearErrors(
+        sources,
+        errors,
+        EMPTY_SHAPE_NAME,
+        /\([ \t]*\)/g
+    );
+    const missing = inPictureNearErrors(
+        sources,
+        errors,
+        BAD_COORDINATE,
+        /(?:--|\bto|\|-|-\|)\s*(?=;|--)/g
+    );
+    return [
+        ...(empty
+            ? [{ kind: 'tikz_empty_coordinate' as const, ...empty }]
+            : []),
+        ...(missing
+            ? [{ kind: 'tikz_missing_point' as const, ...missing }]
+            : []),
+    ];
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-432: цифра в имени команды                                      */
+/* ------------------------------------------------------------------ */
+
+/** \newcommand{\QA1}: в имени есть что-то кроме букв. Без скобок имя кончилось бы на букве */
+const BROKEN_COMMAND_NAME =
+    /\\(?:(?:re)?newcommand|providecommand)\s*\*?\s*(?:\{\s*(\\([A-Za-z@]+)[^A-Za-z@{}\s][^{}\s]*)\s*\}|(\\([A-Za-z@]+)[\d_][A-Za-z\d_]*)(?=\s*[[{]))/;
+
+/** Имя из одних букв: \QA1 становится \QAa */
+const lettersOnly = (command: string): string =>
+    `\\${command
+        .slice(1)
+        .replace(/\d/g, (digit) => 'jabcdefghi'[Number(digit)])
+        .replace(/[^A-Za-z@]/g, '')}`;
+
+/** letters: начало имени, которое TeX и принял за команду */
+function digitInCommandName(
+    sources: LatexSource[]
+): { hint: LatexHint; letters: string } | null {
+    for (const source of sources) {
+        const found = BROKEN_COMMAND_NAME.exec(source.text);
+        if (found) {
+            const command = found[1] ?? found[3];
+            return {
+                hint: {
+                    kind: 'digit_in_command_name',
+                    command,
+                    suggestion: lettersOnly(command),
+                    ...placeOf(source, found.index),
+                },
+                letters: found[2] ?? found[4],
+            };
+        }
+    }
+    return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-433: ячеек больше, чем столбцов                                 */
+/* ------------------------------------------------------------------ */
+
+/** Сколько столбцов в описании {|l|*{2}{c}|p{2cm}|}. null, если описание незнакомое */
+function columnCount(spec: string): number | null {
+    let count = 0;
+    let at = 0;
+    const group = (): string | null => {
+        const gap = /^\s*/.exec(spec.slice(at))?.[0].length ?? 0;
+        const close = spec[at + gap] === '{' ? groupEnd(spec, at + gap) : -1;
+        if (close < 0) {
+            return null;
+        }
+        const body = spec.slice(at + gap + 1, close);
+        at = close + 1;
+        return body;
+    };
+    while (at < spec.length) {
+        const char = spec[at];
+        at++;
+        if (/[\s|:]/.test(char)) {
+            continue;
+        }
+        if ('@!<>'.includes(char)) {
+            if (group() === null) {
+                return null;
+            }
+            continue;
+        }
+        if (char === '*') {
+            const times = Number(group());
+            const inner = columnCount(group() ?? '?');
+            if (!times || inner === null) {
+                return null;
+            }
+            count += times * inner;
+            continue;
+        }
+        if (!/[A-Za-z]/.test(char)) {
+            return null;
+        }
+        count++;
+        // p{2cm}, S[table-format=1.2], D{.}{.}{-1}: параметры того же столбца
+        const options = /^\s*\[[^\]]*\]/.exec(spec.slice(at))?.[0].length ?? 0;
+        at += options;
+        while (group() !== null) {
+            // все группы сразу за буквой это её параметры
+        }
+    }
+    return count;
+}
+
+const TABLE_WITH_SPEC =
+    /\\begin\s*\{(tabular\*?|tabularx|tabulary|longtable|array)\}/g;
+
+interface TableRow {
+    /** Лишний & или, если его нет, начало строки */
+    at: number;
+    end: number;
+    cells: number;
+}
+
+/** Строки таблицы с числом ячеек. Вложенные окружения и группы это одна ячейка */
+function tableRows(
+    code: string,
+    from: number,
+    to: number,
+    columns: number
+): TableRow[] {
+    const rows: TableRow[] = [];
+    let row: TableRow = { at: from, end: from, cells: 1 };
+    let depth = 0;
+    const finish = (end: number) => {
+        rows.push({ ...row, end });
+        row = { at: end, end, cells: 1 };
+    };
+    for (let at = from; at < to; at++) {
+        const char = code[at];
+        if (char === '\\') {
+            const rest = code.slice(at, at + 60);
+            const environment = /^\\(begin|end)\s*\{/.exec(rest);
+            const span = /^\\multicolumn\s*\{\s*(\d+)\s*\}/.exec(rest);
+            if (environment) {
+                depth += environment[1] === 'begin' ? 1 : -1;
+            } else if (span && depth === 0) {
+                row.cells += Number(span[1]) - 1;
+            } else if (depth === 0 && /^\\(?:\\|tabularnewline)/.test(rest)) {
+                finish(at);
+            }
+            at++;
+            continue;
+        }
+        depth += char === '{' ? 1 : char === '}' ? -1 : 0;
+        if (char === '&' && depth === 0) {
+            row.cells++;
+            if (row.cells === columns + 1) {
+                row.at = at;
+            }
+        }
+    }
+    finish(to);
+    return rows;
+}
+
+function tooManyColumns(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint | null {
+    const places = errorPlaces(errors, /Extra alignment tab/);
+    for (const source of sources) {
+        const lines = places
+            .filter(({ segment }) => segment === source.index + 1)
+            .map(({ line }) => line);
+        if (lines.length === 0) {
+            continue;
+        }
+        for (const begin of source.text.matchAll(TABLE_WITH_SPEC)) {
+            const code = source.text;
+            let at = begin.index + begin[0].length;
+            // у tabularx и tabular* первой идёт ширина
+            const groups = /[*xy]$/.test(begin[1]) ? 2 : 1;
+            let spec = '';
+            for (let index = 0; index < groups; index++) {
+                const gap =
+                    /^\s*(?:\[[^\]]*\]\s*)?/.exec(code.slice(at))?.[0].length ??
+                    0;
+                const close =
+                    code[at + gap] === '{' ? groupEnd(code, at + gap) : -1;
+                if (close < 0) {
+                    spec = '';
+                    break;
+                }
+                spec = code.slice(at + gap + 1, close);
+                at = close + 1;
+            }
+            const columns = spec ? columnCount(spec) : null;
+            const end = environmentEnd(code, begin[1], at);
+            if (!columns || end < 0) {
+                continue;
+            }
+            const row = tableRows(code, at, end, columns).find(
+                (candidate) =>
+                    candidate.cells > columns &&
+                    lines.some(
+                        (line) =>
+                            line >= lineAt(source, candidate.at) &&
+                            line <= lineAt(source, candidate.end)
+                    )
+            );
+            if (row) {
+                return {
+                    kind: 'too_many_columns',
+                    passed: row.cells,
+                    count: columns,
+                    ...placeOf(source, row.at),
+                };
+            }
+        }
+    }
+    return null;
+}
+
+/** Где стоит \end этого окружения с учётом вложенных таких же, или -1 */
+function environmentEnd(code: string, name: string, from: number): number {
+    const token = new RegExp(
+        String.raw`\\(begin|end)\s*\{${escapeRegExp(name)}\}`,
+        'g'
+    );
+    token.lastIndex = from;
+    let depth = 1;
+    for (let found = token.exec(code); found; found = token.exec(code)) {
+        depth += found[1] === 'begin' ? 1 : -1;
+        if (depth === 0) {
+            return found.index;
+        }
+    }
+    return -1;
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-433: #1 внутри слайда beamer без [fragile]                      */
+/* ------------------------------------------------------------------ */
+
+const FRAME_PARAMETER_ERROR =
+    /Illegal parameter number in definition of \\(?:iterate|beamer@doifinframe)/;
+/** \begin{frame}<1->[<+->][t]: показы, показы по умолчанию и параметры */
+const FRAME_BEGIN =
+    /\\begin\s*\{frame\}(?:\s*<[^>]*>)?(?:\s*\[<[^\]]*\])?(\s*\[([^\]]*)\])?/g;
+
+/** Слайды, в которых стоит #1, а параметра fragile нет: конец \begin{frame} и параметры */
+function framesWithParameters(
+    code: string
+): { at: number; end: number; options: string | null }[] {
+    return Array.from(code.matchAll(FRAME_BEGIN)).flatMap((frame) => {
+        const from = frame.index + frame[0].length;
+        const close = environmentEnd(code, 'frame', from);
+        const body = code.slice(from, close < 0 ? code.length : close);
+        return /#[1-9]/.test(body) &&
+            !/\b(?:fragile|containsverbatim)\b/.test(frame[2] ?? '')
+            ? [{ at: frame.index, end: from, options: frame[2] ?? null }]
+            : [];
+    });
+}
+
+/** Исправление GH-433: слайдам с #1 дописывается параметр fragile */
+export const addFragile = (text: string): string =>
+    insertAt(
+        text,
+        framesWithParameters(latexCode(text)).map(({ end, options }) =>
+            options === null
+                ? { at: end, text: '[fragile]' }
+                : {
+                      at: end - 1,
+                      text: options.trim() ? ',fragile' : 'fragile',
+                  }
+        )
+    );
+
+/* ------------------------------------------------------------------ */
+/* GH-433: $…$ в своей команде, которая стоит в формуле               */
+/* ------------------------------------------------------------------ */
+
+/** Формулы $…$ в теле макроса: смещения от начала тела */
+const inlineFormulas = (body: string): [number, number][] => {
+    const { ranges, unclosed } = scanMath(body);
+    return unclosed.length > 0
+        ? []
+        : ranges.filter(
+              ([from]) => body[from] === '$' && body[from + 1] !== '$'
+          );
+};
+
+function mathDollarInMacro(sources: LatexSource[]): LatexHint | null {
+    const broken = sources.flatMap((source) =>
+        macroDefinitions(source.text)
+            .filter(
+                ({ command, bodyStart, bodyEnd }) =>
+                    inlineFormulas(source.text.slice(bodyStart, bodyEnd))
+                        .length > 0 && usedInFormula(sources, command)
+            )
+            .map((definition) => ({ definition, source }))
+    );
+    const [first] = broken;
+    return first
+        ? {
+              kind: 'math_dollar_in_macro',
+              fix: 'dollars_to_ensuremath',
+              commands: broken.map(({ definition }) => definition.command),
+              ...placeOf(first.source, first.definition.at),
+          }
+        : null;
+}
+
+/** Стоит ли макрос в формуле, но не в \text{…} внутри неё */
+function usedInFormula(sources: LatexSource[], command: string): boolean {
+    const use = new RegExp(String.raw`\\${command}(?![A-Za-z@])`, 'g');
+    return sources.some(({ text }) => {
+        const inMath = rangeTest(mathRanges(text));
+        const inText = rangeTest(textGroupRanges(text));
+        return Array.from(text.matchAll(use)).some(
+            ({ index }) => inMath(index) && !inText(index)
+        );
+    });
+}
+
+/** Исправление GH-433: $…$ в теле этих макросов становится \ensuremath{…} */
+export function dollarsToEnsuremath(text: string, commands: string[]): string {
+    return macroDefinitions(latexCode(text))
+        .filter(({ command }) => commands.includes(command))
+        .flatMap(({ bodyStart, bodyEnd }) =>
+            inlineFormulas(text.slice(bodyStart, bodyEnd)).map(
+                ([from, to]) => ({ at: bodyStart + from, end: bodyStart + to })
+            )
+        )
+        .reverse()
+        .reduce(
+            (result, { at, end }) =>
+                `${result.slice(0, at)}\\ensuremath{${result.slice(at + 1, end - 1)}}${result.slice(end)}`,
+            text
+        );
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-433: стиль для старой сборки через dvips                        */
+/* ------------------------------------------------------------------ */
+
+const DVIPS_ERROR = /Wrong DVI mode driver option [`']dvips'/;
+const DVIPS_OPTION =
+    /\\(?:usepackage|RequirePackage|documentclass)\s*\[[^\]]*\bdvips\b[^\]]*\]/;
+const PACKAGE_FILE = /\.(?:sty|cls)$/i;
+
+/**
+ * Опция dvips в сегменте или в файле стиля проекта. На файл указывают ошибки
+ * рядом (Option clash), а без них единственный стиль проекта
+ */
+function dvipsHint(
+    sources: LatexSource[],
+    errors: CompileErrorResult[],
+    files: readonly string[]
+): LatexHint | null {
+    if (!has(latexMessages(errors), DVIPS_ERROR)) {
+        return null;
+    }
+    const own = firstMatch(sources, DVIPS_OPTION);
+    if (own) {
+        return { kind: 'dvips_option', fix: 'remove_dvips', ...own };
+    }
+    const styles = files.filter((file) => PACKAGE_FILE.test(file));
+    const reported = styles.find((file) =>
+        errors.some(
+            ({ payload }) =>
+                withoutLeadingSlash(payload.latexFile ?? '') ===
+                withoutLeadingSlash(file)
+        )
+    );
+    const file = reported ?? (styles.length === 1 ? styles[0] : undefined);
+    return {
+        kind: 'dvips_option',
+        ...(file ? { fix: 'open_file' as const, file } : {}),
+    };
+}
+
+/** Исправление GH-433: опция dvips уходит, пустые [] тоже */
+export function removeDvips(text: string): string {
+    return Array.from(latexCode(text).matchAll(globalOf(DVIPS_OPTION)))
+        .reverse()
+        .reduce((result, { 0: found, index }) => {
+            const open = found.indexOf('[');
+            const kept = found
+                .slice(open + 1, -1)
+                .split(',')
+                .filter((option) => option.trim() !== 'dvips');
+            const options = kept.length > 0 ? `[${kept.join(',')}]` : '';
+            return `${result.slice(0, index)}${found.slice(0, open)}${options}${result.slice(index + found.length)}`;
+        }, text);
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-433: $$…$$ внутри \fbox                                         */
+/* ------------------------------------------------------------------ */
+
+/** \fbox{$$…$$}: внутри рамки $$ это пустая формула, а сама формула остаётся текстом */
+function boxedDisplays(
+    code: string
+): { at: number; end: number; body: [number, number] }[] {
+    return Array.from(code.matchAll(/\\fbox\s*\{\s*\$\$/g)).flatMap((match) => {
+        const from = match.index + match[0].length;
+        const close = groupEnd(code, code.indexOf('{', match.index));
+        const inner = code.slice(from, close < 0 ? from : close).trimEnd();
+        return inner.endsWith('$$') && !inner.slice(0, -2).includes('$')
+            ? [
+                  {
+                      at: match.index,
+                      end: close + 1,
+                      body: [from, from + inner.length - 2] as [number, number],
+                  },
+              ]
+            : [];
+    });
+}
+
+/** Рамка на строке ошибки. explains: какие ошибки она объясняет, у остальных своя причина */
+function boxedDisplayHint(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): {
+    hint: LatexHint;
+    explains: (error: CompileErrorResult) => boolean;
+} | null {
+    for (const source of sources) {
+        for (const { at, end } of boxedDisplays(source.text)) {
+            const explains = (error: CompileErrorResult) =>
+                errorPlaces([error], MATH_MODE_ERROR).some(
+                    ({ segment, line }) =>
+                        segment === source.index + 1 &&
+                        line >= lineAt(source, at) &&
+                        line <= lineAt(source, end)
+                );
+            if (errors.some(explains)) {
+                return {
+                    hint: {
+                        kind: 'display_math_in_box',
+                        fix: 'fbox_to_boxed',
+                        ...placeOf(source, at),
+                    },
+                    explains,
+                };
+            }
+        }
+    }
+    return null;
+}
+
+/** Исправление GH-433: \fbox{$$…$$} становится \[ \boxed{…} \] */
+export const fboxToBoxed = (text: string): string =>
+    boxedDisplays(latexCode(text))
+        .reverse()
+        .reduce(
+            (result, { at, end, body: [from, to] }) =>
+                `${result.slice(0, at)}\\[ \\boxed{${result.slice(from, to).trim()}} \\]${result.slice(end)}`,
+            text
+        );
+
+/** \boxed описан в amsmath: своей преамбуле без него пакет нужно добавить */
+export const needsAmsmath = (segments: Segment[]): boolean =>
+    !providesTextCommand(segments);
+
+/* ------------------------------------------------------------------ */
+/* GH-438: картинка через \input                                      */
+/* ------------------------------------------------------------------ */
+
+const IMAGE_INPUT =
+    /\\(?:input|include)\s*\{([^{}]+\.(?:png|jpe?g|gif|bmp|webp|svg|eps|pdf))\s*\}/gi;
+const IMAGE_FILE = /\.(?:png|jpe?g|gif|bmp|webp|svg|eps|pdf)$/i;
+
+/** Картинку TeX читает как текст: сотни ошибок из неё ничего не объясняют */
+const isInsideImage = (error: CompileErrorResult): boolean =>
+    IMAGE_FILE.test(error.payload.latexFile ?? '');
+
+function imageInput(sources: LatexSource[]): LatexHint | null {
+    for (const source of sources) {
+        const [found] = source.text.matchAll(IMAGE_INPUT);
+        if (found) {
+            return {
+                kind: 'image_input',
+                fix: 'input_to_includegraphics',
+                file: found[1].trim(),
+                ...placeOf(source, found.index),
+            };
+        }
+    }
+    return null;
+}
+
+/** Исправление GH-438: \input{fig.png} становится \includegraphics{fig.png} */
+export const inputToIncludegraphics = (text: string): string =>
+    Array.from(latexCode(text).matchAll(IMAGE_INPUT))
+        .reverse()
+        .reduce(
+            (result, { 0: found, 1: file, index }) =>
+                `${result.slice(0, index)}\\includegraphics{${file.trim()}}${result.slice(index + found.length)}`,
+            text
+        );
+
+/** \includegraphics описан в graphicx: своей преамбуле без него пакет нужно добавить */
+export const needsGraphicx = (segments: Segment[]): boolean => {
+    const sources = latexSources(segments);
+    return (
+        hasOwnPreamble(segments) &&
+        !usesPackage(sources, 'graphicx') &&
+        !sources.some(({ text }) => TIKZ_LOADED.test(text))
+    );
+};
+
+/* ------------------------------------------------------------------ */
+/* GH-428: \end{document} в подключённом файле                        */
+/* ------------------------------------------------------------------ */
+
+const END_DOCUMENT = /\\end\s*\{document\}/;
+
+/**
+ * Файл не целый документ, а его \end{document} кончает всю сборку: то, что в
+ * сегментах стоит после \input, молча пропадает из PDF
+ */
+export const hasStrayDocumentEnd = (text: string): boolean => {
+    const code = latexCode(text);
+    return (
+        END_DOCUMENT.test(code) &&
+        !BEGIN_DOCUMENT.test(code) &&
+        !DOCUMENT_CLASS.test(code)
+    );
+};
+
+/** Файлы .tex проекта, которые подключают LaTeX-сегменты */
+export const includedTexFiles = (
+    segments: Segment[],
+    files: readonly string[]
+): string[] => [
+    ...new Set(
+        latexSources(segments).flatMap(({ text }) =>
+            Array.from(text.matchAll(INCLUDED_FILE)).flatMap((match) => {
+                const file = projectTexFile(match[1], files);
+                return file ? [file] : [];
+            })
+        )
+    ),
+];
+
+function includedEndDocument(
+    sources: LatexSource[],
+    files: readonly string[]
+): LatexHint | null {
+    for (const source of sources) {
+        for (const match of source.text.matchAll(INCLUDED_FILE)) {
+            const file = projectTexFile(match[1], files);
+            if (file) {
+                return {
+                    kind: 'included_end_document',
+                    fix: 'open_file',
+                    file,
+                    ...placeOf(source, match.index),
+                };
+            }
+        }
+    }
+    return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-435: символы, до которых сборка не дошла                        */
+/* ------------------------------------------------------------------ */
+
+/** После стольких ошибок TeX бросает документ, и о символах дальше не говорит */
+const TEX_ERROR_LIMIT = 100;
+
+/** Буквы и знаки, которые pdfLaTeX с utf8 печатает сам */
+const PRINTED_BY_PDFLATEX =
+    /[\u0080-\u017F\u0400-\u04FF\u2010-\u2027\u202F\u2030-\u203A\u20AC\u2116\u2122]/;
+const DECLARED_CHARACTER =
+    /\\DeclareUnicodeCharacter\s*\{([0-9A-Fa-f]+)\}|\\newunicodechar\s*\{([^}])\}/gu;
+
+/**
+ * GH-435: сборка с сотней ошибок до конца документа не доходит, и символы
+ * ниже всплывали новой пачкой после каждого исправления. Ищем их в тексте
+ * после последнего символа, который TeX назвал: всё, что выше, он уже прочёл
+ */
+function unreachedCharacters(
+    sources: LatexSource[],
+    reported: string[],
+    errorCount: number,
+    header: string | undefined
+): string[] {
+    const named = new Set(reported);
+    const chars = sources.flatMap((source) =>
+        Array.from(
+            source.text.matchAll(/[\u0080-\u{10FFFF}]/gu),
+            ([char]) => char
+        )
+    );
+    const met = chars.filter((char) => named.has(char)).length;
+    // повторы одного символа сервер отдаёт одной ошибкой, а TeX считает каждый
+    if (Math.max(met, errorCount) < TEX_ERROR_LIMIT) {
+        return [];
+    }
+    const last = Math.max(...reported.map((char) => chars.indexOf(char)));
+    const declared = new Set(
+        [header ?? '', ...sources.map(({ text }) => text)].flatMap((text) =>
+            Array.from(text.matchAll(DECLARED_CHARACTER), (match) =>
+                match[1]
+                    ? String.fromCodePoint(parseInt(match[1], 16))
+                    : match[2]
+            )
+        )
+    );
+    const seen = new Set(chars.slice(0, last + 1));
+    return [...new Set(chars.slice(last + 1))].filter(
+        (char) =>
+            !seen.has(char) &&
+            !declared.has(char) &&
+            !PRINTED_BY_PDFLATEX.test(char) &&
+            !isCombiningMark(char)
+    );
+}
+
+/** Стоят ли эти символы на разных строках */
+function onSeveralLines(sources: LatexSource[], pattern: RegExp): boolean {
+    const places = new Set(
+        sources.flatMap((source) =>
+            Array.from(source.text.matchAll(globalOf(pattern)), ({ index }) => {
+                const { segment, line } = placeOf(source, index);
+                return `${segment}:${line}`;
+            })
+        )
+    );
+    return places.size > 1;
+}
+
 /**
  * GH-364: подробности подсказки для аналитики: что за случай, есть ли
  * кнопка, где он в коде и о чём он. Тексты кода и имена файлов не уходят,
@@ -5207,66 +6678,168 @@ const fileExtensionOf = (file: string): string => {
     return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
 };
 
-/** Текст подсказки: место в коде подставляется, если оно известно */
-export function describeLatexHint(
+/** Часть текста подсказки. place ведёт в код, code показывается моноширинным шрифтом */
+export type LatexHintPart =
+    | { kind: 'text' | 'code'; text: string }
+    | { kind: 'place'; text: string; segment: number; line: number };
+
+/** GH-435: длинный список символов занимал пол-экрана, а исправляет их одна кнопка */
+const SHOWN_CHARACTERS = 12;
+
+/** Какой из текстов подходит случаю: с кнопкой, без неё или с символами, которых она не знает */
+function hintText(hint: LatexHint, texts: Translations['latex_hints']): string {
+    const { kind, unknownChars } = hint;
+    switch (kind) {
+        case 'unicode_character': {
+            const text: 'unicode_character' | `unicode_character_${string}` =
+                !hint.fix
+                    ? 'unicode_character_no_button'
+                    : unknownChars?.length
+                      ? 'unicode_character_partly'
+                      : 'unicode_character';
+            // GH-416: под pdfLaTeX написанную преамбулу XeLaTeX только испортит
+            return texts[
+                (hint.writtenForPdflatex
+                    ? `${text}_pdflatex`
+                    : text) as 'unicode_character'
+            ];
+        }
+        case 'missing_glyph':
+            return !hint.fix
+                ? texts.missing_glyph_no_button
+                : unknownChars?.length
+                  ? texts.missing_glyph_partly
+                  : texts.missing_glyph;
+        case 'combining_mark':
+            return hint.fix
+                ? texts.combining_mark
+                : texts.combining_mark_no_button;
+        case 'dvips_option':
+            return hint.file
+                ? texts.dvips_option_file
+                : hint.segment != null
+                  ? texts.dvips_option
+                  : texts.dvips_option_unknown;
+        default:
+            return texts[kind];
+    }
+}
+
+/** Имена и код из подсказки на местах {environment}, {command} и других. Скобки LaTeX остаются */
+export function fillHintText(template: string, hint: LatexHint): string {
+    const values = new Map([
+        ['segment', String(hint.segment ?? '')],
+        ['environment', hint.environment ?? ''],
+        ['count', String(hint.count ?? '')],
+        ['passed', String(hint.passed ?? '')],
+        ['command', hint.command ?? ''],
+        ['file', hint.file ?? ''],
+        ['suggestion', hint.suggestion ?? ''],
+        ['package', hint.package ?? ''],
+        [
+            'commands',
+            (hint.commands ?? []).map((command) => `\\${command}`).join(', '),
+        ],
+    ]);
+    return template.replace(
+        /\{(\w+)\}/g,
+        (whole, name: string) => values.get(name) ?? whole
+    );
+}
+
+/**
+ * GH-439: текст подсказки по частям. Код в словаре стоит в `апострофах`, а
+ * место ({place}) подставляется, если оно известно. Сначала текст режется, а
+ * потом в части встают имена и код человека: в них бывает что угодно
+ */
+export function latexHintParts(
     hint: LatexHint,
     texts: Translations['latex_hints']
-): string {
-    const place =
-        hint.segment != null && hint.line != null
-            ? texts.place
-                  .replace('{segment}', String(hint.segment))
-                  .replace('{line}', String(hint.line))
-            : '';
-    // GH-364: все символы кнопке незнакомы, кнопки нет, и текст о ней не нужен
-    const noButtonTexts: Partial<Record<LatexHintKind, string>> = {
-        // GH-416: под pdfLaTeX написанную преамбулу XeLaTeX только испортит
-        unicode_character: hint.writtenForPdflatex
-            ? texts.unicode_character_no_button_pdflatex
-            : texts.unicode_character_no_button,
-        // GH-389
-        combining_mark: texts.combining_mark_no_button,
-        missing_glyph: texts.missing_glyph_no_button,
+): LatexHintPart[] {
+    const { segment, line } = hint;
+    const hasPlace = segment != null && line != null;
+    const emoji =
+        hint.fix === 'replace_unicode' &&
+        (hint.chars ?? []).some((char) => unicodePiece(char) === 'drop');
+    const text = [
+        hintText(hint, texts),
+        ...(emoji ? [texts.unicode_emoji_removed] : []),
+    ].join(' ');
+    const template = hasPlace
+        ? text
+        : text.replace(/\s*\(\{place\}\)|（\{place\}）/, '');
+    const fill = (text: string) => fillHintText(text, hint);
+    const characters = (chars: string[]): LatexHintPart[] => {
+        const rest = chars.length - SHOWN_CHARACTERS;
+        return [
+            {
+                kind: 'code',
+                text: chars
+                    .slice(0, SHOWN_CHARACTERS)
+                    .map(displayChar)
+                    .join(' '),
+            },
+            ...(rest > 0
+                ? [
+                      {
+                          kind: 'text' as const,
+                          text: texts.more_chars.replace(
+                              '{count}',
+                              String(rest)
+                          ),
+                      },
+                  ]
+                : []),
+        ];
     };
-    const noButton = !hint.fix && noButtonTexts[hint.kind] !== undefined;
-    const kindText = noButton
-        ? (noButtonTexts[hint.kind] as string)
-        : hint.kind === 'unicode_character' && hint.writtenForPdflatex
-          ? texts.unicode_character_pdflatex
-          : texts[hint.kind];
-    const base = place
-        ? kindText.replace('{place}', place)
-        : kindText.replace(/\s*\(\{place\}\)|（\{place\}）/, '');
-    // GH-364: символы, которые кнопка оставит, называем отдельно
-    // о незнакомых символах с советом XeLaTeX: в XeLaTeX он не к месту
-    const text =
-        hint.unknownChars?.length &&
-        !noButton &&
-        hint.kind === 'unicode_character'
-            ? `${base} ${(hint.writtenForPdflatex
-                  ? texts.unicode_character_unknown_pdflatex
-                  : texts.unicode_character_unknown
-              ).replace(
-                  '{unknown}',
-                  hint.unknownChars.map(displayChar).join(' ')
-              )}`
-            : base;
-    return text
-        .split('{environment}')
-        .join(hint.environment ?? '')
-        .split('{count}')
-        .join(String(hint.count ?? ''))
-        .replace('{segment}', String(hint.segment ?? ''))
-        .replace('{passed}', String(hint.passed ?? ''))
-        .split('{command}')
-        .join(hint.command ?? '')
-        .replace('{chars}', (hint.chars ?? []).map(displayChar).join(' '))
-        .replace('{file}', hint.file ?? '')
-        .replace('{suggestion}', hint.suggestion ?? '')
-        .split('{package}')
-        .join(hint.package ?? '')
-        .replace(
-            '{commands}',
-            (hint.commands ?? []).map((command) => `\\${command}`).join(', ')
-        );
+    return template
+        .split('`')
+        .flatMap((piece, index): LatexHintPart[] =>
+            index % 2 === 1
+                ? [{ kind: 'code', text: fill(piece) }]
+                : piece
+                      .split(/(\{place\}|\{chars\}|\{unknown\})/)
+                      .flatMap((text): LatexHintPart[] => {
+                          if (text === '{chars}') {
+                              return characters(hint.chars ?? []);
+                          }
+                          if (text === '{unknown}') {
+                              return characters(hint.unknownChars ?? []);
+                          }
+                          if (text === '{place}') {
+                              return hasPlace
+                                  ? [
+                                        {
+                                            kind: 'place',
+                                            segment,
+                                            line,
+                                            text: (hint.severalPlaces
+                                                ? texts.place_first
+                                                : texts.place
+                                            )
+                                                .replace(
+                                                    '{segment}',
+                                                    String(segment)
+                                                )
+                                                .replace(
+                                                    '{line}',
+                                                    String(line)
+                                                ),
+                                        },
+                                    ]
+                                  : [];
+                          }
+                          return [{ kind: 'text', text: fill(text) }];
+                      })
+        )
+        .filter(({ text }) => text !== '');
 }
+
+/** Текст подсказки одной строкой */
+export const describeLatexHint = (
+    hint: LatexHint,
+    texts: Translations['latex_hints']
+): string =>
+    latexHintParts(hint, texts)
+        .map(({ text }) => text)
+        .join('');

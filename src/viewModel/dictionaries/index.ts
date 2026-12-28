@@ -156,6 +156,8 @@ export interface Translations {
         full_document_not_tex: string;
         full_document_not_tex_preamble: string;
         /** {input}: строка \input с путём файла */
+        part_document_end: string;
+        part_packages: string;
         not_included: string;
         include: string;
         include_hint: string;
@@ -245,6 +247,8 @@ export interface Translations {
     };
     latex_hints: {
         place: string;
+        place_first: string;
+        more_chars: string;
         bracket_after_line_break: string;
         tikz_package_missing: string;
         text_after_end_document: string;
@@ -269,7 +273,15 @@ export interface Translations {
         fix_remove_amssymb: string;
         fix_ensuremath: string;
         cyrillic_without_t2a: string;
+        inputenc_not_utf8: string;
+        fix_use_utf8: string;
         unicode_character: string;
+        unicode_character_partly: string;
+        unicode_character_no_button: string;
+        unicode_character_pdflatex: string;
+        unicode_character_partly_pdflatex: string;
+        unicode_character_no_button_pdflatex: string;
+        unicode_emoji_removed: string;
         double_superscript: string;
         listing_unicode: string;
         file_not_found: string;
@@ -286,7 +298,6 @@ export interface Translations {
         polyglossia_with_pdflatex: string;
         fix_use_pdflatex: string;
         fix_replace_polyglossia: string;
-        // GH-340
         rule_outside_table: string;
         centering_in_table: string;
         unbalanced_braces: string;
@@ -295,29 +306,27 @@ export interface Translations {
         fix_replace_file_name: string;
         fix_add_arraybackslash: string;
         fix_add_package: string;
-        // GH-342
         truncated_code: string;
-        // GH-349
         cyrillic_label: string;
         fix_use_asbuk: string;
-        // GH-343
         full_document_input: string;
+        included_end_document: string;
         empty_document: string;
         fix_open_file: string;
-        // GH-364
-        unicode_character_unknown: string;
-        /** GH-364: все символы кнопке незнакомы, и кнопки нет */
-        unicode_character_no_button: string;
-        // GH-375
         unclosed_math: string;
         unescaped_underscore: string;
+        script_outside_math: string;
+        fix_wrap_scripts: string;
+        ampersand_in_text: string;
+        fix_escape_ampersand: string;
         blank_line_in_math: string;
         table_colors_package: string;
         fix_escape_underscore: string;
         fix_remove_blank_lines_in_math: string;
         fix_add_xcolor_table: string;
-        // GH-379
         input_parentheses: string;
+        image_input: string;
+        fix_input_to_includegraphics: string;
         tag_outside_display: string;
         babel_luatex_options: string;
         truncated_document: string;
@@ -329,13 +338,18 @@ export interface Translations {
         fix_add_macro_arguments: string;
         tikz_circle_command: string;
         tikz_missing_semicolon: string;
+        tikz_empty_coordinate: string;
+        tikz_missing_point: string;
         command_typo: string;
         fix_replace_command_typos: string;
+        numero_command: string;
+        fix_replace_numero: string;
         unsupported_font_size: string;
         fix_use_ext_class: string;
         combining_mark: string;
         combining_mark_no_button: string;
         missing_glyph: string;
+        missing_glyph_partly: string;
         missing_glyph_no_button: string;
         command_package_missing: string;
         local_file_path: string;
@@ -345,13 +359,14 @@ export interface Translations {
         straight_quotes_russian: string;
         fix_replace_straight_quotes: string;
         macro_missing_arguments: string;
-        // GH-424, GH-408, GH-416
         blank_line_in_setup: string;
         fix_remove_blank_lines_in_setup: string;
         unclosed_display_math: string;
         fix_close_display_math: string;
         missing_documentclass: string;
         fix_add_documentclass: string;
+        missing_begin_document: string;
+        two_documentclass: string;
         fix_move_text_below_header: string;
         preamble_below_text: string;
         fix_move_preamble_up: string;
@@ -360,9 +375,23 @@ export interface Translations {
         fix_remove_line_break: string;
         tag_in_inner_environment: string;
         fix_move_tag_out: string;
-        unicode_character_pdflatex: string;
-        unicode_character_unknown_pdflatex: string;
-        unicode_character_no_button_pdflatex: string;
+        nested_display_math: string;
+        fix_remove_outer_math: string;
+        display_math_in_formula: string;
+        text_before_item: string;
+        list_without_items: string;
+        digit_in_command_name: string;
+        too_many_columns: string;
+        frame_needs_fragile: string;
+        fix_add_fragile: string;
+        math_dollar_in_macro: string;
+        fix_dollars_to_ensuremath: string;
+        dvips_option: string;
+        dvips_option_file: string;
+        dvips_option_unknown: string;
+        fix_remove_dvips: string;
+        display_math_in_box: string;
+        fix_fbox_to_boxed: string;
     };
     latex_compiler: {
         label: string;

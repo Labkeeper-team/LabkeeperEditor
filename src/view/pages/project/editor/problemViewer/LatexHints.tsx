@@ -14,10 +14,10 @@ import { useDictionary } from '../../../../store/selectors/translations';
 import { controller } from '../../../../../main.tsx';
 import { Events } from '../../../../../model/service/ObserverService.ts';
 import {
-    describeLatexHint,
     detectLatexHints,
-    LatexHint,
+    fillHintText,
     latexHintDetails,
+    latexHintParts,
 } from '../../../../../viewModel/utils/latexHints.ts';
 import { latexHeaderFor } from '../ide/segments/latex-boundary-card/latexHeader.ts';
 
@@ -63,19 +63,17 @@ const FIX_LABEL = {
     move_preamble_up: 'fix_move_preamble_up',
     remove_line_break: 'fix_remove_line_break',
     move_tag_out: 'fix_move_tag_out',
+    use_utf8: 'fix_use_utf8',
+    remove_outer_math: 'fix_remove_outer_math',
+    replace_numero: 'fix_replace_numero',
+    escape_ampersand: 'fix_escape_ampersand',
+    wrap_scripts: 'fix_wrap_scripts',
+    add_fragile: 'fix_add_fragile',
+    dollars_to_ensuremath: 'fix_dollars_to_ensuremath',
+    remove_dvips: 'fix_remove_dvips',
+    fbox_to_boxed: 'fix_fbox_to_boxed',
+    input_to_includegraphics: 'fix_input_to_includegraphics',
 } as const;
-
-/** Подпись кнопки: в ней бывают окружение, пакет и предложенное имя */
-const fixLabel = (template: string, hint: LatexHint) =>
-    template
-        .replace('{suggestion}', hint.suggestion ?? '')
-        .replace('{file}', hint.file ?? '')
-        .split('{environment}')
-        .join(hint.environment ?? '')
-        .split('{package}')
-        .join(hint.package ?? '')
-        .replace('{command}', hint.command ?? '')
-        .replace('{count}', String(hint.count ?? ''));
 
 /**
  * GH-316: подсказки к частым ошибкам LaTeX. Полосы видны и при свёрнутой
@@ -92,6 +90,9 @@ export const LatexHints = () => {
     const isReadonly = useSelector(useIsProjectReadonly);
     const isLatex = useSelector(
         (state: StorageState) => state.project.mode === 'latex'
+    );
+    const documentEndFiles = useSelector(
+        (state: StorageState) => state.ide.documentEndFiles
     );
     const isCompiling = useSelector(
         (state: StorageState) => state.settings.isCompiling
@@ -124,6 +125,7 @@ export const LatexHints = () => {
                           program.parameters.latexCompiler,
                           editorConfig
                       ),
+                      documentEndFiles,
                   })
                 : [],
         [
@@ -134,6 +136,7 @@ export const LatexHints = () => {
             errors,
             userFiles,
             editorConfig,
+            documentEndFiles,
         ]
     );
 
@@ -173,7 +176,33 @@ export const LatexHints = () => {
                     data-hint={hint.kind}
                 >
                     <span className="problem-viewer-hint__text">
-                        {describeLatexHint(hint, texts)}
+                        {latexHintParts(hint, texts).map((part, index) =>
+                            part.kind === 'text' ? (
+                                part.text
+                            ) : part.kind === 'code' ? (
+                                <code
+                                    key={index}
+                                    className="problem-viewer-hint__code"
+                                >
+                                    {part.text}
+                                </code>
+                            ) : (
+                                <button
+                                    key={index}
+                                    type="button"
+                                    className="problem-viewer-hint__place"
+                                    onClick={() =>
+                                        dispatch(
+                                            controller.onLatexHintPlaceClickedRequest(
+                                                hint
+                                            )
+                                        )
+                                    }
+                                >
+                                    {part.text}
+                                </button>
+                            )
+                        )}
                     </span>
                     {hint.fix && !isReadonly ? (
                         <button
@@ -205,7 +234,7 @@ export const LatexHints = () => {
                                         )
                             }
                         >
-                            {fixLabel(texts[FIX_LABEL[hint.fix]], hint)}
+                            {fillHintText(texts[FIX_LABEL[hint.fix]], hint)}
                         </button>
                     ) : null}
                 </div>

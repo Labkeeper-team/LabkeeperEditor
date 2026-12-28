@@ -97,7 +97,7 @@ test('TikZ без пакета: кнопка ставит шапку с \\usepac
     );
 
     await expect(hint(page, 'tikz_package_missing')).toContainText(
-        'the preamble has no \\usepackage{tikz}'
+        'A TikZ picture needs \\usepackage{tikz} in the preamble'
     );
     await hint(page, 'tikz_package_missing')
         .getByRole('button', { name: 'Add \\usepackage{tikz}' })
@@ -129,7 +129,9 @@ test('\\\\ перед [: кнопка ставит {} и собирает зан
     await expect(hint(page, 'bracket_after_line_break')).toContainText(
         'segment 1, line 3'
     );
-    await hint(page, 'bracket_after_line_break').getByRole('button').click();
+    await hint(page, 'bracket_after_line_break')
+        .locator('.problem-viewer-hint__fix')
+        .click();
 
     await expect.poll(() => builds.length).toBe(2);
     expect(await segmentLines(page, 0)).toContain(
@@ -155,7 +157,9 @@ test('второй документ: предупреждение и после 
     );
     // кнопки нет: какой документ нужен, решает человек
     await expect(
-        hint(page, 'text_after_end_document').getByRole('button')
+        hint(page, 'text_after_end_document').locator(
+            '.problem-viewer-hint__fix'
+        )
     ).toHaveCount(0);
 });
 
@@ -207,7 +211,7 @@ test('макрос уже определён пакетом: кнопка ста
     );
 
     await expect(hint(page, 'command_already_defined')).toContainText(
-        'The command \\Prob is already defined by a package, and \\newcommand defines it again (segment 1, line 3).'
+        'A package already defines \\Prob (segment 1, line 3).'
     );
     await hint(page, 'command_already_defined')
         .getByRole('button', { name: 'Replace with \\renewcommand' })
@@ -442,7 +446,7 @@ test('a whole document included with \\input is named and opened from the hint',
     );
 
     const found = hint(page, 'full_document_input');
-    await expect(found).toContainText('The file final.tex is a whole document');
+    await expect(found).toContainText('The file final.tex has a preamble');
     await found.getByRole('button', { name: 'Open final.tex' }).click();
 
     // у сегментов своя преамбула: второй документ не собрать, переносят только нужное
@@ -463,7 +467,7 @@ test('голый % после числа: подсказка и после уд�
     await expect.poll(() => builds.length).toBe(1);
 
     await expect(hint(page, 'percent_comment')).toContainText(
-        'The % sign starts a comment (segment 1, line 1)'
+        'A comment starts after % (segment 1, line 1)'
     );
     await hint(page, 'percent_comment')
         .getByRole('button', { name: 'Replace with \\%' })
@@ -486,7 +490,7 @@ test('опечатка в команде: кнопка меняет \\aplha на
     ]);
 
     await expect(hint(page, 'command_typo')).toContainText(
-        'maybe you meant \\alpha'
+        'Maybe it is a typo in \\alpha'
     );
     await hint(page, 'command_typo')
         .getByRole('button', { name: 'Replace with \\alpha' })
@@ -549,4 +553,130 @@ test('GH-408: преамбула ниже текста: кнопка подни�
     ]);
     expect(await segmentLines(page, 1)).toEqual(['\\section{Text}']);
     expect(await segmentLines(page, 2)).toEqual(['\\end{document}']);
+});
+
+// GH-439: код в тексте виден сразу, а место ведёт к строке
+test('код в подсказке моноширинный, а щелчок по месту ставит курсор на строку', async ({
+    page,
+}) => {
+    await openProject(
+        page,
+        latexProgram(
+            'Первый сегмент',
+            '\\begin{itemize}\nТекст\n\\item A\n\\end{itemize}'
+        ),
+        [
+            {
+                code: 700,
+                payload: {
+                    segmentId: 2,
+                    line: 2,
+                    latexErrorMessage:
+                        "LaTeX Error: Something's wrong--perhaps a missing \\item.",
+                },
+            },
+        ]
+    );
+    const found = hint(page, 'text_before_item');
+    const code = found.locator('code').first();
+    await expect(code).toHaveText('\\item');
+    await expect(code).toHaveCSS('font-family', 'monospace');
+
+    await found.getByRole('button', { name: 'segment 2, line 2' }).click();
+    await expect(page.locator('#ide-segment-1 .cm-content')).toBeFocused();
+    await page.keyboard.type('X');
+    await expect
+        .poll(async () => (await segmentLines(page, 1))[1])
+        .toBe('XТекст');
+});
+
+// GH-435: длинные подсказки и список ошибок вместе не отнимают у редактора экран
+test('сотня символов и ошибок оставляет редактору больше половины экрана', async ({
+    page,
+}) => {
+    const emoji = Array.from({ length: 79 }, (_, index) =>
+        String.fromCodePoint(0x1f600 + index)
+    );
+    await openProject(
+        page,
+        latexProgram(`Текст ${emoji.join(' ')} 相 對`),
+        [...emoji, '相', '對'].map((char) =>
+            error(
+                `LaTeX Error: Unicode character ${char} (U+${char.codePointAt(0)?.toString(16)})`
+            )
+        )
+    );
+    const found = hint(page, 'unicode_character');
+    await expect(found).toContainText('fix 相 對 by hand');
+    // список ошибок раскрыт сам: сборка с ошибками его открывает
+    await expect(
+        page.locator('.problem-list-container-expanded')
+    ).toBeVisible();
+    const editor = (await page.locator('.ide-container').boundingBox())!;
+    expect(editor.height).toBeGreaterThan(900 / 2);
+    // ошибки ниже подсказок достижимы той же прокруткой
+    const last = page.locator('.error-item').last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+});
+
+// GH-428: сборка удачна, а текст после \\input пропал
+test('\\end{document} в подключённом файле: подсказка после чистой сборки и полоса над файлом', async ({
+    page,
+}) => {
+    await page.route('**/files/part.tex', (route) =>
+        route.fulfill({
+            contentType: 'text/plain',
+            body: '\\usepackage{amsmath}\nText\n\\end{document}',
+        })
+    );
+    await openProject(
+        page,
+        latexProgram('\\input{part.tex}\nContent after input'),
+        [],
+        ['part.tex']
+    );
+    const found = hint(page, 'included_end_document');
+    await expect(found).toContainText(
+        'The file part.tex has \\end{document} (segment 1, line 1)'
+    );
+    await found.getByRole('button', { name: 'Open part.tex' }).click();
+
+    const note = page.locator('.tex-entry-note--partWithPreamble');
+    await expect(note).toContainText(
+        'nothing that follows \\input{part.tex} in the segments gets into the PDF'
+    );
+    await expect(note).toContainText('packages are loaded in the preamble');
+});
+
+// GH-415, пример 1
+test('align внутри $$: кнопка убирает лишние $$ и собирает заново', async ({
+    page,
+}) => {
+    const { builds } = await openProject(
+        page,
+        latexProgram(
+            '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n$$\n\\begin{align*}\na &= b + c\n\\end{align*}\n$$\n\\end{document}'
+        ),
+        [
+            error(
+                "Package amsmath Error: Erroneous nesting of equation structures; trying to recover with `aligned'.",
+                6
+            ),
+        ]
+    );
+    await hint(page, 'nested_display_math')
+        .getByRole('button', { name: 'Remove $$' })
+        .click();
+    await expect.poll(() => builds.length).toBe(2);
+    expect(await segmentLines(page, 0)).toEqual([
+        '\\documentclass{article}',
+        '\\usepackage{amsmath}',
+        '\\begin{document}',
+        '\\begin{align*}',
+        'a &= b + c',
+        '\\end{align*}',
+        '\\end{document}',
+    ]);
+    await expect(page.locator('.problem-viewer-hint')).toHaveCount(0);
 });

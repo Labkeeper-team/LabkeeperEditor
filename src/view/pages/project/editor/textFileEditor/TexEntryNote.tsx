@@ -13,28 +13,30 @@ import { InfoIcon, WarningIcon } from '../../../../icons';
 import { canBeMainFile } from '../../../../../viewModel/utils/entryPoint.ts';
 import {
     hasDocumentBody,
+    partProblems,
     texEntryNoteKind,
     texIncludeLine,
 } from '../../../../../viewModel/utils/texEntryPoint.ts';
 
-const BEGIN_DOCUMENT = '\\begin{document}';
-const DOCUMENT_CLASS = '\\documentclass';
-
-/** Текст словаря, где {input}, {begin} и {class} показываются кодом */
-const withCode = (text: string, input: string) =>
-    text.split(/(\{input\}|\{begin\}|\{class\})/).map((part, index) =>
-        part === '{input}' || part === '{begin}' || part === '{class}' ? (
+/** Текст словаря, где {input}, {begin} и другие команды показываются кодом */
+const withCode = (text: string, input: string) => {
+    const code: Record<string, string> = {
+        '{input}': input,
+        '{begin}': '\\begin{document}',
+        '{end}': '\\end{document}',
+        '{class}': '\\documentclass',
+        '{package}': '\\usepackage',
+    };
+    return text.split(/(\{[a-z]+\})/).map((part, index) =>
+        code[part] ? (
             <code key={index} className="tex-entry-note__code">
-                {part === '{input}'
-                    ? input
-                    : part === '{begin}'
-                      ? BEGIN_DOCUMENT
-                      : DOCUMENT_CLASS}
+                {code[part]}
             </code>
         ) : (
             <Fragment key={index}>{part}</Fragment>
         )
     );
+};
 
 /**
  * GH-246: полоса над файлом .tex для новичка, который правит файл и не
@@ -64,6 +66,10 @@ export const TexEntryNote = ({ file }: { file: string }) => {
     );
     // GH-343: с одним \documentclass без \begin{document} это преамбула без текста
     const hasBody = useMemo(() => hasDocumentBody(fileText), [fileText]);
+    const problems = useMemo(
+        () => partProblems(program?.segments ?? [], file, fileText),
+        [program, file, fileText]
+    );
 
     // в проекте Markdown LaTeX не компилируется, сегментам там нечего подключать.
     // Пока файл едет, его текст пуст, и целый документ выглядел бы частью
@@ -82,19 +88,28 @@ export const TexEntryNote = ({ file }: { file: string }) => {
             role="note"
         >
             <span className="tex-entry-note__icon" aria-hidden>
-                {kind === 'fullDocument' ? <WarningIcon /> : <InfoIcon />}
+                {kind === 'suggestInclude' ? <InfoIcon /> : <WarningIcon />}
             </span>
             <span className="tex-entry-note__text">
                 {withCode(
-                    kind === 'suggestInclude'
-                        ? texts.not_included
-                        : hasBody
-                          ? canBeMain
-                              ? texts.full_document
-                              : texts.full_document_not_tex
-                          : canBeMain
-                            ? texts.full_document_preamble
-                            : texts.full_document_not_tex_preamble,
+                    kind === 'partWithPreamble'
+                        ? [
+                              problems.documentEnd
+                                  ? texts.part_document_end
+                                  : '',
+                              problems.packages ? texts.part_packages : '',
+                          ]
+                              .filter(Boolean)
+                              .join(' ')
+                        : kind === 'suggestInclude'
+                          ? texts.not_included
+                          : hasBody
+                            ? canBeMain
+                                ? texts.full_document
+                                : texts.full_document_not_tex
+                            : canBeMain
+                              ? texts.full_document_preamble
+                              : texts.full_document_not_tex_preamble,
                     input
                 )}
             </span>

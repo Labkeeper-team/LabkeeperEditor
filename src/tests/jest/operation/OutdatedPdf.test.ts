@@ -11,6 +11,70 @@ const outdated = ({ ide }: ReturnType<typeof openedProject>) =>
 const build = (context: ReturnType<typeof openedProject>) =>
     context.projectPageService.onRunButtonClicked();
 
+// GH-428: сборка удачна, а \\end{document} в файле оборвал документ
+describe('included files after a build', () => {
+    const open = (text: string, files = ['chapter.tex', 'other.tex']) => {
+        const context = openedProject({
+            files,
+            project: {
+                program: {
+                    segments: [{ id: 1, type: 'latex', text, parameters: {} }],
+                    parameters: { roundStrategy: 'noRound' },
+                } as never,
+            },
+        });
+        context.server.texts['chapter.tex'] = 'Text\n\\end{document}';
+        context.server.texts['other.tex'] = 'Text\n\\end{document}';
+        return {
+            context,
+            ends: jest.spyOn(context.ide, 'setDocumentEndFiles'),
+        };
+    };
+
+    test('only included files are read and named', async () => {
+        const { context, ends } = open('\\input{chapter}\nAfter');
+        await build(context);
+        await flush();
+        expect(ends).toHaveBeenLastCalledWith(['chapter.tex']);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test('also after a build with errors', async () => {
+        const { context, ends } = open('\\input{chapter}');
+        context.rpi.compileProjectPdfRequest = jest.fn(async () =>
+            answer(203, { errors: [] })
+        ) as never;
+        await build(context);
+        await flush();
+        expect(ends).toHaveBeenLastCalledWith(['chapter.tex']);
+    });
+
+    test('an unreachable file does not break the build', async () => {
+        const { context, ends } = open('\\input{chapter}');
+        global.fetch = jest.fn(async () => {
+            throw new Error('offline');
+        }) as never;
+        await build(context);
+        await flush();
+        expect(ends).toHaveBeenLastCalledWith([]);
+        expect(context.toasts()).toEqual([]);
+    });
+
+    test('with a main file the segments are not built', async () => {
+        const { context, ends } = open('\\input{chapter}');
+        context.server.project = {
+            ...context.server.project,
+            entryPoint: 'other.tex',
+        };
+        context.repository.projectViewModelRepository.setProject(
+            context.server.project
+        );
+        await build(context);
+        await flush();
+        expect(ends).toHaveBeenLastCalledWith([]);
+    });
+});
+
 describe('the PDF is behind the document', () => {
     test('after an edit of a segment, not right after a build', async () => {
         const context = openedProject();

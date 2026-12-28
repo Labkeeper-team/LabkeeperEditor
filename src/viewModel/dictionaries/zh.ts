@@ -137,6 +137,10 @@ export const zh: Translations = {
             'PDF 由片段生成，而此文件是带有自己导言区的完整文档：无法用 {input} 引入。只有 .tex 文件才能设为主文件：请重命名此文件。',
         full_document_not_tex_preamble:
             '此文件有 {class}，但没有 {begin}：这是没有正文的导言区，无法用 {input} 引入。只有 .tex 文件才能设为主文件：请补充正文并重命名此文件。',
+        part_document_end:
+            '文件中有 {end}：片段里 {input} 之后的内容都不会进入 PDF。请删除这一行。',
+        part_packages:
+            '文件中有 {package}，而宏包要在导言区（{begin} 之前）加载。请把这一行移到那里。',
         not_included:
             'PDF 由片段生成，而片段没有引入此文件。在片段中写入 {input} 即可把它加入文档。',
         include: '引入',
@@ -254,187 +258,247 @@ export const zh: Translations = {
         three_meaning_digits:
             '\u8BEF\u5DEE\u7684\u4E09\u4F4D\u6709\u6548\u6570\u5B57',
     },
+    // GH-439: `反引号` 标出代码、字符和宏包名，在界面上用等宽字体显示
     latex_hints: {
         place: '片段 {segment}，第 {line} 行',
+        place_first: '首次出现：片段 {segment}，第 {line} 行',
+        more_chars: ' 等另外 {count} 个',
         bracket_after_line_break:
-            '\\\\ 后紧跟 [，LaTeX 会把方括号当作间距大小（{place}），导致该行或年份消失。请写成 \\\\{}[ 或 \\\\ \\relax [。',
+            '`\\\\` 后紧跟 `[`，LaTeX 会把它当作间距大小（{place}），这一行会消失。请写成 `\\\\{}[`。',
         tikz_package_missing:
-            'TikZ 图缺少宏包（{place}）：导言区没有 \\usepackage{tikz}，PDF 中显示的是代码而不是图。',
+            'TikZ 图需要在导言区加载 `\\usepackage{tikz}`（{place}），否则 PDF 中显示的是代码。',
         text_after_end_document:
-            '\\end{document} 之后的文本（{place}）不会进入 PDF。项目中似乎有两个文档：只保留一个导言区和一个 \\end{document}。',
+            '`\\end{document}` 之后的文本（{place}）不会进入 PDF。如果项目中有两个文档，请只保留一个导言区和一个 `\\end{document}`。',
         foreach_in_axis:
-            'pgfplots 无法解析 axis 中带有 \\pgfmathsetmacro 的 \\foreach（{place}）。请使用 \\pgfplotsinvokeforeach 或用数字代替宏。',
+            '`axis` 中不能使用带 `\\pgfmathsetmacro` 的 `\\foreach`（{place}）。请改用 `\\pgfplotsinvokeforeach` 或直接写数字。',
         asbuk_counter:
-            'label=\\asbuk* 不能直接用于 enumitem（{place}）。请在导言区添加 \\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б} 或使用 \\alph*。',
+            '`enumitem` 不认识计数器 `\\asbuk*`（{place}）。请在导言区声明：`\\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б}`。',
         unclosed_environment:
-            '环境 {environment} 已打开（{place}）但未关闭：请添加 \\end{{environment}}。',
+            '环境 `{environment}` 没有闭合（{place}）。请补上 `\\end{{environment}}`。',
         cyrillic_index:
-            '公式下标中的西里尔字母（{place}）在 pdfLaTeX 下会使编译失败，或在 PDF 中悄然消失。请用 \\text{} 包裹：x_{\\text{в}}（需要 amsmath）。',
+            '公式下标中的俄文字母（{place}）会使 pdfLaTeX 编译出错，或从 PDF 中消失。请用 `\\text{}` 包裹：`x_{\\text{в}}`。',
         non_breaking_spaces:
-            '代码中有 {count} 个来自复制文本的不间断空格（{place}）。LaTeX 会把它们当作单词的一部分，导致命令出错。',
+            '代码中有来自复制文本的不间断空格：{count} 个（{place}），它们会破坏命令。',
         text_before_begin_document:
-            '文本或图片位于 \\begin{document} 之前（{place}）。请将其移到后面：\\begin{document} 之前只能写 \\documentclass 和 \\usepackage。',
+            '`\\begin{document}` 之前有文本或图片（{place}）。请把它们移到下面：上面只能有 `\\documentclass`、`\\usepackage` 和设置。',
         package_without_preamble:
-            '\\usepackage 只能写在导言区。请点击片段上方的“LaTeX 文首”卡片，并在 \\begin{document} 之前添加宏包。',
+            '`\\usepackage` 只能写在导言区。请点击片段上方的“LaTeX 文首”卡片，在 `\\begin{document}` 之前添加宏包。',
         preamble_in_body:
-            '导言区命令出现在 \\begin{document} 之后（{place}）：某个片段似乎包含带自己导言区的完整文档。请在项目开头只保留一个导言区。',
+            '导言区命令出现在 `\\begin{document}` 之后（{place}）。片段中似乎粘贴了完整文档：请在项目开头只保留一个导言区。',
         fix_escape_bracket: '在 [ 前加 \\\\{}',
         fix_add_tikz: '添加 \\usepackage{tikz}',
         fix_add_asbuk_counter: '添加到导言区',
         fix_wrap_cyrillic_index: '用 \\text{} 包裹下标',
         fix_replace_nbsp: '替换为普通空格',
         command_already_defined:
-            '\u547D\u4EE4 {commands} \u5DF2\u7531\u5B8F\u5305\u5B9A\u4E49\uFF0C\\newcommand \u53C8\u5B9A\u4E49\u4E86\u4E00\u6B21\uFF08{place}\uFF09\u3002\u8BF7\u628A \\newcommand \u6362\u6210 \\renewcommand\uFF0C\u6216\u7ED9\u81EA\u5DF1\u7684\u5B8F\u6539\u540D\u3002',
+            '命令 `{commands}` 已由宏包定义（{place}）。请把 `\\newcommand` 换成 `\\renewcommand`，或给自己的命令改名。',
         amssymb_conflict:
-            'newtxmath \u5DF2\u5305\u542B amssymb \u7684\u7B26\u53F7\uFF0Camssymb \u53C8\u58F0\u660E\u4E86\u4E00\u6B21\uFF08{place}\uFF09\u3002\u8BF7\u5220\u9664 \\usepackage{amssymb}\u3002',
+            '`newtxmath` 已包含 `amssymb` 的符号（{place}）。请删除 `\\usepackage{amssymb}`。',
         math_in_macro:
-            '\u5B8F {commands} \u542B\u6709\u516C\u5F0F\u547D\u4EE4\uFF0C\u5374\u7528\u5728\u666E\u901A\u6587\u672C\u4E2D\uFF08{place}\uFF09\uFF0C\u56E0\u6B64\u51FA\u73B0\u300CMissing $ inserted\u300D\u3002\u8BF7\u628A\u5B8F\u7684\u5185\u5BB9\u5305\u5728 \\ensuremath{\u2026} \u4E2D\uFF0C\u8FD9\u6837\u5B83\u5728\u6587\u672C\u548C\u516C\u5F0F\u4E2D\u90FD\u80FD\u7528\u3002',
+            '命令 `{commands}` 中有公式，却用在普通文本里（{place}）。请把它的内容包在 `\\ensuremath{…}` 中，这样在文本和公式中都能用。',
         math_command_in_text:
-            '\u516C\u5F0F\u547D\u4EE4 {command} \u51FA\u73B0\u5728\u666E\u901A\u6587\u672C\u4E2D\uFF08{place}\uFF09\uFF0C\u56E0\u6B64\u51FA\u73B0\u300CMissing $ inserted\u300D\u3002\u8BF7\u628A\u5B83\u653E\u8FDB $\u2026$ \u4E2D\u3002',
-        fix_renewcommand: '\u6362\u6210 \\renewcommand',
-        fix_remove_amssymb: '\u5220\u9664 amssymb',
-        fix_ensuremath: '\u5305\u5728 \\ensuremath \u4E2D',
+            '公式命令 `{command}` 出现在普通文本中（{place}）。请把它放进 `$…$`。',
+        fix_renewcommand: '换成 \\renewcommand',
+        fix_remove_amssymb: '删除 amssymb',
+        fix_ensuremath: '包在 \\ensuremath 中',
         cyrillic_without_t2a:
-            '\u5BFC\u8A00\u533A\u6CA1\u6709\u897F\u91CC\u5C14\u5B57\u6BCD\u652F\u6301\uFF0C\u5374\u7528\u4E86\u4FC4\u6587\u5B57\u6BCD\uFF08{place}\uFF09\uFF1ApdfLaTeX \u9700\u8981 \\usepackage[T2A]{fontenc}\u3001\\usepackage[utf8]{inputenc} \u548C \\usepackage[english,russian]{babel}\u3002\u4E0B\u9762\u7684\u5927\u91CF\u9519\u8BEF\u4E5F\u7531\u6B64\u800C\u6765\u3002',
+            '导言区没有加载俄文支持（{place}），所以俄文字母会报错。需要 `\\usepackage[T2A]{fontenc}`、`\\usepackage[utf8]{inputenc}` 和 `\\usepackage[english,russian]{babel}`。',
+        inputenc_not_utf8:
+            '导言区指定的编码是 `{command}`（{place}），而文档以 `utf8` 保存，字母会读错。',
+        fix_use_utf8: '换成 utf8',
         unicode_character:
-            'pdfLaTeX \u65E0\u6CD5\u8F93\u51FA\u5B57\u7B26 {chars}\uFF08{place}\uFF09\u3002\u6309\u94AE\u4F1A\u628A\u5E0C\u814A\u5B57\u6BCD\u3001\u7B26\u53F7\u3001\u4E0A\u6807\u548C\u4E0B\u6807\u6362\u6210\u516C\u5F0F\u547D\u4EE4\uFF08$\\alpha$\u3001$^{-3}$\uFF09\uFF0C\u5E76\u5220\u9664\u8868\u60C5\u7B26\u53F7\u3002\u5982\u679C\u9700\u8981\u539F\u6837\u4FDD\u7559\u8FD9\u4E9B\u5B57\u7B26\uFF0C\u8BF7\u7528 XeLaTeX \u7F16\u8BD1\u3002',
-        double_superscript:
-            "\u8FDE\u7EED\u4E24\u4E2A\u4E0A\u6807\uFF08{place}\uFF09\uFF1ALaTeX \u628A\u5E42\u540E\u9762\u7684\u6487\u53F7 '' \u4E5F\u5F53\u4F5C\u4E0A\u6807\u3002\u8BF7\u5728\u5B83\u4EEC\u4E4B\u95F4\u52A0 {}\uFF1A10^{-5}{}''\u3002",
-        listing_unicode:
-            '\u5728 pdfLaTeX \u4E0B\uFF0Clistings \u65E0\u6CD5\u8BFB\u53D6\u4EE3\u7801\u6E05\u5355\u4E2D\u7684\u975E ASCII \u5B57\u7B26\uFF08{place}\uFF09\uFF1A{chars}\u3002\u6309\u94AE\u4F1A\u628A\u7279\u6B8A\u8FDE\u5B57\u7B26\u548C\u5F15\u53F7\u6362\u6210\u666E\u901A\u7684\uFF0C\u5E76\u4E3A listings \u52A0\u4E0A\u897F\u91CC\u5C14\u5B57\u6BCD\u7684\u8BF4\u660E\u3002',
-        file_not_found:
-            '\u9879\u76EE\u4E2D\u6CA1\u6709\u6587\u4EF6 {file}\uFF08{place}\uFF09\u3002\u8BF7\u5728\u6587\u4EF6\u7BA1\u7406\u5668\u4E2D\u4EE5\u540C\u6837\u7684\u540D\u79F0\u4E0A\u4F20\uFF08\u5B66\u6821\u7684\u6587\u6863\u7C7B\u6216\u5B8F\u5305\u3001\u56FE\u7247\u3001\u53C2\u8003\u6587\u732E\uFF09\uFF0C\u6216\u68C0\u67E5\u4EE3\u7801\u4E2D\u7684\u6587\u4EF6\u540D\u3002',
-        unknown_environment:
-            '\u6CA1\u6709 {environment} \u73AF\u5883\uFF08{place}\uFF09\uFF1A\u8BF7\u68C0\u67E5\u540D\u79F0\uFF0C\u6216\u52A0\u8F7D\u5B9A\u4E49\u5B83\u7684\u5B8F\u5305\u3002',
-        font_without_cyrillic:
-            '\u6587\u6863\u5B57\u4F53\u4E2D\u6CA1\u6709\u4FC4\u6587\u5B57\u6BCD\uFF0CXeLaTeX \u4F1A\u8DF3\u8FC7\u5B83\u4EEC\u3002\u8BF7\u8BBE\u7F6E\u542B\u897F\u91CC\u5C14\u5B57\u6BCD\u7684\u5B57\u4F53\uFF1A\\setmainfont{CMU Serif}\uFF0C\u4EE3\u7801\u7528 \\setmonofont{CMU Typewriter Text}\u3002',
-        fix_add_cyrillic_encoding: '\u6DFB\u52A0\u5230\u5BFC\u8A00\u533A',
-        fix_replace_unicode: '\u66FF\u6362\u5B57\u7B26',
-        fix_double_superscript: '\u5728\u6487\u53F7\u524D\u52A0 {}',
-        fix_listings: '\u4FEE\u6B63\u4EE3\u7801\u6E05\u5355',
-        fix_open_files: '\u6253\u5F00\u6587\u4EF6',
-        fix_rename_environment: '\u6362\u6210 {suggestion}',
-        fix_set_cyrillic_fonts: '\u8BBE\u7F6E\u5B57\u4F53',
-        back_to_pdflatex:
-            '\u8BE5\u6587\u6863\u662F\u4E3A pdfLaTeX \u7F16\u5199\u7684\uFF1A\u5BFC\u8A00\u533A\u6709 T2A \u6216 inputenc\uFF0C\u6CA1\u6709 fontspec\u3002\u5728 XeLaTeX \u4E0B\u5B57\u4F53\u6CA1\u6709\u4FC4\u6587\u5B57\u6BCD\uFF0C\u5B83\u4EEC\u4F1A\u6D88\u5931\u3002\u8BF7\u5207\u56DE pdfLaTeX\u3002',
-        polyglossia_with_pdflatex:
-            'polyglossia \u53EA\u80FD\u5728 XeLaTeX \u4E2D\u4F7F\u7528\uFF08{place}\uFF09\uFF0C\u800C\u5BFC\u8A00\u533A\u5176\u4F59\u90E8\u5206\u662F\u4E3A pdfLaTeX \u7F16\u5199\u7684\uFF08T2A\u3001inputenc\uFF09\u3002\u4E0D\u8981\u5207\u6362\u5230 XeLaTeX\uFF1A\u90A3\u6837\u897F\u91CC\u5C14\u5B57\u6BCD\u4F1A\u6D88\u5931\u3002\u8BF7\u628A polyglossia \u6362\u6210 babel\u3002',
-        fix_use_pdflatex: '\u5207\u56DE pdfLaTeX',
-        fix_replace_polyglossia: '\u6362\u6210 babel',
-        rule_outside_table:
-            '\\hline\u3001\\midrule \u548C \\specialrule \u53EA\u80FD\u7528\u5728\u8868\u683C\u91CC\uFF08{place}\uFF09\u3002\u6574\u884C\u5BBD\u7684\u6A2A\u7EBF\u8FD9\u6837\u753B\uFF1A\\noindent\\rule{\\linewidth}{0.4pt}\u3002',
-        centering_in_table:
-            '\u8868\u683C\u5355\u5143\u683C\u91CC\u7684 \\centering \u6539\u53D8\u4E86 \\\\ \u7684\u542B\u4E49\uFF0C\u8FD9\u4E00\u884C\u65E0\u6CD5\u7ED3\u675F\uFF08{place}\uFF09\u3002\u8BF7\u5728\u5B83\u540E\u9762\u52A0 \\arraybackslash\uFF0C\u6216\u7528 \\tabularnewline \u7ED3\u675F\u8FD9\u4E00\u884C\u3002',
-        unbalanced_braces:
-            '\u62EC\u53F7\u4E0D\u914D\u5BF9\uFF1A\u591A\u4E86\u4E00\u4E2A }\uFF0C\u6216\u6709 { \u6CA1\u6709\u95ED\u5408\uFF08{place}\uFF09\u3002\u7528 % \u6CE8\u91CA\u6389\u591A\u884C\u547D\u4EE4\u4E2D\u7684\u4E00\u884C\u65F6\u5E38\u4F1A\u8FD9\u6837\uFF1A\u62EC\u53F7\u548C\u8FD9\u4E00\u884C\u4E00\u8D77\u8FDB\u4E86\u6CE8\u91CA\u3002',
-        package_missing:
-            '\u9700\u8981 {package} \u5B8F\u5305\uFF08{place}\uFF09\uFF1A\u8BF7\u5728\u5BFC\u8A00\u533A\u52A0\u4E0A \\usepackage{{package}}\u3002',
-        fix_close_environment: '\u8865\u4E0A \\end{{environment}}',
-        fix_replace_file_name: '\u6362\u6210 {suggestion}',
-        fix_add_arraybackslash: '\u52A0\u4E0A \\arraybackslash',
-        fix_add_package: '\u52A0\u4E0A \\usepackage{{package}}',
-        truncated_code:
-            '\u4EE3\u7801\u4F3C\u4E4E\u6CA1\u6709\u590D\u5236\u5B8C\u6574\uFF08{place}\uFF09\uFF1A{environment} \u73AF\u5883\u6CA1\u6709\u95ED\u5408\uFF0C\u6700\u540E\u4E00\u884C\u88AB\u622A\u65AD\u3002\u8BF7\u7C98\u8D34\u5B8C\u6574\u7684\u4EE3\u7801\u3002',
-        cyrillic_label:
-            'label= \u4E2D\u53CD\u659C\u6760\u540E\u9762\u662F\u4FC4\u6587\u5B57\u6BCD {command}\uFF08{place}\uFF09\uFF1A\u8FD9\u4E0D\u662F\u547D\u4EE4\uFF0C\u6240\u4EE5\u6761\u76EE\u7684\u5B57\u6BCD\u6D88\u5931\u4E86\u3002\u6761\u76EE \u0430) \u0431) \u0432) \u9700\u8981 \\asbuk* \u547D\u4EE4\uFF1Alabel=\\asbuk*)\u3002',
-        fix_use_asbuk: '\u6362\u6210 \\asbuk*',
-        full_document_input:
-            '\u6587\u4EF6 {file} \u662F\u5E26\u6709\u81EA\u5DF1\u5BFC\u8A00\u533A\u7684\u5B8C\u6574\u6587\u6863\uFF08{place}\uFF09\uFF0C\u65E0\u6CD5\u901A\u8FC7 \\input \u5F15\u5165\uFF1A\u670D\u52A1\u5668\u4F1A\u7528\u81EA\u5DF1\u7684\u5BFC\u8A00\u533A\u5305\u88F9\u7247\u6BB5\u3002\u8BF7\u628A\u5B83\u8BBE\u4E3A\u9879\u76EE\u4E3B\u6587\u4EF6\uFF0C\u6216\u53EA\u628A \\begin{document} \u548C \\end{document} \u4E4B\u95F4\u7684\u6B63\u6587\u79FB\u5230\u7247\u6BB5\u4E2D\u3002',
-        empty_document:
-            '片段为空，PDF 将是空白的：文件 {file} 只有被引入后才会进入文档。打开文件：在文件上方可以把它引入片段，或将它设为主文件。',
-        fix_open_file: '\u6253\u5F00 {file}',
-        unicode_character_unknown:
-            '\u6309\u94AE\u4E0D\u8BA4\u8BC6\u5B57\u7B26 {unknown}\uFF0C\u4F1A\u4FDD\u7559\u5B83\u4EEC\uFF1A\u8BF7\u624B\u52A8\u66FF\u6362\uFF0C\u6216\u7528 XeLaTeX \u7F16\u8BD1\u6587\u6863\u3002',
+            'pdfLaTeX 无法输出 {chars}（{place}）。请换成 LaTeX 命令，或切换到 XeLaTeX。',
+        unicode_character_partly:
+            'pdfLaTeX 无法输出部分字符（{place}）。请换成 LaTeX 命令，{unknown} 需要手动修改，或切换到 XeLaTeX。',
         unicode_character_no_button:
-            'pdfLaTeX \u65E0\u6CD5\u8F93\u51FA\u5B57\u7B26 {chars}\uFF08{place}\uFF09\u3002\u8BF7\u624B\u52A8\u66FF\u6362\uFF0C\u6216\u7528 XeLaTeX \u7F16\u8BD1\u6587\u6863\u3002',
+            'pdfLaTeX 无法输出 {chars}（{place}）。请手动修改，或切换到 XeLaTeX。',
+        unicode_character_pdflatex:
+            'pdfLaTeX 无法输出 {chars}（{place}）。请换成 LaTeX 命令。',
+        unicode_character_partly_pdflatex:
+            'pdfLaTeX 无法输出部分字符（{place}）。请换成 LaTeX 命令，{unknown} 需要手动修改。',
+        unicode_character_no_button_pdflatex:
+            'pdfLaTeX 无法输出 {chars}（{place}）。请手动换成 LaTeX 命令或相近的符号。',
+        unicode_emoji_removed: '表情符号会被删除。',
+        double_superscript:
+            "LaTeX 把幂后面的撇号当作第二个上标（{place}）。请在它们之间加 `{}`：`10^{-5}{}''`。",
+        listing_unicode:
+            '在 pdfLaTeX 下，`listings` 无法在代码清单中输出 {chars}（{place}）。特殊连字符和引号可以换成普通的，俄文字母可以为 `listings` 补上说明。',
+        file_not_found:
+            '项目中没有文件 `{file}`（{place}）。请以同样的名称上传，或检查代码中的文件名。',
+        unknown_environment:
+            '没有 `{environment}` 环境（{place}）。请检查名称，或加载定义它的宏包。',
+        font_without_cyrillic:
+            '文档字体中没有俄文字母，XeLaTeX 会跳过它们。请设置含俄文字母的字体：`\\setmainfont{CMU Serif}`，代码用 `\\setmonofont{CMU Typewriter Text}`。',
+        fix_add_cyrillic_encoding: '添加到导言区',
+        fix_replace_unicode: '替换字符',
+        fix_double_superscript: '在撇号前加 {}',
+        fix_listings: '修正代码清单',
+        fix_open_files: '打开文件',
+        fix_rename_environment: '换成 {suggestion}',
+        fix_set_cyrillic_fonts: '设置字体',
+        back_to_pdflatex:
+            '导言区是为 pdfLaTeX 编写的，在 XeLaTeX 中俄文字母会消失。请切回 pdfLaTeX。',
+        polyglossia_with_pdflatex:
+            '`polyglossia` 只能在 XeLaTeX 中使用（{place}），而导言区其余部分是为 pdfLaTeX 编写的。请把 `polyglossia` 换成 `babel`。',
+        fix_use_pdflatex: '切回 pdfLaTeX',
+        fix_replace_polyglossia: '换成 babel',
+        rule_outside_table:
+            '`\\hline`、`\\midrule` 和 `\\specialrule` 只能用在表格里（{place}）。整行宽的横线用 `\\noindent\\rule{\\linewidth}{0.4pt}`。',
+        centering_in_table:
+            '表格单元格里的 `\\centering` 改变了 `\\\\` 的含义，这一行无法结束（{place}）。请在它后面加 `\\arraybackslash`。',
+        unbalanced_braces:
+            '括号不配对：多了一个 `}`，或有 `{` 没有闭合（{place}）。请检查带 `%` 的行：括号可能进了注释。',
+        package_missing:
+            '需要 `{package}` 宏包（{place}）。请在导言区加上 `\\usepackage{{package}}`。',
+        fix_close_environment: '补上 \\end{{environment}}',
+        fix_replace_file_name: '换成 {suggestion}',
+        fix_add_arraybackslash: '加上 \\arraybackslash',
+        fix_add_package: '加上 \\usepackage{{package}}',
+        truncated_code:
+            '代码似乎没有复制完整（{place}）：`{environment}` 环境没有闭合，最后一行被截断。请粘贴完整的代码。',
+        cyrillic_label:
+            '`label=` 中写的是俄文字母 `{command}` 而不是命令（{place}），条目的字母消失了。条目 а) б) в) 需要 `label=\\asbuk*)`。',
+        fix_use_asbuk: '换成 \\asbuk*',
+        full_document_input:
+            '文件 `{file}` 中有导言区（{place}），而 `\\input` 只能引入正文。请把它设为主文件，或只保留 `\\begin{document}` 和 `\\end{document}` 之间的内容，不带 `\\usepackage`。',
+        included_end_document:
+            '文件 `{file}` 中有 `\\end{document}`（{place}）：引入它之后的内容都不会进入 PDF。请从文件中删除这一行。',
+        empty_document:
+            '片段为空，PDF 将是空白的。请打开文件 `{file}`：在文件上方可以把它引入片段，或将它设为主文件。',
+        fix_open_file: '打开 {file}',
         unclosed_math:
-            '\u516C\u5F0F\u4EE5 $ \u5F00\u59CB\uFF08{place}\uFF09\uFF0C\u4F46\u5728\u6BB5\u843D\u6216\u73AF\u5883\u7ED3\u675F\u524D\u6CA1\u6709\u95ED\u5408\u3002\u8BF7\u8865\u4E0A\u7ED3\u5C3E\u7684 $\uFF1A\u7F3A\u5C11\u5B83\uFF0C\u4E0B\u9762\u7684\u516C\u5F0F\u4E5F\u4F1A\u51FA\u9519\u3002',
+            '公式以 `$` 开始，但没有闭合（{place}）。请补上第二个 `$`：缺少它，下面的公式也会出错。',
         unescaped_underscore:
-            'LaTeX \u4F1A\u628A\u666E\u901A\u6587\u672C\u4E2D\u7684 _\uFF08{place}\uFF09\u5F53\u4F5C\u516C\u5F0F\u4E0B\u6807\u3002\u6587\u672C\u4E2D\u8BF7\u5199 \\_\u3002',
+            'LaTeX 会把普通文本中的 `_` 当作下标（{place}）。文本中请写 `\\_`。',
+        script_outside_math:
+            '下标和上标只能用在公式中（{place}）。请把 `{command}` 写成 `{suggestion}`。',
+        fix_wrap_scripts: '用 $…$ 包裹',
+        ampersand_in_text:
+            '`&` 用来分隔表格的列（{place}）。普通文本中请写 `\\&`。',
+        fix_escape_ampersand: '替换为 \\&',
         blank_line_in_math:
-            '\u516C\u5F0F\u5185\u90E8\u7684\u7A7A\u884C\uFF08{place}\uFF09\u4F1A\u628A\u516C\u5F0F\u622A\u65AD\u5E76\u5F15\u53D1\u4E00\u8FDE\u4E32\u9519\u8BEF\u3002\u8BF7\u5220\u9664 equation\u3001align \u7B49\u516C\u5F0F\u4E2D\u7684\u7A7A\u884C\u3002',
+            '公式内的空行会把公式截断（{place}）。请删除 `equation`、`align` 等公式中的空行。',
         table_colors_package:
-            '\\rowcolor\u3001\\cellcolor \u548C \\columncolor\uFF08{place}\uFF09\u53EA\u6709\u5728 xcolor \u5E26 table \u9009\u9879\u6216\u52A0\u8F7D colortbl \u5B8F\u5305\u65F6\u624D\u80FD\u4F7F\u7528\u3002',
-        fix_escape_underscore: '\u66FF\u6362\u4E3A \\_',
-        fix_remove_blank_lines_in_math: '\u5220\u9664\u7A7A\u884C',
-        fix_add_xcolor_table: '\u7ED9 xcolor \u6DFB\u52A0 table \u9009\u9879',
+            '`\\rowcolor`、`\\cellcolor` 和 `\\columncolor`（{place}）需要 `xcolor` 的 `table` 选项或 `colortbl` 宏包。',
+        fix_escape_underscore: '替换为 \\_',
+        fix_remove_blank_lines_in_math: '删除空行',
+        fix_add_xcolor_table: '给 xcolor 添加 table 选项',
         input_parentheses:
-            '\\input \u548C \\include \u7684\u6587\u4EF6\u540D\u8981\u5199\u5728\u82B1\u62EC\u53F7\u4E2D\uFF08{place}\uFF09\uFF1A\u7528\u5706\u62EC\u53F7\u65F6 TeX \u4F1A\u67E5\u627E\u540D\u5B57\u5E26\u62EC\u53F7\u7684\u6587\u4EF6\uFF0C\u7ED3\u679C\u627E\u4E0D\u5230\u3002',
+            '`\\input` 和 `\\include` 的文件名要写在花括号中（{place}）：`\\input{chapter}`。',
+        image_input:
+            '文件 `{file}` 是图片，而 `\\input` 只能引入文本（{place}）。插入图片用 `\\includegraphics{{file}}`。',
+        fix_input_to_includegraphics: '换成 \\includegraphics',
         tag_outside_display:
-            '\\tag \u53EA\u80FD\u7528\u4E8E\u884C\u95F4\u516C\u5F0F\uFF08{place}\uFF09\uFF0C\u653E\u5728\u884C\u5185 $\u2026$ \u4E2D\u540C\u6837\u4F1A\u51FA\u9519\u3002\u8BF7\u628A\u8FD9\u4E00\u884C\u653E\u8FDB \\[\u2026\\] \u6216 \\begin{equation}\u2026\\end{equation}\u3002',
+            '`\\tag` 只能用在独占一行的公式中（{place}），不能用在 `$…$` 里。请把公式放进 `\\[…\\]` 或 `equation`。',
         babel_luatex_options:
-            'babel \u7684 bidi=basic \u548C onchar \u9009\u9879\uFF08{place}\uFF09\u53EA\u5B58\u5728\u4E8E LuaLaTeX\uFF0C\u800C Labkeeper \u4F7F\u7528 pdfLaTeX \u548C XeLaTeX \u7F16\u8BD1\u3002\u8BF7\u5220\u9664\u8FD9\u4E9B\u9009\u9879\uFF1A\u4FC4\u8BED\u548C\u82F1\u8BED\u4E0D\u9700\u8981\u5B83\u4EEC\u3002',
+            '`babel` 的 `bidi=basic` 和 `onchar` 选项（{place}）只存在于 LuaLaTeX。请删除：俄语和英语不需要它们。',
         truncated_document:
-            '\u4EE3\u7801\u4F3C\u4E4E\u6CA1\u6709\u590D\u5236\u5B8C\u6574\uFF08{place}\uFF09\uFF1A\u6700\u540E\u4E00\u884C\u88AB\u622A\u65AD\uFF0C\u6587\u6863\u5728 \\end{document} \u4E4B\u524D\u5C31\u7ED3\u675F\u4E86\u3002\u8BF7\u7C98\u8D34\u5B8C\u6574\u4EE3\u7801\u3002',
-        fix_input_braces: '\u628A\u62EC\u53F7\u6362\u6210 {}',
-        fix_remove_babel_luatex_options: '\u5220\u9664 LuaLaTeX \u9009\u9879',
+            '代码似乎没有复制完整（{place}）：最后一行被截断。请粘贴完整的代码。',
+        fix_input_braces: '把括号换成 {}',
+        fix_remove_babel_luatex_options: '删除 LuaLaTeX 选项',
         // GH-384, GH-387, GH-389, GH-396, GH-397
         tikz_library_missing:
-            '\u56FE\u5F62\u9700\u8981 TikZ \u5E93 {package}\uFF0C\u4F46 \\usetikzlibrary \u4E2D\u6CA1\u6709\u5B83\uFF08{place}\uFF09\u3002\u8BF7\u628A\u5B83\u52A0\u5165\u5217\u8868\uFF1A\\usetikzlibrary{\u2026,{package}}\u3002',
-        fix_add_tikz_library: '\u5C06 {package} \u52A0\u5165 \\usetikzlibrary',
+            '图形需要 TikZ 库 `{package}`（{place}）。请把它加入列表：`\\usetikzlibrary{…,{package}}`。',
+        fix_add_tikz_library: '将 {package} 加入 \\usetikzlibrary',
         macro_parameter_without_arguments:
-            '\u5B8F {command} \u4F7F\u7528\u4E86 #{count}\uFF0C\u4F46\u58F0\u660E\u65F6\u6CA1\u6709\u53C2\u6570\u4E2A\u6570\uFF08{place}\uFF09\u3002\u8BF7\u5728\u540D\u79F0\u540E\u5199\u4E0A\uFF1A\\newcommand{{command}}[{count}]{\u2026}\u3002',
-        fix_add_macro_arguments: '\u6DFB\u52A0 [{count}]',
+            '命令 `{command}` 使用了 `#{count}`，但没有写明参数个数（{place}）。请写成 `\\newcommand{{command}}[{count}]{…}`。',
+        fix_add_macro_arguments: '添加 [{count}]',
         tikz_circle_command:
-            '\u5728 TikZ \u4E2D\uFF0C\u5706\u7528\u8DEF\u5F84\u7ED8\u5236\uFF0C\u800C\u4E0D\u662F \\circle \u547D\u4EE4\uFF08{place}\uFF09\uFF1A\\draw (0,0) circle (1cm);',
-        tikz_missing_semicolon:
-            '\u547D\u4EE4 {command} \u6CA1\u6709\u4EE5\u5206\u53F7\u7ED3\u675F\uFF08{place}\uFF09\uFF1ATikZ \u4E00\u76F4\u8BFB\u5230 \\end{tikzpicture} \u540E\u653E\u5F03\u4E86\u8BE5\u8DEF\u5F84\u3002\u8BF7\u5728\u8DEF\u5F84\u672B\u5C3E\u52A0\u4E0A ;\u3002',
+            'TikZ 中没有 `\\circle` 命令（{place}）。圆这样画：`\\draw (0,0) circle (1cm);`',
+        tikz_missing_semicolon: '`{command}` 末尾缺少分号（{place}）。',
+        tikz_empty_coordinate:
+            '括号 `()` 中没有坐标（{place}）。请填写坐标，例如 `(1,0)`，或删除括号。',
+        tikz_missing_point:
+            '`--` 后面没有点（{place}）。请补上坐标，或删除多余的 `--`。',
         command_typo:
-            '\u6CA1\u6709\u547D\u4EE4 {command}\uFF08{place}\uFF09\uFF1A\u53EF\u80FD\u662F\u62FC\u5199\u9519\u8BEF\uFF0C\u60A8\u662F\u5426\u60F3\u7528 {suggestion}\uFF1F',
-        fix_replace_command_typos: '\u66FF\u6362\u4E3A {suggestion}',
+            '没有命令 `{command}`（{place}）。可能是 `{suggestion}` 的拼写错误。',
+        fix_replace_command_typos: '替换为 {suggestion}',
+        numero_command:
+            '文档中没有 `\\No` 命令（{place}），编号符号从 PDF 中消失了。请直接写 `№`。',
+        fix_replace_numero: '替换为 №',
         unsupported_font_size:
-            '{package} \u7C7B\u53EA\u652F\u6301 10pt\u300111pt \u548C 12pt \u5B57\u53F7\uFF0C\u4F1A\u628A {command} \u6084\u6084\u6539\u6210 10pt\uFF08{place}\uFF09\u3002{suggestion} \u7C7B\u8FD8\u652F\u6301 8\u30019\u300114\u300117 \u548C 20pt\u3002',
-        fix_use_ext_class: '\u66FF\u6362\u4E3A {suggestion}',
+            '`{package}` 类不支持字号 `{command}`，会按 `10pt` 输出（{place}）。`{suggestion}` 类支持该字号。',
+        fix_use_ext_class: '替换为 {suggestion}',
         combining_mark:
-            '\u5E26\u9644\u52A0\u7B26\u53F7\u7684\u5B57\u6BCD {chars}\uFF08{place}\uFF09\u65E0\u6CD5\u6253\u5370\uFF1ApdfLaTeX \u7684\u7F16\u7801\u548C XeLaTeX \u7684\u5E38\u7528\u5B57\u4F53\u4E2D\u90FD\u6CA1\u6709\u8BE5\u7B26\u53F7\u3002\u6309\u94AE\u4F1A\u628A\u5B57\u6BCD\u8FDE\u540C\u7B26\u53F7\u66FF\u6362\u4E3A\u516C\u5F0F\u547D\u4EE4\uFF1Ap\u0304 \u53D8\u4E3A $\\bar{p}$\u3002',
+            '带附加符号的字母 {chars}（{place}）在 pdfLaTeX 和 XeLaTeX 中都无法输出。请换成公式命令：`p̄` 写作 `$\\bar{p}$`。',
         combining_mark_no_button:
-            '\u5E26\u9644\u52A0\u7B26\u53F7\u7684\u5B57\u6BCD {chars}\uFF08{place}\uFF09\u5728 pdfLaTeX \u548C XeLaTeX \u5E38\u7528\u5B57\u4F53\u4E2D\u90FD\u65E0\u6CD5\u6253\u5370\u3002\u8BF7\u81EA\u884C\u66FF\u6362\u4E3A\u516C\u5F0F\u547D\u4EE4\uFF0C\u4F8B\u5982 $\\bar{p}$\u3002',
+            '带附加符号的字母 {chars}（{place}）在 pdfLaTeX 和 XeLaTeX 中都无法输出。请手动换成公式命令，例如 `$\\bar{p}$`。',
         missing_glyph:
-            '\u6587\u6863\u5B57\u4F53\u4E2D\u6CA1\u6709\u5B57\u7B26 {chars}\uFF08{place}\uFF09\uFF0CXeLaTeX \u4F1A\u8DF3\u8FC7\u5B83\u4EEC\u3002\u6309\u94AE\u4F1A\u628A\u5B83\u4EEC\u66FF\u6362\u4E3A\u516C\u5F0F\u547D\u4EE4\uFF1Ap\u0304 \u53D8\u4E3A $\\bar{p}$\uFF0C\u03B1 \u53D8\u4E3A $\\alpha$\u3002',
+            '文档字体中没有 {chars}（{place}），XeLaTeX 会跳过它们。请换成 LaTeX 命令。',
+        missing_glyph_partly:
+            '文档字体中缺少部分字符（{place}），XeLaTeX 会跳过它们。请换成 LaTeX 命令，{unknown} 需要手动修改，或换一种字体。',
         missing_glyph_no_button:
-            '\u6587\u6863\u5B57\u4F53\u4E2D\u6CA1\u6709\u5B57\u7B26 {chars}\uFF08{place}\uFF09\uFF0CXeLaTeX \u4F1A\u8DF3\u8FC7\u5B83\u4EEC\u3002\u8BF7\u81EA\u884C\u66FF\u6362\uFF0C\u6216\u8BBE\u7F6E\u5305\u542B\u8FD9\u4E9B\u5B57\u7B26\u7684\u5B57\u4F53\u3002',
+            '文档字体中没有 {chars}（{place}），XeLaTeX 会跳过它们。请手动修改，或换一种字体。',
         command_package_missing:
-            '\u547D\u4EE4 {command} \u6765\u81EA {package} \u5B8F\u5305\uFF0C\u4F46\u5B83\u6CA1\u6709\u52A0\u8F7D\uFF08{place}\uFF09\u3002\u8BF7\u5728\u5BFC\u8A00\u533A\u52A0\u5165 \\usepackage{{package}}\u3002',
+            '命令 `{command}` 需要 `{package}` 宏包（{place}）。请在导言区加入 `\\usepackage{{package}}`。',
         local_file_path:
-            '\u8DEF\u5F84 {file} \u6307\u5411\u60A8\u7684\u7535\u8111\uFF08{place}\uFF09\uFF0C\u800C\u6587\u6863\u5728\u670D\u52A1\u5668\u4E0A\u7F16\u8BD1\uFF0C\u770B\u4E0D\u5230\u8FD9\u4E2A\u6587\u4EF6\u3002\u8BF7\u628A\u6587\u4EF6\u4E0A\u4F20\u5230\u9879\u76EE\u4E2D\uFF0C\u53EA\u5199\u6587\u4EF6\u540D\uFF1A{suggestion}\u3002',
+            '路径 `{file}` 指向您的电脑（{place}），而文档在服务器上编译。请把文件上传到项目中，只写文件名：`{suggestion}`。',
         program_code_in_latex:
-            '\u8FD9\u770B\u8D77\u6765\u662F\u7A0B\u5E8F\u4EE3\u7801\uFF0C\u800C\u4E0D\u662F LaTeX\uFF08{place}\uFF09\u3002LaTeX \u4E0D\u4F1A\u8FD0\u884C\u5B83\uFF0C\u5176\u4E2D\u7684 # \u548C _ \u4F1A\u5BFC\u81F4\u7F16\u8BD1\u5931\u8D25\u3002\u8981\u5728\u6587\u6863\u4E2D\u663E\u793A\u4EE3\u7801\uFF0C\u8BF7\u7528 \\begin{verbatim}\u2026\\end{verbatim} \u5305\u88F9\uFF1B\u8BA1\u7B97\u8BF7\u4F7F\u7528\u8BA1\u7B97\u7247\u6BB5\u3002',
+            '这看起来是程序代码，而不是 LaTeX（{place}）。要在文档中显示它，请用 `\\begin{verbatim}…\\end{verbatim}` 包裹。计算请使用计算片段。',
         percent_comment:
-            '% \u7B26\u53F7\u8868\u793A\u6CE8\u91CA\u7684\u5F00\u59CB\uFF08{place}\uFF09\uFF1A\u5176\u540E\u76F4\u5230\u884C\u5C3E\u7684\u6587\u5B57\u90FD\u4ECE PDF \u4E2D\u6D88\u5931\u4E86\u3002\u767E\u5206\u53F7\u5E94\u5199\u4F5C \\%\uFF1A64.6\\%\u3002',
-        fix_escape_percent: '\u66FF\u6362\u4E3A \\%',
+            '`%` 之后是注释（{place}），所以行尾的文字从 PDF 中消失了。百分号应写作 `\\%`。',
+        fix_escape_percent: '替换为 \\%',
         straight_quotes_russian:
-            '\u5728\u4FC4\u6587\u6587\u6863\u4E2D\uFF0C\u76F4\u5F15\u53F7 " \u662F\u7279\u6B8A\u5B57\u7B26\uFF08{place}\uFF09\uFF1A\u5728\u6807\u9898\u4E2D\u4F1A\u7834\u574F\u76EE\u5F55\uFF0C\u5728\u6B63\u6587\u4E2D\u4F1A\u541E\u6389\u7A7A\u683C\u3002\u8BF7\u5199\u6210 <<\u2026>> \u6216 \u00AB\u2026\u00BB\u3002',
-        fix_replace_straight_quotes: '\u66FF\u6362\u4E3A <<\u2026>>',
+            '在俄文文档中，直引号 `"` 是特殊字符（{place}）：它会吞掉空格并破坏目录。请写成 `<<…>>` 或 «…»。',
+        fix_replace_straight_quotes: '替换为 <<…>>',
         macro_missing_arguments:
-            '\u5B8F {command} \u9700\u8981 {count} \u4E2A\u53C2\u6570\uFF0C\u4F46\u8C03\u7528\u53EA\u7ED9\u4E86 {passed} \u4E2A\uFF08{place}\uFF09\uFF1ATeX \u4ECE\u540E\u9762\u7684\u6587\u5B57\u4E2D\u53D6\u4E86\u7F3A\u5C11\u7684\u53C2\u6570\u3002\u8BF7\u7528\u82B1\u62EC\u53F7\u8865\u5168\u3002',
+            '命令 `{command}` 需要 {count} 个参数，只得到 {passed} 个（{place}）。请用花括号补全。',
         // GH-424, GH-408, GH-416
         blank_line_in_setup:
-            '{command}{…} 内有空行（{place}）：LaTeX 会把它当作新段落，无法识别下一个键，并在 \\begin{document} 之前输出它。请删除花括号之间的空行。',
+            '`{command}{…}` 内的空行会中断设置（{place}）。请删除花括号之间的空行。',
         fix_remove_blank_lines_in_setup: '删除空行',
         unclosed_display_math:
-            '公式以 \\[ 开始（{place}），但没有闭合：LaTeX 会把后面的所有内容都当作公式。请在公式后补上 \\]。',
+            '公式以 `\\[` 开始，但没有闭合（{place}），LaTeX 会把后面的内容都当作公式。请补上 `\\]`。',
         fix_close_display_math: '添加 \\]',
         missing_documentclass:
-            '文档中没有 \\documentclass：片段中既然有自己的 \\begin{document}，导言区就必须以它开头。请把它加为第一行。',
+            '文档中没有 `\\documentclass`。片段中有自己的 `\\begin{document}`，所以它必须是第一行。',
         fix_add_documentclass: '添加 \\documentclass',
+        missing_begin_document:
+            '文档中没有 `\\begin{document}`。请把它放在导言区之后，再写正文和 `\\end{document}`。',
+        two_documentclass:
+            '代码中有两个 `\\documentclass`，第二个在这里：{place}。文档似乎粘贴了两次，请只保留一个。',
         fix_move_text_below_header: '将文本移到下方片段',
         preamble_below_text:
-            '导言区位于文本下方（{place}）：\\documentclass 上方的所有内容都在文档开始之前被读取。请把片段 {segment} 移到最上面。',
+            '导言区位于文本下方（{place}）。请把片段 {segment} 移到最上面。',
         fix_move_preamble_up: '将导言区移到最上面',
         unknown_command_in_preamble:
-            'LaTeX 和已加载的宏包中都没有命令 {command}（{place}），因此它的参数会在 \\begin{document} 之前输出。请删除这一行，或加载定义该命令的文档类或宏包。',
+            '已加载的宏包中没有命令 `{command}`（{place}）。请删除这一行，或加载定义它的文档类或宏包。',
         line_break_without_line:
-            '{command} 位于段落开头（{place}），没有可以结束的行。请删除它，需要间距时使用 \\medskip。',
+            '`{command}` 位于段落开头，没有可以换行的内容（{place}）。请删除它，需要间距时使用 `\\medskip`。',
         fix_remove_line_break: '删除 {command}',
         tag_in_inner_environment:
-            '\\tag 不能用在 {environment} 内（{place}）：只有整个公式才有编号。请把它移到 \\end{{environment}} 之后；如果每一行都需要编号，请用 align 代替 equation 和 {environment}。',
+            '`\\tag` 不能用在 `{environment}` 内（{place}）：只有整个公式才有编号。请把它移到 `\\end{{environment}}` 之后。如果每一行都需要编号，请使用 `align`。',
         fix_move_tag_out: '将 \\tag 移到 \\end{{environment}} 之后',
-        unicode_character_pdflatex:
-            'pdfLaTeX 无法输出字符 {chars}（{place}）。按钮会把希腊字母、符号、上标和下标换成公式命令（$\\alpha$、$^{-3}$），并删除表情符号。',
-        unicode_character_unknown_pdflatex:
-            '按钮不认识字符 {unknown}，会保留它们：请自行换成 LaTeX 命令或相近的符号。',
-        unicode_character_no_button_pdflatex:
-            'pdfLaTeX 无法输出字符 {chars}（{place}）。请自行换成 LaTeX 命令或相近的符号。',
+        // GH-415, GH-432, GH-433
+        nested_display_math:
+            '环境 `{environment}` 本身就会开始公式。请删除外面的 `{command}`（{place}）。',
+        fix_remove_outer_math: '删除 {command}',
+        display_math_in_formula:
+            '环境 `{environment}` 本身就会开始公式，不能用在另一个公式里（{place}）。请换成 `{suggestion}`。',
+        text_before_item:
+            '第一个 `\\item` 之前有文本（{place}）。请把它移到 `\\begin{{environment}}` 之前，或在前面加上 `\\item`。',
+        list_without_items:
+            '列表 `{environment}` 中没有 `\\item`（{place}）。每个条目都要以它开头。',
+        digit_in_command_name:
+            '命令名只能包含字母（{place}）。请把 `{command}` 改名，例如 `{suggestion}`。',
+        too_many_columns:
+            '表格这一行有 {passed} 个单元格，而表格只声明了 {count} 列（{place}）。请在声明中增加一列，或删除多余的 `&`。',
+        frame_needs_fragile:
+            '幻灯片中有 `#1` 这样的参数，beamer 只有在使用 `fragile` 选项时才接受（{place}）。',
+        fix_add_fragile: '添加 [fragile]',
+        math_dollar_in_macro:
+            '命令 `{commands}` 中有 `$…$`（{place}），用在公式里会把公式关闭。请把 `$…$` 换成 `\\ensuremath{…}`。',
+        fix_dollars_to_ensuremath: '换成 \\ensuremath{…}',
+        dvips_option:
+            '`dvips` 选项只用于旧的 DVI 编译方式，会妨碍 pdfLaTeX（{place}）。请删除它。',
+        dvips_option_file:
+            '样式 `{file}` 是为旧的 DVI 编译方式编写的。请删除其中的 `dvips` 选项。',
+        dvips_option_unknown:
+            '文档使用的某个样式是为旧的 DVI 编译方式编写的。请删除其中的 `dvips` 选项。',
+        fix_remove_dvips: '删除 dvips',
+        display_math_in_box:
+            '`\\fbox` 中不能用 `$$` 开始公式（{place}）。给公式加框用 `\\[ \\boxed{…} \\]`。',
+        fix_fbox_to_boxed: '换成 \\boxed{…}',
     },
     latex_compiler: {
         label: 'LaTeX 编译器',

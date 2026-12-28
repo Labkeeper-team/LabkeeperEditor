@@ -17,6 +17,7 @@ export const Events = {
     // GH-316: подсказка к частой ошибке LaTeX появилась в панели ошибок и её кнопка сработала
     EVENT_LATEX_HINT_SHOWN: 'latex_hint_shown',
     EVENT_LATEX_HINT_FIX: 'latex_hint_fix',
+    EVENT_LATEX_HINT_PLACE_CLICKED: 'latex_hint_place_clicked',
     // GH-342: в формулу или Markdown вставили код LaTeX, предложили сменить тип сегмента
     EVENT_SEGMENT_TYPE_SUGGESTED: 'segment_type_suggested',
     EVENT_SEGMENT_TYPE_CHANGED: 'segment_type_changed',
@@ -210,6 +211,7 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_SAVE_PDF_WARNING]: 'Save PDF warning',
     [Events.EVENT_LATEX_HINT_SHOWN]: 'LaTeX hint shown',
     [Events.EVENT_LATEX_HINT_FIX]: 'LaTeX hint fix applied',
+    [Events.EVENT_LATEX_HINT_PLACE_CLICKED]: 'LaTeX hint place clicked',
     [Events.EVENT_SEGMENT_TYPE_SUGGESTED]: 'Segment type suggested',
     [Events.EVENT_SEGMENT_TYPE_CHANGED]: 'Segment type changed',
     [Events.EVENT_PROJECT_AGENT_BUSY]: 'Project busy with agent',

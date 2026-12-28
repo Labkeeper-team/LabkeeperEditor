@@ -47,6 +47,19 @@ import {
 import { replaceFileReferences } from '../utils/fileReferences.ts';
 import {
     addArraybackslash,
+    addFragile,
+    dollarsToEnsuremath,
+    escapeTextAmpersands,
+    fboxToBoxed,
+    hasCyrillic,
+    inputToIncludegraphics,
+    needsAmsmath,
+    needsGraphicx,
+    removeDvips,
+    removeOuterMath,
+    replaceNumero,
+    useUtf8Inputenc,
+    wrapTextScripts,
     addDocumentclass,
     closeDisplayMath,
     cutPreamble,
@@ -73,6 +86,7 @@ import {
     fontLines,
     latexCode,
     LatexHint,
+    latexHintDetails,
     LISTINGS_CYRILLIC_LINE,
     missingCyrillicEncodingLines,
     needsListingsCyrillic,
@@ -936,8 +950,18 @@ export class ProgramEditorService {
             return changed || inPreamble !== null;
         }
         // GH-328: строки в свою преамбулу, без неё их некуда поставить
-        if (fix === 'add_cyrillic_encoding' || fix === 'set_cyrillic_fonts') {
+        if (
+            fix === 'add_cyrillic_encoding' ||
+            fix === 'use_utf8' ||
+            fix === 'set_cyrillic_fonts'
+        ) {
             const fonts = hint.fonts ?? [];
+            // GH-382: чужая кодировка заменяется, а не остаётся рядом с utf8
+            const recoded =
+                fix === 'use_utf8' &&
+                (await this.rewriteSegments(segments, useUtf8Inputenc, [
+                    'latex',
+                ]));
             if (fix === 'set_cyrillic_fonts') {
                 await this.rewriteSegments(
                     segments,
@@ -947,9 +971,11 @@ export class ProgramEditorService {
             }
             const current = this.programService.getCurrentProgram().segments;
             const lines =
-                fix === 'add_cyrillic_encoding'
-                    ? missingCyrillicEncodingLines(current)
-                    : fontLines(current, fonts);
+                fix === 'set_cyrillic_fonts'
+                    ? fontLines(current, fonts)
+                    : hasCyrillic(current)
+                      ? missingCyrillicEncodingLines(current)
+                      : '';
             const inPreamble = lines
                 ? insertBeforeBeginDocument(current, lines)
                 : null;
@@ -959,7 +985,9 @@ export class ProgramEditorService {
                     inPreamble.text
                 );
             }
-            return fix === 'set_cyrillic_fonts' || inPreamble !== null;
+            return (
+                fix === 'set_cyrillic_fonts' || recoded || inPreamble !== null
+            );
         }
         if (fix === 'fix_listings') {
             let changed = await this.rewriteSegments(
@@ -1093,6 +1121,24 @@ export class ProgramEditorService {
                 )) || changed
             );
         }
+        // GH-433, GH-438: новой команде нужен пакет, которого в своей преамбуле может не быть
+        if (fix === 'fbox_to_boxed' || fix === 'input_to_includegraphics') {
+            const isBox = fix === 'fbox_to_boxed';
+            const changed = await this.rewriteSegments(
+                segments,
+                isBox ? fboxToBoxed : inputToIncludegraphics,
+                ['latex']
+            );
+            const current = this.programService.getCurrentProgram().segments;
+            if (changed && (isBox ? needsAmsmath : needsGraphicx)(current)) {
+                await this.addPreambleLines(
+                    current,
+                    `\\usepackage{${isBox ? 'amsmath' : 'graphicx'}}`,
+                    header
+                );
+            }
+            return changed;
+        }
         if (
             fix === 'add_tikz' ||
             fix === 'add_asbuk_counter' ||
@@ -1199,6 +1245,18 @@ export class ProgramEditorService {
                 removeLineBreaks(text, linesOf(index)),
             // GH-416
             move_tag_out: moveTagsOut,
+            // GH-415
+            remove_outer_math: removeOuterMath,
+            replace_numero: replaceNumero,
+            escape_ampersand: (text, _type, index) =>
+                escapeTextAmpersands(text, linesOf(index)),
+            wrap_scripts: (text, _type, index) =>
+                wrapTextScripts(text, linesOf(index)),
+            // GH-433
+            add_fragile: addFragile,
+            dollars_to_ensuremath: (text) =>
+                dollarsToEnsuremath(text, commands),
+            remove_dvips: removeDvips,
             // GH-379
             input_braces: parenthesesToBraces,
             remove_babel_luatex_options: removeBabelLuatexOptions,
@@ -1889,6 +1947,19 @@ export class ProgramEditorService {
         }
         // В сегментах line 0-based → CodeMirror 1-based
         await this.navigateToSegmentLine(segmentId, line + 1);
+    };
+
+    /** GH-439: щелчок по месту в тексте подсказки. Строки в ней с единицы, как в редакторе */
+    onLatexHintPlaceClicked = async (hint: LatexHint) => {
+        const { segment, line } = hint;
+        if (segment == null || line == null) {
+            return;
+        }
+        this.track(
+            Events.EVENT_LATEX_HINT_PLACE_CLICKED,
+            latexHintDetails(hint)
+        );
+        await this.navigateToSegmentLine(segment, line);
     };
 
     onAddSegmentClicked = (type: SegmentType, source: string = 'add_block') => {

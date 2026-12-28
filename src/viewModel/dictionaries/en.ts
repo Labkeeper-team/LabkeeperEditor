@@ -135,6 +135,10 @@ export const en: Translations = {
             'The PDF is built from the segments, and this file is a whole document with its own preamble: {input} cannot include it. Only a .tex file can be the main one: rename this file.',
         full_document_not_tex_preamble:
             'This file has {class} but no {begin}: it is a preamble without text, and {input} cannot include it. Only a .tex file can be the main one: add the text and rename the file.',
+        part_document_end:
+            'The file has {end}: nothing that follows {input} in the segments gets into the PDF. Remove this line.',
+        part_packages:
+            'The file has {package}, but packages are loaded in the preamble, before {begin}. Move this line there.',
         not_included:
             'The PDF is built from the segments, and they do not include this file. A line {input} in a segment adds it to the document.',
         include: 'Include',
@@ -242,60 +246,77 @@ export const en: Translations = {
         two_meaning_digits: 'Two significant digits of the error',
         three_meaning_digits: 'Three significant digits of the error',
     },
+    // GH-439: `backticks` mark code, characters and package names, shown in monospace
     latex_hints: {
         place: 'segment {segment}, line {line}',
+        place_first: 'first at segment {segment}, line {line}',
+        more_chars: ' and {count} more',
         bracket_after_line_break:
-            'A [ right after \\\\ is read as the size of a skip ({place}), so the line or the year disappears. Write \\\\{}[ or \\\\ \\relax [.',
+            'LaTeX reads the `[` right after `\\\\` as the size of a gap ({place}), so the line disappears. Write `\\\\{}[`.',
         tikz_package_missing:
-            'A TikZ picture without its package ({place}): the preamble has no \\usepackage{tikz}, so the PDF shows the code instead of the picture.',
+            'A TikZ picture needs `\\usepackage{tikz}` in the preamble ({place}). Without it the PDF shows the code.',
         text_after_end_document:
-            'Text after \\end{document} ({place}) will not get into the PDF. The project seems to hold two documents: keep one preamble and one \\end{document}.',
+            'Text after `\\end{document}` ({place}) will not get into the PDF. If the project holds two documents, keep one preamble and one `\\end{document}`.',
         foreach_in_axis:
-            'pgfplots cannot read \\foreach with \\pgfmathsetmacro inside axis ({place}). Use \\pgfplotsinvokeforeach or put numbers instead of macros.',
+            '`\\foreach` with `\\pgfmathsetmacro` does not work inside `axis` ({place}). Use `\\pgfplotsinvokeforeach` or plain numbers.',
         asbuk_counter:
-            'label=\\asbuk* does not work with enumitem as is ({place}). Add \\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б} to the preamble or use \\alph*.',
+            '`enumitem` does not know the `\\asbuk*` counter ({place}). Declare it in the preamble: `\\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б}`.',
         unclosed_environment:
-            'The {environment} environment is opened ({place}) but never closed: add \\end{{environment}}.',
+            'The `{environment}` environment is not closed ({place}). Add `\\end{{environment}}`.',
         cyrillic_index:
-            'A Cyrillic letter in a formula index ({place}) breaks the pdfLaTeX build or silently disappears from the PDF. Wrap it in \\text{}: x_{\\text{в}} (needs amsmath).',
+            'Cyrillic letters in a formula index ({place}) break the pdfLaTeX build or disappear from the PDF. Wrap them in `\\text{}`: `x_{\\text{в}}`.',
         non_breaking_spaces:
-            'The code holds {count} non-breaking spaces from copied text ({place}). LaTeX takes them for part of a word, and commands break.',
+            'The code has non-breaking spaces from copied text: {count} ({place}). They break commands.',
         text_before_begin_document:
-            'Text or a picture stands before \\begin{document} ({place}). Move it below: only \\documentclass and \\usepackage go before \\begin{document}.',
+            'Text or a picture stands before `\\begin{document}` ({place}). Move it below: only `\\documentclass`, `\\usepackage` and settings go above.',
         package_without_preamble:
-            '\\usepackage only works in the preamble. Click the "LaTeX heading" card above the segments and add the package there before \\begin{document}.',
+            '`\\usepackage` works only in the preamble. Click the "LaTeX heading" card above the segments and add the package before `\\begin{document}`.',
         preamble_in_body:
-            'Preamble commands come after \\begin{document} ({place}): a segment seems to hold a whole document with its own preamble. Keep one preamble at the start of the project.',
+            'Preamble commands come after `\\begin{document}` ({place}). A segment seems to hold a whole document: keep one preamble at the start of the project.',
         fix_escape_bracket: 'Put \\\\{} before [',
         fix_add_tikz: 'Add \\usepackage{tikz}',
         fix_add_asbuk_counter: 'Add to the preamble',
         fix_wrap_cyrillic_index: 'Wrap indexes in \\text{}',
         fix_replace_nbsp: 'Replace with ordinary spaces',
         command_already_defined:
-            'The command {commands} is already defined by a package, and \\newcommand defines it again ({place}). Replace \\newcommand with \\renewcommand or rename your macro.',
+            'A package already defines `{commands}` ({place}). Replace `\\newcommand` with `\\renewcommand` or give your command another name.',
         amssymb_conflict:
-            'newtxmath already has the amssymb symbols, and amssymb declares them a second time ({place}). Remove \\usepackage{amssymb}.',
+            '`newtxmath` already has the `amssymb` symbols ({place}). Remove `\\usepackage{amssymb}`.',
         math_in_macro:
-            'The macro {commands} holds a formula command but is used in plain text ({place}), hence «Missing $ inserted». Wrap the macro body in \\ensuremath{…}: then it works both in text and in formulas.',
+            'The command `{commands}` holds a formula but is used in plain text ({place}). Wrap its body in `\\ensuremath{…}`: then it works both in text and in formulas.',
         math_command_in_text:
-            'The formula command {command} stands in plain text ({place}), hence «Missing $ inserted». Put it inside $…$.',
+            'The formula command `{command}` stands in plain text ({place}). Put it inside `$…$`.',
         fix_renewcommand: 'Replace with \\renewcommand',
         fix_remove_amssymb: 'Remove amssymb',
         fix_ensuremath: 'Wrap in \\ensuremath',
         cyrillic_without_t2a:
-            'Cyrillic letters without Cyrillic support in the preamble ({place}): pdfLaTeX needs \\usepackage[T2A]{fontenc}, \\usepackage[utf8]{inputenc} and \\usepackage[english,russian]{babel}. This also causes the hundreds of errors below.',
+            'The preamble does not load Cyrillic ({place}), so Russian letters cause errors. Add `\\usepackage[T2A]{fontenc}`, `\\usepackage[utf8]{inputenc}` and `\\usepackage[english,russian]{babel}`.',
+        inputenc_not_utf8:
+            'The preamble sets the `{command}` encoding ({place}), but the document is stored in `utf8`, so letters are read wrong.',
+        fix_use_utf8: 'Replace with utf8',
         unicode_character:
-            'pdfLaTeX cannot print the characters {chars} ({place}). The button replaces Greek letters, signs, powers and indexes with formula commands ($\\alpha$, $^{-3}$) and removes emoji. If you need the characters as they are, build the document with XeLaTeX.',
+            'pdfLaTeX cannot print {chars} ({place}). Use LaTeX commands instead or switch to XeLaTeX.',
+        unicode_character_partly:
+            'pdfLaTeX cannot print some characters ({place}). Use LaTeX commands instead, and fix {unknown} by hand or switch to XeLaTeX.',
+        unicode_character_no_button:
+            'pdfLaTeX cannot print {chars} ({place}). Fix them by hand or switch to XeLaTeX.',
+        unicode_character_pdflatex:
+            'pdfLaTeX cannot print {chars} ({place}). Use LaTeX commands instead.',
+        unicode_character_partly_pdflatex:
+            'pdfLaTeX cannot print some characters ({place}). Use LaTeX commands instead, and fix {unknown} by hand.',
+        unicode_character_no_button_pdflatex:
+            'pdfLaTeX cannot print {chars} ({place}). Replace them by hand with a LaTeX command or a similar sign.',
+        unicode_emoji_removed: 'Emoji will be removed.',
         double_superscript:
-            "Two superscripts in a row ({place}): LaTeX takes the prime '' after a power for a superscript too. Put {} between them: 10^{-5}{}''.",
+            "LaTeX takes the prime after a power for a second power ({place}). Put `{}` between them: `10^{-5}{}''`.",
         listing_unicode:
-            'Under pdfLaTeX, listings cannot read non-ASCII characters in a listing ({place}): {chars}. The button replaces special hyphens and quotes with plain ones and adds a Cyrillic description for listings.',
+            'Under pdfLaTeX, `listings` cannot print {chars} in a listing ({place}). Special hyphens and quotes can become plain ones, and Cyrillic can be described for `listings`.',
         file_not_found:
-            'The file {file} is not in the project ({place}). Upload it in the file manager under the same name (a university class or package, an image, a bibliography) or check the name in the code.',
+            'The file `{file}` is not in the project ({place}). Upload it under the same name or check the name in the code.',
         unknown_environment:
-            'There is no {environment} environment ({place}): check the name or load the package that defines it.',
+            'There is no `{environment}` environment ({place}). Check the name or load the package that defines it.',
         font_without_cyrillic:
-            'The document font has no Cyrillic letters, and XeLaTeX drops them. Set a font with Cyrillic: \\setmainfont{CMU Serif}, and \\setmonofont{CMU Typewriter Text} for code.',
+            'The document font has no Cyrillic letters, and XeLaTeX skips them. Set a font with Cyrillic: `\\setmainfont{CMU Serif}`, and `\\setmonofont{CMU Typewriter Text}` for code.',
         fix_add_cyrillic_encoding: 'Add to the preamble',
         fix_replace_unicode: 'Replace the characters',
         fix_double_superscript: 'Put {} before the prime',
@@ -304,125 +325,169 @@ export const en: Translations = {
         fix_rename_environment: 'Replace with {suggestion}',
         fix_set_cyrillic_fonts: 'Set the fonts',
         back_to_pdflatex:
-            'The document is written for pdfLaTeX: the preamble has T2A or inputenc and no fontspec. Under XeLaTeX the font has no Cyrillic letters, and they disappear. Switch back to pdfLaTeX.',
+            'The preamble is written for pdfLaTeX, and Cyrillic letters disappear in XeLaTeX. Switch back to pdfLaTeX.',
         polyglossia_with_pdflatex:
-            'polyglossia only works in XeLaTeX ({place}), while the rest of the preamble is written for pdfLaTeX (T2A, inputenc). Do not switch to XeLaTeX: Cyrillic would disappear there. Replace polyglossia with babel.',
+            '`polyglossia` works only in XeLaTeX ({place}), while the rest of the preamble is written for pdfLaTeX. Replace `polyglossia` with `babel`.',
         fix_use_pdflatex: 'Switch back to pdfLaTeX',
         fix_replace_polyglossia: 'Replace with babel',
         rule_outside_table:
-            '\\hline, \\midrule and \\specialrule work only inside a table ({place}). A full-width line is drawn with \\noindent\\rule{\\linewidth}{0.4pt}.',
+            '`\\hline`, `\\midrule` and `\\specialrule` work only inside a table ({place}). `\\noindent\\rule{\\linewidth}{0.4pt}` draws a full-width line.',
         centering_in_table:
-            '\\centering in a table cell takes over \\\\, so the row never ends ({place}). Put \\arraybackslash after it or end the row with \\tabularnewline.',
+            '`\\centering` in a table cell changes the meaning of `\\\\`, so the row never ends ({place}). Put `\\arraybackslash` after it.',
         unbalanced_braces:
-            'Braces do not match: an extra } or an unclosed { ({place}). This often happens when a line of a multi-line command is commented out with %: the brace goes into the comment with the line.',
+            'A brace has no pair: an extra `}` or an unclosed `{` ({place}). Check the lines with `%`: a comment may have taken the brace.',
         package_missing:
-            'The {package} package is needed ({place}): add \\usepackage{{package}} to the preamble.',
+            'The `{package}` package is needed ({place}). Add `\\usepackage{{package}}` to the preamble.',
         fix_close_environment: 'Add \\end{{environment}}',
         fix_replace_file_name: 'Replace with {suggestion}',
         fix_add_arraybackslash: 'Add \\arraybackslash',
         fix_add_package: 'Add \\usepackage{{package}}',
         truncated_code:
-            'The code seems to be copied only in part ({place}): the {environment} environment is not closed and the last line is cut off. Paste the whole code.',
+            'The code seems to be copied only in part ({place}): the `{environment}` environment is not closed and the last line is cut off. Paste the whole code.',
         cyrillic_label:
-            'label= has a Russian letter {command} after the backslash ({place}): it is not a command, so the item letters are gone. Items а) б) в) need the \\asbuk* command: label=\\asbuk*).',
+            '`label=` has a Russian letter `{command}` instead of a command ({place}), so the item letters are gone. Items а) б) в) need `label=\\asbuk*)`.',
         fix_use_asbuk: 'Replace with \\asbuk*',
         full_document_input:
-            'The file {file} is a whole document with its own preamble ({place}), and \\input cannot include it: the server wraps the segments in its own preamble. Make it the main file of the project or move only the text between \\begin{document} and \\end{document} into the segments.',
+            'The file `{file}` has a preamble ({place}), and `\\input` includes only text. Make it the main file or keep in it only what stands between `\\begin{document}` and `\\end{document}`, without `\\usepackage`.',
+        included_end_document:
+            'The file `{file}` has `\\end{document}` ({place}): nothing after the point where it is included gets into the PDF. Remove this line from the file.',
         empty_document:
-            'The segments are empty, so the PDF comes out blank: the file {file} gets into the document only when it is included. Open the file: above it you can include it in the segments or make it the main file.',
+            'The segments are empty, so the PDF comes out blank. Open the file `{file}`: above it you can include it in the segments or make it the main file.',
         fix_open_file: 'Open {file}',
-        unicode_character_unknown:
-            'The button does not know the characters {unknown} and leaves them: replace them yourself or build the document with XeLaTeX.',
-        unicode_character_no_button:
-            'pdfLaTeX cannot print the characters {chars} ({place}). Replace them yourself or build the document with XeLaTeX.',
         unclosed_math:
-            'A formula is opened with $ ({place}) but not closed before the end of the paragraph or environment. Add the closing $: without it the formulas below break too.',
+            'A formula is opened with `$` but not closed ({place}). Add the second `$`: without it the formulas below break too.',
         unescaped_underscore:
-            'LaTeX takes _ in plain text ({place}) for a formula index. In text write \\_.',
+            'LaTeX takes `_` in plain text for an index ({place}). In text write `\\_`.',
+        script_outside_math:
+            'Indexes and powers work only in a formula ({place}). Instead of `{command}` write `{suggestion}`.',
+        fix_wrap_scripts: 'Wrap in $…$',
+        ampersand_in_text:
+            '`&` separates table columns ({place}). In plain text write `\\&`.',
+        fix_escape_ampersand: 'Replace with \\&',
         blank_line_in_math:
-            'A blank line inside a formula ({place}) cuts it off and causes a cascade of errors. Remove blank lines inside equation, align and other formulas.',
+            'A blank line inside a formula cuts it off ({place}). Remove blank lines from `equation`, `align` and other formulas.',
         table_colors_package:
-            '\\rowcolor, \\cellcolor and \\columncolor ({place}) work only with the table option of xcolor or with the colortbl package.',
+            '`\\rowcolor`, `\\cellcolor` and `\\columncolor` ({place}) need the `table` option of `xcolor` or the `colortbl` package.',
         fix_escape_underscore: 'Replace with \\_',
         fix_remove_blank_lines_in_math: 'Remove blank lines',
         fix_add_xcolor_table: 'Add the table option to xcolor',
         input_parentheses:
-            '\\input and \\include take the file name in curly braces ({place}): with round brackets TeX looks for a file with brackets in its name and does not find it.',
+            '`\\input` and `\\include` take the file name in curly braces ({place}): `\\input{chapter}`.',
+        image_input:
+            'The file `{file}` is a picture, and `\\input` includes only text ({place}). A picture is inserted with `\\includegraphics{{file}}`.',
+        fix_input_to_includegraphics: 'Replace with \\includegraphics',
         tag_outside_display:
-            '\\tag works only in a display formula ({place}); inside inline $…$ it fails too. Wrap the line in \\[…\\] or in \\begin{equation}…\\end{equation}.',
+            '`\\tag` works only in a formula on its own line ({place}), not in `$…$`. Wrap the formula in `\\[…\\]` or `equation`.',
         babel_luatex_options:
-            'The babel options bidi=basic and onchar ({place}) exist only in LuaLaTeX, and Labkeeper builds with pdfLaTeX and XeLaTeX. Remove these options: Russian and English work without them.',
+            'The `babel` options `bidi=basic` and `onchar` ({place}) exist only in LuaLaTeX. Remove them: Russian and English do not need them.',
         truncated_document:
-            'The code seems to be copied only in part ({place}): the last line is cut off and the document ends before \\end{document}. Paste the whole code.',
+            'The code seems to be copied only in part ({place}): the last line is cut off. Paste the whole code.',
         fix_input_braces: 'Replace the brackets with {}',
         fix_remove_babel_luatex_options: 'Remove LuaLaTeX options',
         // GH-384, GH-387, GH-389, GH-396, GH-397
         tikz_library_missing:
-            'The picture needs the TikZ library {package}, but \\usetikzlibrary does not list it ({place}). Add it to the list: \\usetikzlibrary{…,{package}}.',
+            'The picture needs the TikZ library `{package}` ({place}). Add it to the list: `\\usetikzlibrary{…,{package}}`.',
         fix_add_tikz_library: 'Add {package} to \\usetikzlibrary',
         macro_parameter_without_arguments:
-            'The macro {command} uses #{count} but is declared without arguments ({place}). Put their number after the name: \\newcommand{{command}}[{count}]{…}.',
+            'The command `{command}` uses `#{count}`, but the number of arguments is not set ({place}). Write `\\newcommand{{command}}[{count}]{…}`.',
         fix_add_macro_arguments: 'Add [{count}]',
         tikz_circle_command:
-            'In TikZ a circle is a path, not the \\circle command ({place}): \\draw (0,0) circle (1cm);',
+            'TikZ has no `\\circle` command ({place}). A circle is drawn like this: `\\draw (0,0) circle (1cm);`',
         tikz_missing_semicolon:
-            'The {command} command does not end with a semicolon ({place}): TikZ read the path up to \\end{tikzpicture} and gave up. Put ; at the end of the path.',
+            '`{command}` has no semicolon at the end ({place}).',
+        tikz_empty_coordinate:
+            'The brackets `()` hold no coordinate ({place}). Put one in, for example `(1,0)`, or remove the brackets.',
+        tikz_missing_point:
+            'There is no point after `--` ({place}). Add a coordinate or remove the extra `--`.',
         command_typo:
-            'There is no {command} command ({place}): it looks like a typo, maybe you meant {suggestion}.',
+            'There is no `{command}` command ({place}). Maybe it is a typo in `{suggestion}`.',
         fix_replace_command_typos: 'Replace with {suggestion}',
+        numero_command:
+            'The document has no `\\No` command ({place}), so the number sign is missing from the PDF. Type the `№` sign itself.',
+        fix_replace_numero: 'Replace with №',
         unsupported_font_size:
-            'The {package} class knows only the 10pt, 11pt and 12pt font sizes and silently turns {command} into 10pt ({place}). The {suggestion} class also knows 8, 9, 14, 17 and 20pt.',
+            'The `{package}` class does not know the size `{command}` and prints `10pt` ({place}). The `{suggestion}` class has this size.',
         fix_use_ext_class: 'Replace with {suggestion}',
         combining_mark:
-            'The letter with a mark {chars} ({place}) is not printed: the mark is missing both from the pdfLaTeX encoding and from the usual XeLaTeX fonts. The button replaces the letter together with the mark by a math command: p̄ becomes $\\bar{p}$.',
+            'The letter with a mark {chars} ({place}) is not printed in pdfLaTeX or XeLaTeX. Replace it with a math command: `p̄` is `$\\bar{p}$`.',
         combining_mark_no_button:
-            'The letter with a mark {chars} ({place}) is not printed in pdfLaTeX or with the usual XeLaTeX fonts. Replace it with a math command yourself, for example $\\bar{p}$.',
+            'The letter with a mark {chars} ({place}) is not printed in pdfLaTeX or XeLaTeX. Replace it by hand with a math command, for example `$\\bar{p}$`.',
         missing_glyph:
-            'The document font has no {chars} ({place}), and XeLaTeX skips them. The button replaces them with math commands: p̄ becomes $\\bar{p}$, α becomes $\\alpha$.',
+            'The document font has no {chars} ({place}), and XeLaTeX skips them. Use LaTeX commands instead.',
+        missing_glyph_partly:
+            'The document font has no glyphs for some characters ({place}), and XeLaTeX skips them. Use LaTeX commands instead, and fix {unknown} by hand or set another font.',
         missing_glyph_no_button:
-            'The document font has no {chars} ({place}), and XeLaTeX skips them. Replace them yourself or set a font that has them.',
+            'The document font has no {chars} ({place}), and XeLaTeX skips them. Fix them by hand or set another font.',
         command_package_missing:
-            'The {command} command comes from the {package} package, which is not loaded ({place}). Add \\usepackage{{package}} to the preamble.',
+            'The `{command}` command needs the `{package}` package ({place}). Add `\\usepackage{{package}}` to the preamble.',
         local_file_path:
-            'The path {file} points to your computer ({place}), but the document is built on the server, which cannot see that file. Upload the file to the project and use just its name: {suggestion}.',
+            'The path `{file}` points to your computer ({place}), but the document is built on the server. Upload the file to the project and use just its name: `{suggestion}`.',
         program_code_in_latex:
-            'This looks like program code, not LaTeX ({place}). LaTeX does not run it, and its # and _ break the build. To show the code in the document, wrap it in \\begin{verbatim}…\\end{verbatim}; calculations go to a computation segment.',
+            'This looks like program code, not LaTeX ({place}). To show it in the document, wrap it in `\\begin{verbatim}…\\end{verbatim}`. Calculations go to a computation segment.',
         percent_comment:
-            'The % sign starts a comment ({place}): the text after it up to the end of the line is missing from the PDF. Write a percent sign as \\%: 64.6\\%.',
+            'A comment starts after `%` ({place}), so the end of the line is missing from the PDF. A percent sign is written `\\%`.',
         fix_escape_percent: 'Replace with \\%',
         straight_quotes_russian:
-            'Straight quotes " are a special character in a Russian document ({place}): in a heading they break the table of contents, in text they eat the space. Write <<…>> or «…».',
+            'Straight quotes `"` are special in a Russian document ({place}): they eat spaces and break the table of contents. Write `<<…>>` or «…».',
         fix_replace_straight_quotes: 'Replace with <<…>>',
         macro_missing_arguments:
-            'The macro {command} takes {count} arguments, but the call passes {passed} ({place}): TeX took the missing one from the text that follows. Add them in braces.',
+            'The command `{command}` takes {count} arguments but got {passed} ({place}). Add the missing ones in braces.',
         // GH-424, GH-408, GH-416
         blank_line_in_setup:
-            'A blank line inside {command}{…} ({place}): LaTeX takes it for a new paragraph, does not recognize the next key and prints it before \\begin{document}. Remove the blank lines between the braces.',
+            'A blank line inside `{command}{…}` cuts the settings off ({place}). Remove the blank lines between the braces.',
         fix_remove_blank_lines_in_setup: 'Remove blank lines',
         unclosed_display_math:
-            'A formula is opened with \\[ ({place}) but not closed: LaTeX reads everything below it as a formula. Add \\] after it.',
+            'A formula is opened with `\\[` but not closed ({place}), and LaTeX reads everything below as a formula. Add `\\]`.',
         fix_close_display_math: 'Add \\]',
         missing_documentclass:
-            'The document has no \\documentclass: a preamble starts with it, since the segments have their own \\begin{document}. Add it as the first line.',
+            'The document has no `\\documentclass`. It must be the first line, since the segments have their own `\\begin{document}`.',
         fix_add_documentclass: 'Add \\documentclass',
+        missing_begin_document:
+            'The document has no `\\begin{document}`. Put it after the preamble, then the text and `\\end{document}`.',
+        two_documentclass:
+            'The code has two `\\documentclass` lines, the second one is here: {place}. The document seems to be pasted twice, keep one.',
         fix_move_text_below_header: 'Move the text to the segment below',
         preamble_below_text:
-            'The preamble stands below the text ({place}): LaTeX reads everything above \\documentclass before the document starts. Move segment {segment} to the top.',
+            'The preamble stands below the text ({place}). Move segment {segment} to the top.',
         fix_move_preamble_up: 'Move the preamble to the top',
         unknown_command_in_preamble:
-            'There is no {command} command in LaTeX or in the loaded packages ({place}), so its argument is printed before \\begin{document}. Remove the line or load the class or package that defines the command.',
+            'The loaded packages have no `{command}` command ({place}). Remove the line or load the class or package that defines it.',
         line_break_without_line:
-            '{command} stands at the start of a paragraph ({place}), so there is no line to end. Remove it, and use \\medskip for a gap.',
+            '`{command}` stands at the start of a paragraph, so there is no line to break ({place}). Remove it, and use `\\medskip` for a gap.',
         fix_remove_line_break: 'Remove {command}',
         tag_in_inner_environment:
-            '\\tag does not work inside {environment} ({place}): only the whole formula has a number. Move it after \\end{{environment}}, or, if every line needs a number, replace equation and {environment} with align.',
+            '`\\tag` does not work inside `{environment}` ({place}): only the whole formula has a number. Move it after `\\end{{environment}}`. If every line needs a number, use `align`.',
         fix_move_tag_out: 'Move \\tag after \\end{{environment}}',
-        unicode_character_pdflatex:
-            'pdfLaTeX cannot print the characters {chars} ({place}). The button replaces Greek letters, signs, powers and indexes with formula commands ($\\alpha$, $^{-3}$) and removes emoji.',
-        unicode_character_unknown_pdflatex:
-            'The button does not know the characters {unknown} and leaves them: replace them yourself with a LaTeX command or a similar sign.',
-        unicode_character_no_button_pdflatex:
-            'pdfLaTeX cannot print the characters {chars} ({place}). Replace them yourself with a LaTeX command or a similar sign.',
+        // GH-415, GH-432, GH-433
+        nested_display_math:
+            'The `{environment}` environment starts a formula itself. Remove `{command}` around it ({place}).',
+        fix_remove_outer_math: 'Remove {command}',
+        display_math_in_formula:
+            'The `{environment}` environment starts a formula itself and does not work inside another one ({place}). Replace it with `{suggestion}`.',
+        text_before_item:
+            'Text stands before the first `\\item` ({place}). Move it above `\\begin{{environment}}` or start it with `\\item`.',
+        list_without_items:
+            'The `{environment}` list has no `\\item` ({place}). Start every item with it.',
+        digit_in_command_name:
+            'A command name can hold only letters ({place}). Instead of `{command}` call it, for example, `{suggestion}`.',
+        too_many_columns:
+            'This table row has {passed} cells, but the table is declared with {count} columns ({place}). Add a column to the declaration or remove the extra `&`.',
+        frame_needs_fragile:
+            'The slide has a parameter like `#1`, and beamer accepts it only with the `fragile` option ({place}).',
+        fix_add_fragile: 'Add [fragile]',
+        math_dollar_in_macro:
+            'The command `{commands}` holds `$…$` ({place}), so inside a formula it closes that formula. Replace `$…$` with `\\ensuremath{…}`.',
+        fix_dollars_to_ensuremath: 'Replace with \\ensuremath{…}',
+        dvips_option:
+            'The `dvips` option is only for the old DVI build and breaks pdfLaTeX ({place}). Remove it.',
+        dvips_option_file:
+            'The style `{file}` is written for the old DVI build. Remove the `dvips` option in it.',
+        dvips_option_unknown:
+            'One of the document styles is written for the old DVI build. Remove the `dvips` option in it.',
+        fix_remove_dvips: 'Remove dvips',
+        display_math_in_box:
+            'A formula cannot start with `$$` inside `\\fbox` ({place}). A frame around a formula is drawn with `\\[ \\boxed{…} \\]`.',
+        fix_fbox_to_boxed: 'Replace with \\boxed{…}',
     },
     latex_compiler: {
         label: 'LaTeX compiler',
