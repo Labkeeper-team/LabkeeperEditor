@@ -14,6 +14,8 @@ export const Events = {
     EVENT_PRINT: 'print_doc',
     // GH-315: «Сохранить PDF» после сборки с ошибками, в action что выбрал человек
     EVENT_SAVE_PDF_WARNING: 'save_pdf_warning',
+    // GH-287: чем кончилось «Сохранить PDF»: скачан, открыт, не вышло и почему
+    EVENT_SAVE_PDF_RESULT: 'save_pdf_result',
     // GH-316: подсказка к частой ошибке LaTeX появилась в панели ошибок и её кнопка сработала
     EVENT_LATEX_HINT_SHOWN: 'latex_hint_shown',
     EVENT_LATEX_HINT_FIX: 'latex_hint_fix',
@@ -209,6 +211,7 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_MOVE_SEGMENT]: 'Segment moved',
     [Events.EVENT_PRINT]: 'Save PDF clicked',
     [Events.EVENT_SAVE_PDF_WARNING]: 'Save PDF warning',
+    [Events.EVENT_SAVE_PDF_RESULT]: 'Save PDF result',
     [Events.EVENT_LATEX_HINT_SHOWN]: 'LaTeX hint shown',
     [Events.EVENT_LATEX_HINT_FIX]: 'LaTeX hint fix applied',
     [Events.EVENT_LATEX_HINT_PLACE_CLICKED]: 'LaTeX hint place clicked',
@@ -363,6 +366,9 @@ https://github.com/Labkeeper-team/TypeThree/issues/199
  */
 
 export type ObserverEventProperties = Record<string, unknown>;
+
+/** Чем сохраняют документ: печать страницы, скачивание файла или открытие PDF по ссылке */
+export type SavePdfMethod = 'print' | 'download' | 'open';
 
 export interface ObserverService {
     init: (userId?: string) => void | Promise<void>;
