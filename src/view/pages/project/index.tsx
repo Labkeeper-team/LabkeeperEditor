@@ -195,7 +195,13 @@ export const ProjectPage = () => {
     // только проект прочитан
     const isReadonly = useSelector(useIsProjectReadonly);
     useEffect(() => {
-        if (isAgentMode && getProjectRequestState === 'ok' && isReadonly) {
+        if (
+            isAgentMode &&
+            isReadonly &&
+            // GH-430: у закрытого проекта ответ и вход показывает редактор
+            (getProjectRequestState === 'ok' ||
+                getProjectRequestState === 'forbidden')
+        ) {
             leaveAgentMode('readonly_project');
         }
     }, [getProjectRequestState, isAgentMode, isReadonly, leaveAgentMode]);

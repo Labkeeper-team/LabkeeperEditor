@@ -604,10 +604,14 @@ export class StartupService {
             this.repository.ideViewModelRepository.setGetProjectRequestState(
                 'forbidden'
             );
-            this.repository.toast(
-                this.repository.dictionary.filemanager.errors.notEnoughRights,
-                'error'
-            );
+            // GH-430: гостю вместо отказа предлагает войти сам экран
+            if (userInfo.isAuthenticated) {
+                this.repository.toast(
+                    this.repository.dictionary.filemanager.errors
+                        .notEnoughRights,
+                    'error'
+                );
+            }
             this.repository.projectViewModelRepository.setReadOnly(true);
             return;
         }
