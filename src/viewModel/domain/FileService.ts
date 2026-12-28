@@ -12,6 +12,7 @@ import {
 } from './supportedFileExtensions.ts';
 import { getPhantomFileNamesFromHunks } from '../utils/hunkGrouping.ts';
 import { projectFilePathsMatch } from '../utils/projectFilePath.ts';
+import { canReadFile } from '../utils/readableFile.ts';
 
 const TOKEN_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
 const TOKEN_LENGTH = 6;
@@ -46,7 +47,7 @@ export class FileService {
     /** segment: файл вставили в сегмент, где для него нет разметки (GH-230) */
     trackRejected = (
         file: Pick<File, 'name' | 'type' | 'size'>,
-        reason: 'too_big' | 'format' | 'segment' | 'archive',
+        reason: 'too_big' | 'format' | 'segment' | 'archive' | 'unreadable',
         segmentType?: string
     ) => {
         trackEvent(
@@ -81,6 +82,12 @@ export class FileService {
         file: File,
         dictionary: Translations
     ): Promise<boolean> => {
+        // GH-429: иначе отправка обрывалась, и человек проверял исправный интернет
+        if (!(await canReadFile(file))) {
+            this.trackRejected(file, 'unreadable');
+            toast(dictionary.filemanager.errors.unreadable, { type: 'error' });
+            return false;
+        }
         // GH-341: архив в проект не ложится, а проект из него создаётся отдельно.
         // Общий отказ формата не говорил об этом, и архивы распаковывали руками
         if (isZipArchive(file)) {

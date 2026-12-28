@@ -517,6 +517,8 @@ export interface Translations {
             /** GH-328: класс или пакет лёг в проект под своим именем */
             file_uploaded_to_project: string;
             /** GH-319: картинка из преамбулы переехала за \begin{document} */
+            /** GH-427 */
+            project_busy: string;
             image_moved_out_of_preamble: string;
             paste_file_not_supported: string;
             paste_file_unsupported: string;
@@ -1089,6 +1091,10 @@ export interface Translations {
             folder_locked: string;
             delete_file_failed: string;
             upload_failed: string;
+            /** GH-429 */
+            unreadable: string;
+            /** GH-427 */
+            project_busy: string;
             /** GH-430 */
             closed_project: string;
             /** GH-423: автосохранение не прошло и после повторов */

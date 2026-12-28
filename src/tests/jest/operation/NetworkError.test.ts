@@ -3,6 +3,11 @@ import { Events } from '../../../model/service/ObserverService.ts';
 import { NETWORK_ERROR_TOAST_ID } from '../../../viewModel/utils/networkErrorNotice.ts';
 import { mockContext, pastLeaveGrace, USER_EMAIL, USER_ID } from '../common.ts';
 
+// чтение файла идёт по настоящим часам, а здесь они подменены; само чтение проверяет UnreadableFile.test.ts
+jest.mock('../../../viewModel/utils/readableFile.ts', () => ({
+    canReadFile: async () => true,
+}));
+
 /**
  * GH-326: ответа сервера нет вовсе. Человеку говорят про связь, а не про
  * внутреннюю ошибку, и в аналитику уходит network_error, а не 500

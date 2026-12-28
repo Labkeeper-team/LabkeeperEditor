@@ -1030,6 +1030,9 @@ describe('WebRpi', () => {
                     source: 'billing',
                     operation: 'getBillingPricingRequest',
                     network_error: true,
+                    // GH-429: без них не отличить обрыв от файла, который браузер не прочитал
+                    error_code: 'ERR_NETWORK',
+                    browser_online: true,
                 },
             ],
         ]);

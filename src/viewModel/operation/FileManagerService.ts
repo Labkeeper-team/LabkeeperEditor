@@ -27,7 +27,11 @@ import {
 } from '../../model/service/ObserverService.ts';
 import { fileExtension, trackEvent } from '../utils/observerContext.ts';
 import { openLoginWithReason } from '../utils/openLoginWithReason.ts';
-import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
+import {
+    HTTP_LOCKED,
+    retryWhileLocked,
+    UPLOAD_LOCK_DELAYS_MS,
+} from '../utils/retryWhileLocked.ts';
 import { RenamedPath, replaceFileReferences } from '../utils/fileReferences.ts';
 import {
     canBeMainFile,
@@ -127,6 +131,14 @@ export class FileManagerService {
                 'error'
             );
         }
+    };
+
+    /** GH-427: загрузку не приняли, и человеку важно, временно ли это */
+    private uploadFailedText = (code: number, fileName: string): string => {
+        const errors = this.repository.dictionary.filemanager.errors;
+        return code === HTTP_LOCKED
+            ? errors.project_busy.replace('{file}', () => fileName)
+            : errors.upload_failed;
     };
 
     /** GH-423: 400 на загрузку это плохое имя или отправка, оборванная по дороге */
@@ -248,10 +260,14 @@ export class FileManagerService {
             'loading'
         );
         try {
-            const result = await this.rpi.uploadFileRequest(
-                formData,
-                project.projectId,
-                fileName
+            const result = await retryWhileLocked(
+                () =>
+                    this.rpi.uploadFileRequest(
+                        formData,
+                        project.projectId,
+                        fileName
+                    ),
+                UPLOAD_LOCK_DELAYS_MS
             );
 
             if (result.code === 413) {
@@ -305,7 +321,7 @@ export class FileManagerService {
             ) {
                 this.restoreFilesReadyState();
                 this.repository.toast(
-                    this.repository.dictionary.filemanager.errors.upload_failed,
+                    this.uploadFailedText(result.code, fileName),
                     'error'
                 );
             }
@@ -357,11 +373,16 @@ export class FileManagerService {
                 const formData = new FormData();
                 formData.append('file', file);
 
+                // GH-427: проект держит сборка или сохранение: ждём, как и при вставке в сегмент
                 const upload = () =>
-                    this.rpi.uploadFileRequest(
-                        formData,
-                        project.projectId,
-                        name
+                    retryWhileLocked(
+                        () =>
+                            this.rpi.uploadFileRequest(
+                                formData,
+                                project.projectId,
+                                name
+                            ),
+                        UPLOAD_LOCK_DELAYS_MS
                     );
                 const result = replaces
                     ? await this.textFileEditorService.holdSavesWhile(
@@ -410,8 +431,7 @@ export class FileManagerService {
                     !result.isUnauth
                 ) {
                     this.repository.toast(
-                        this.repository.dictionary.filemanager.errors
-                            .upload_failed,
+                        this.uploadFailedText(result.code, name),
                         'error'
                     );
                 }

@@ -226,7 +226,15 @@ export class WebRpi implements Rpi {
                 isOk: false,
                 isUnauth: status === 401,
                 isForbidden: status === 403,
-                ...(networkError ? { isNetworkError: true } : {}),
+                ...(networkError
+                    ? {
+                          isNetworkError: true,
+                          networkFailure: {
+                              error_code: axiosError.code ?? 'unknown',
+                              browser_online: navigator.onLine,
+                          },
+                      }
+                    : {}),
             };
         }
         const expected = hasHttpStatus && expectedCodes.includes(result.code);
@@ -265,6 +273,7 @@ export class WebRpi implements Rpi {
                     source: RPI_SOURCES[method],
                     operation: method,
                     network_error: true,
+                    ...result.networkFailure,
                     ...(projectId ? { project_id: projectId } : {}),
                 })
             );

@@ -12,6 +12,12 @@ export const HTTP_LOCKED = 423;
  */
 export const LOCK_RETRY_DELAYS_MS = [400, 1200];
 
+/**
+ * GH-422, GH-427: паузы перед повторами загрузки файла. Проект держит сборка, а
+ * она идёт десятки секунд: коротких повторов тут мало
+ */
+export const UPLOAD_LOCK_DELAYS_MS = [1000, 2000, 4000, 8000, 8000];
+
 export const pause = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms));
 

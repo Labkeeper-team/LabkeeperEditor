@@ -610,6 +610,8 @@ export const en: Translations = {
         hide_infl_assignment_with_values:
             'Hide the error formula with substituted numbers',
         errors: {
+            project_busy:
+                'The file {file} is not inserted: the project is busy with a build or another operation. Paste it again in a minute',
             image_moved_out_of_preamble:
                 'An image cannot go into the preamble, before \\begin{document}: the build would fail. It was placed right after \\begin{document}',
             non_authorized_paste_file: 'Sign in to upload files to the project',
@@ -1279,6 +1281,10 @@ export const en: Translations = {
                 'The folder is busy with another operation. Please try again shortly',
             delete_file_failed: 'Could not delete the file. Please try again',
             upload_failed: 'Could not upload file. Please try again',
+            unreadable:
+                'The browser could not read the file. Copy it to another folder and choose it again, or open the site in another browser',
+            project_busy:
+                'The file {file} is not uploaded: the project is busy with a build or another operation. Try again in a minute',
             closed_project: 'The project is private. If it is yours, sign in',
             file_not_saved:
                 'Could not save the file. Check the connection and try again',

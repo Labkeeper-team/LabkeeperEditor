@@ -34,6 +34,7 @@ import {
     CompilationService,
 } from '../domain/CompilationService.ts';
 import { unlessLeavingPage } from '../utils/unlessLeavingPage.ts';
+import { canReadFile } from '../utils/readableFile.ts';
 import { trackEvent } from '../utils/observerContext.ts';
 import { tagKey } from '../domain/projectsFilter.ts';
 import {
@@ -813,6 +814,18 @@ export class ProjectsPageService {
               : latexFile
                 ? 'latex_file'
                 : 'empty';
+        // GH-429: пустой архив это тоже файл, который браузер не отдал
+        if (archive && (archive.size === 0 || !(await canReadFile(archive)))) {
+            this.track(Events.EVENT_PROJECT_CREATE_FAILED, {
+                reason: 'archive_unreadable',
+                source,
+                archive_size: archive.size,
+            });
+            onFinished(
+                this.repository.dictionary.filemanager.errors.unreadable
+            );
+            return;
+        }
         const startedAt = Date.now();
         const result = archive
             ? await this.withTitle(
@@ -880,7 +893,9 @@ export class ProjectsPageService {
                         : String(result.code),
                 source,
                 ...templateSlug,
-                ...(result.isNetworkError ? { network_error: true } : {}),
+                ...(result.isNetworkError
+                    ? { network_error: true, ...result.networkFailure }
+                    : {}),
                 ...(archive
                     ? {
                           archive_size: archive.size,
