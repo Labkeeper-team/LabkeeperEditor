@@ -15,6 +15,7 @@ import { useHotkeys } from 'react-hotkeys-hook';
 import { useIsMobile } from '../../hooks/useMobile';
 import { DropdownCloseContext } from './context';
 import { useHoverIntentClose } from '../../hooks/useHoverIntentClose';
+import { opensUpward } from '../../utils/dropdownDirection.ts';
 
 /** Зазор между меню и краем колонки, которая его обрезает */
 const MENU_EDGE_GAP = 8;
@@ -50,13 +51,6 @@ function verticalClipOf(element: HTMLElement): HTMLElement | null {
 /** Меню стоит под кнопкой на этом расстоянии от верха её обёртки, как в style.scss */
 const MENU_TOP_OFFSET = 24;
 
-/**
- * Меньше места под кнопкой меню поверх страницы не встаёт: у нижнего края окна
- * вышла бы полоска с прокруткой. Там остаётся прежнее меню, до которого
- * колонку можно докрутить
- */
-const MIN_FIXED_MENU_HEIGHT = 240;
-
 type FixedPlacement = { top: number; right: number; maxHeight: number };
 
 const samePlacement = (a: FixedPlacement | null, b: FixedPlacement | null) =>
@@ -72,7 +66,9 @@ const samePlacement = (a: FixedPlacement | null, b: FixedPlacement | null) =>
  * При длинном списке ошибок колонка низкая, и меню параметров проекта уходило
  * под панель ошибок, а в колонке появлялась вторая прокрутка. Если меню не
  * помещается в колонку, оно встаёт поверх страницы на том же месте, а высоту
- * ему ограничивает окно: остальное прокручивается внутри меню
+ * ему ограничивает окно: остальное прокручивается внутри меню. GH-437: у
+ * нижнего края окна меню обрезалось колонкой, теперь оно растёт вверх, если
+ * сверху места больше
  */
 function fixedPlacementFor(
     root: HTMLElement,
@@ -87,15 +83,20 @@ function fixedPlacementFor(
     if (top + menu.scrollHeight <= limit - MENU_EDGE_GAP) {
         return null;
     }
-    const room = window.innerHeight - top - MENU_EDGE_GAP;
-    if (room < Math.min(menu.scrollHeight, MIN_FIXED_MENU_HEIGHT)) {
-        return null;
-    }
-    return {
-        top,
-        right: document.documentElement.clientWidth - rootRect.right,
-        maxHeight: room,
+    const right = document.documentElement.clientWidth - rootRect.right;
+    const screen = {
+        top: MENU_EDGE_GAP,
+        bottom: window.innerHeight - MENU_EDGE_GAP,
     };
+    if (opensUpward({ top, bottom: rootRect.top }, menu.scrollHeight, screen)) {
+        const maxHeight = rootRect.top - screen.top;
+        return {
+            top: rootRect.top - Math.min(menu.scrollHeight, maxHeight),
+            right,
+            maxHeight,
+        };
+    }
+    return { top, right, maxHeight: screen.bottom - top };
 }
 
 /**
