@@ -1224,6 +1224,94 @@ describe('latex hint fixes', () => {
             .getCurrentProgram()
             .segments.map((segment) => segment.text);
 
+    // GH-382, GH-433, GH-438: команда меняется вместе с пакетом, который ей нужен
+    describe('buttons that also touch the preamble', () => {
+        const doc = (preamble: string, body: string) =>
+            `\\documentclass{article}\n${preamble}\\begin{document}\n${body}\n\\end{document}`;
+        const T2A = '\\usepackage[T2A]{fontenc}\n';
+
+        test.each([
+            [
+                'use_utf8',
+                doc(
+                    '\\usepackage[cp1251]{inputenc}\n\\usepackage[russian]{babel}\n',
+                    'Привет'
+                ),
+                doc(
+                    `\\usepackage[utf8]{inputenc}\n\\usepackage[russian]{babel}\n${T2A}`,
+                    'Привет'
+                ),
+            ],
+            [
+                // русские пакеты французскому документу не нужны
+                'use_utf8',
+                doc('\\usepackage[latin1]{inputenc}\n', 'été'),
+                doc('\\usepackage[utf8]{inputenc}\n', 'été'),
+            ],
+            [
+                'fbox_to_boxed',
+                doc('', '\\fbox{$$x$$}'),
+                doc('\\usepackage{amsmath}\n', '\\[ \\boxed{x} \\]'),
+            ],
+            [
+                'fbox_to_boxed',
+                doc('\\usepackage{mathtools}\n', '\\fbox{$$x$$}'),
+                doc('\\usepackage{mathtools}\n', '\\[ \\boxed{x} \\]'),
+            ],
+            [
+                'input_to_includegraphics',
+                doc('', '\\input{fig.png}'),
+                doc('\\usepackage{graphicx}\n', '\\includegraphics{fig.png}'),
+            ],
+            [
+                'input_to_includegraphics',
+                doc('\\usepackage{tikz}\n', '\\input{fig.png}'),
+                doc('\\usepackage{tikz}\n', '\\includegraphics{fig.png}'),
+            ],
+        ] as const)('%s', async (fix, before, after) => {
+            const ctx = await latexProject(before);
+            expect(
+                await ctx.programEditorService.applyLatexHintFix({ fix }, '')
+            ).toBe(true);
+            expect(texts(ctx)).toEqual([after]);
+        });
+
+        test('without an own preamble the server header has the package', async () => {
+            const ctx = await latexProject('\\input{fig.png}');
+            await ctx.programEditorService.applyLatexHintFix(
+                { fix: 'input_to_includegraphics' },
+                'header'
+            );
+            expect(texts(ctx)).toEqual(['\\includegraphics{fig.png}']);
+        });
+    });
+
+    test('GH-415: only the lines of the hint change', async () => {
+        const ctx = await latexProject('A & B\n\nC & D', 'E & F');
+        await ctx.programEditorService.applyLatexHintFix(
+            { fix: 'escape_ampersand', lines: [{ segment: 1, line: 3 }] },
+            ''
+        );
+        expect(texts(ctx)).toEqual(['A & B\n\nC \\& D', 'E & F']);
+    });
+
+    test('GH-439: the place in a hint leads to the line', async () => {
+        const ctx = await latexProject('A', 'B\nC');
+        const event = jest.spyOn(ctx.observerService, 'onEvent');
+        await ctx.programEditorService.onLatexHintPlaceClicked({
+            kind: 'unclosed_math',
+            segment: 2,
+            line: 2,
+        });
+        expect(
+            ctx.repository.ideViewModelRepository.editorNavigationTarget()
+        ).toMatchObject({ segmentIndex: 1, line: 2 });
+        expect(event).toHaveBeenCalledWith(
+            'latex_hint_place_clicked',
+            expect.objectContaining({ kind: 'unclosed_math' })
+        );
+    });
+
     test('a package goes before \\begin{document} of the own preamble', async () => {
         const ctx = await latexProject(
             '\\documentclass{article}\n\\usepackage{enumitem}\n\\begin{document}',

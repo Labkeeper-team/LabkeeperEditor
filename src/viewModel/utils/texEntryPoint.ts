@@ -1,6 +1,6 @@
 import type { Segment } from '../../model/domain.ts';
 import { normalizeProjectFilePath } from './projectFilePath.ts';
-import { latexCode } from './latexHints.ts';
+import { hasStrayDocumentEnd, latexCode } from './latexHints.ts';
 
 /**
  * GH-246: полоса над файлом .tex. Новичок правит файл отдельно от сегментов и
@@ -22,7 +22,9 @@ export type TexEntryNoteKind =
      * десятки «Can be used only in preamble». Поэтому полоса есть и у
      * подключённого документа. Его делают главным файлом
      */
-    | 'fullDocument';
+    | 'fullDocument'
+    /** GH-428: часть документа, в которой остались команды целого документа */
+    | 'partWithPreamble';
 
 /** Части документа: их подключают \input и \include. Пакеты и классы (.sty, .cls) подключаются иначе */
 const DOCUMENT_PART_EXTENSIONS = ['.tex', '.ltx', '.latex', '.tikz'];
@@ -99,6 +101,45 @@ const includeCommandsOf = (
     return commands;
 };
 
+const USEPACKAGE = /\\usepackage(?![A-Za-z@])/;
+
+/** Подключён ли файл после \begin{document}: в преамбуле \usepackage на месте */
+const includedInBody = (
+    segments: ReadonlyArray<Segment>,
+    filePath: string
+): boolean => {
+    const codes = segments
+        .filter((segment) => segment.type === 'latex')
+        .map((segment) => latexCode(segment.text));
+    // без своей преамбулы сегменты целиком стоят в теле документа
+    const own = codes.findIndex((code) => BEGIN_DOCUMENT.test(code));
+    const body = codes.slice(Math.max(own, 0));
+    if (own >= 0) {
+        body[0] = body[0].slice(BEGIN_DOCUMENT.exec(body[0])?.index);
+    }
+    return body.some((code) =>
+        Array.from(code.matchAll(INCLUDED_FILE)).some(
+            ([, , braced, bare]) =>
+                includedName(braced ?? bare ?? '') === includedName(filePath)
+        )
+    );
+};
+
+/**
+ * GH-428: что в подключаемом файле лишнее: \end{document} кончает весь
+ * документ, а \usepackage после \begin{document} не работает
+ */
+export const partProblems = (
+    segments: ReadonlyArray<Segment>,
+    filePath: string,
+    fileText: string
+): { documentEnd: boolean; packages: boolean } => ({
+    documentEnd: hasStrayDocumentEnd(fileText),
+    packages:
+        USEPACKAGE.test(latexCode(fileText)) &&
+        includedInBody(segments, filePath),
+});
+
 export function texEntryNoteKind(
     segments: ReadonlyArray<Segment>,
     /** Главный файл проекта: с ним сегменты в PDF не попадают, и подключать к ним незачем */
@@ -114,6 +155,14 @@ export function texEntryNoteKind(
     // целых документов и сделан
     if (isFullTexDocument(fileText)) {
         return commands.has('subfile') ? null : 'fullDocument';
+    }
+    const { documentEnd, packages } = partProblems(
+        segments,
+        filePath,
+        fileText
+    );
+    if (documentEnd || packages) {
+        return 'partWithPreamble';
     }
     return commands.size > 0 ? null : 'suggestInclude';
 }

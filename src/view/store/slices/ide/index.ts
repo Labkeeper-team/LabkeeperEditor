@@ -129,6 +129,9 @@ export const ideSlice = createSlice({
         ) => {
             state.checkedDocumentRevision = payload;
         },
+        setDocumentEndFiles: (state, { payload }: PayloadAction<string[]>) => {
+            state.documentEndFiles = payload;
+        },
         markTextFileRevisionSaved: (
             state,
             { payload }: PayloadAction<number>
@@ -247,6 +250,7 @@ export const {
     markDocumentChanged,
     markDocumentBuilt,
     markDocumentChecked,
+    setDocumentEndFiles,
     markTextFileRevisionSaved,
     resetTextFileRevisions,
     setLoadTextFileRequestState,

@@ -806,6 +806,15 @@ export class Controller {
         }
     );
 
+    onLatexHintPlaceClickedRequest = createAsyncThunk(
+        'onLatexHintPlaceClickedRequest',
+        async (hint: LatexHint) => {
+            await this.wrapper('onLatexHintPlaceClickedRequest', () =>
+                this.programEditorService.onLatexHintPlaceClicked(hint)
+            );
+        }
+    );
+
     onSendErrorsToAgentRequest = createAsyncThunk(
         'onSendErrorsToAgent',
         async () => {

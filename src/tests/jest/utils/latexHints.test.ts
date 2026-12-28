@@ -382,7 +382,9 @@ describe('comment 3. preamble and document body mixed', () => {
         expect(
             kinds(
                 hints(
-                    latex('\\documentclass{article}\nText\n\\end{document}'),
+                    latex(
+                        '\\documentclass{article}\nText\n\\begin{document}\n\\end{document}'
+                    ),
                     ['LaTeX Error: Missing \\begin{document}.']
                 )
             )
@@ -2630,7 +2632,7 @@ describe('GH-389: a letter with a combining mark', () => {
         });
         // XeLaTeX не поможет: и там знака в шрифте нет
         const text = describeLatexHint(first, ru.latex_hints);
-        expect(text).not.toContain('соберите документ XeLaTeX');
+        expect(text).not.toContain('переключитесь на XeLaTeX');
         expect(text).toContain('◌̄');
         expect(replaceUnicodeCharacters(doc, ['\u0304'])).toContain(
             'S$\\bar{p}$S'
@@ -2972,7 +2974,7 @@ describe('GH-424: blank lines inside \\geometry{…}', () => {
             },
         ]);
         expect(describeLatexHint(found[0], ru.latex_hints)).toContain(
-            'Пустая строка внутри \\geometry{…} (сегмент 1, строка 4)'
+            'Пустая строка внутри \\geometry{…} обрывает настройки (сегмент 1, строка 4)'
         );
         expect(removeBlankLinesInSetup(geometry)).toBe(
             '\\documentclass{article}\n\\usepackage{geometry}\n\\geometry{\n  a4paper,\n  top=3mm\n}\n\\begin{document}\nText\n\\end{document}'
@@ -3171,7 +3173,7 @@ describe('GH-408: text before \\begin{document}', () => {
             { kind: 'text_before_begin_document', segment: 1, line: 5 },
         ]);
         expect(describeLatexHint(found[0], ru.latex_hints)).toContain(
-            'до \\begin{document} (сегмент 1, строка 5)'
+            'До \\begin{document} стоит текст или картинка (сегмент 1, строка 5)'
         );
     });
 
@@ -3509,7 +3511,7 @@ describe('GH-416: no XeLaTeX advice for a pdfLaTeX preamble', () => {
             '\\documentclass{article}\n\\usepackage[T2A]{fontenc}\n\\usepackage[utf8]{inputenc}\n',
             '相'
         );
-        expect(text).toContain('Замените их сами командой LaTeX');
+        expect(text).toContain('Замените вручную командой LaTeX');
         expect(text).not.toContain('XeLaTeX');
     });
 
@@ -3519,13 +3521,13 @@ describe('GH-416: no XeLaTeX advice for a pdfLaTeX preamble', () => {
             'α',
             'LaTeX Error: Unicode character α (U+03B1)'
         );
-        expect(text).toContain('Кнопка заменит');
+        expect(text).toContain('Замените командами LaTeX');
         expect(text).not.toContain('XeLaTeX');
     });
 
     test('without an encoding in the preamble XeLaTeX is still offered', () => {
         expect(texts('\\documentclass{article}\n', '相')[0]).toContain(
-            'соберите документ XeLaTeX'
+            'переключитесь на XeLaTeX'
         );
     });
 });

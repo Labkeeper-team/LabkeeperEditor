@@ -12,8 +12,6 @@
             flex-direction: column;
             gap: 14px;
             height: max-content;
-            max-height: 33vh;
-            overflow: auto;
             padding-bottom: 6px;
         }
     }
@@ -84,11 +82,12 @@
     }
 }
 
-// GH-316: подсказки к частым ошибкам LaTeX, как полоса XeLaTeX. GH-368:
-// предел от экрана, а не от панели: высота панели сама зависит от подсказок,
-// и в свёрнутой панели от них оставалась одна строка с прокруткой
-.problem-viewer-hints {
-    max-height: 30vh;
+// GH-435: подсказки и список ошибок прокручиваются вместе. Порознь они брали до
+// двух третей экрана, и редактору места не оставалось. GH-368: предел от экрана,
+// а не от панели: её высота сама зависит от подсказок, и в свёрнутой панели от
+// них оставалась одна строка с прокруткой
+.problem-viewer-body {
+    max-height: 36vh;
     overflow-y: auto;
     flex-shrink: 0;
 }
@@ -108,6 +107,27 @@
     &__text {
         flex: 1 1 240px;
         overflow-wrap: anywhere;
+    }
+
+    // GH-439: код, символы и пакеты видно в тексте с первого взгляда
+    &__code {
+        padding: 0 4px;
+        border-radius: 4px;
+        background: $gray-60;
+        font-family: monospace;
+        font-size: 12px;
+    }
+
+    // место в коде: ссылка внутри текста, а не вторая кнопка рядом с исправлением
+    &__place {
+        padding: 0;
+        border: none;
+        background: none;
+        color: $blue-10;
+        font: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        cursor: pointer;
     }
 
     &__fix {

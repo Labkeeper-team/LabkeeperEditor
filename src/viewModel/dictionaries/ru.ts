@@ -136,6 +136,10 @@ export const ru: Translations = {
             'PDF собирается из сегментов, а этот файл целый документ со своей преамбулой: через {input} его не подключить. Главным бывает только файл .tex: переименуйте этот файл.',
         full_document_not_tex_preamble:
             'В файле есть {class}, но нет {begin}: это преамбула без текста, через {input} её не подключить. Главным бывает только файл .tex: допишите текст и переименуйте файл.',
+        part_document_end:
+            'В файле есть {end}: всё, что стоит в сегментах после {input}, не попадёт в PDF. Уберите эту строку.',
+        part_packages:
+            'В файле есть {package}, а пакеты подключают в преамбуле, до {begin}. Перенесите эту строку туда.',
         not_included:
             'PDF собирается из сегментов, а этот файл в них не подключён. В документ его добавляет строка {input} в сегменте.',
         include: 'Подключить',
@@ -243,61 +247,79 @@ export const ru: Translations = {
         two_meaning_digits: 'Две значащие цифры погрешности',
         three_meaning_digits: 'Три значащие цифры погрешности',
     },
-    // GH-316: подсказки к частым ошибкам LaTeX в панели ошибок
+    // GH-316: подсказки к частым ошибкам LaTeX в панели ошибок. GH-439: код,
+    // символы и названия пакетов стоят в `апострофах`, на экране это моноширинный шрифт
     latex_hints: {
         place: 'сегмент {segment}, строка {line}',
+        // GH-435: символы на разных строках, а место одно, первое
+        place_first: 'впервые: сегмент {segment}, строка {line}',
+        more_chars: ' и ещё {count}',
         bracket_after_line_break:
-            'После \\\\ сразу стоит [, и LaTeX принимает скобку за величину отступа ({place}): строка или год пропадают. Напишите \\\\{}[ или \\\\ \\relax [.',
+            'Сразу после `\\\\` стоит `[`, и LaTeX читает скобку как величину отступа ({place}): строка пропадает. Напишите `\\\\{}[`.',
         tikz_package_missing:
-            'Рисунок TikZ без пакета ({place}): в преамбуле нет \\usepackage{tikz}, и вместо рисунка в PDF печатается код.',
+            'Для рисунка TikZ нужен `\\usepackage{tikz}` в преамбуле ({place}). Без него в PDF печатается код.',
         text_after_end_document:
-            'Текст после \\end{document} ({place}) не попадёт в PDF. Похоже, в проекте два документа: оставьте одну преамбулу и одно \\end{document}.',
+            'Текст после `\\end{document}` ({place}) не попадёт в PDF. Если в проекте два документа, оставьте одну преамбулу и один `\\end{document}`.',
         foreach_in_axis:
-            '\\foreach с \\pgfmathsetmacro внутри axis ({place}) pgfplots не разбирает. Используйте \\pgfplotsinvokeforeach или подставьте числа вместо макросов.',
+            'Внутри `axis` нельзя использовать `\\foreach` с `\\pgfmathsetmacro` ({place}). Подойдёт `\\pgfplotsinvokeforeach` или готовые числа.',
         asbuk_counter:
-            'label=\\asbuk* не работает с enumitem без подсказки ({place}). Добавьте в преамбулу \\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б} или используйте \\alph*.',
+            '`enumitem` не знает счётчик `\\asbuk*` ({place}). Объявите его в преамбуле: `\\AddEnumerateCounter{\\asbuk}{\\@asbuk}{б}`.',
         unclosed_environment:
-            'Окружение {environment} открыто ({place}), но не закрыто: допишите \\end{{environment}}.',
+            'Окружение `{environment}` не закрыто ({place}). Допишите `\\end{{environment}}`.',
         cyrillic_index:
-            'Русская буква в индексе формулы ({place}) под pdfLaTeX ломает сборку или молча пропадает из PDF. Оберните её в \\text{}: x_{\\text{в}} (нужен пакет amsmath).',
+            'Русские буквы в индексе формулы ({place}) ломают сборку pdfLaTeX или пропадают из PDF. Оберните их в `\\text{}`: `x_{\\text{в}}`.',
         non_breaking_spaces:
-            'В коде {count} неразрывных пробелов из скопированного текста ({place}). LaTeX считает их частью слова, и команды ломаются.',
+            'В код попали неразрывные пробелы из скопированного текста: {count} ({place}). Из-за них ломаются команды.',
         text_before_begin_document:
-            'Текст или картинка стоят до \\begin{document} ({place}). Перенесите их ниже: до \\begin{document} пишут только \\documentclass и \\usepackage.',
+            'До `\\begin{document}` стоит текст или картинка ({place}). Перенесите их ниже: выше бывают только `\\documentclass`, `\\usepackage` и настройки.',
         package_without_preamble:
-            '\\usepackage работает только в преамбуле. Нажмите карточку «LaTeX заголовок» над сегментами и допишите пакет в неё перед \\begin{document}.',
+            '`\\usepackage` работает только в преамбуле. Нажмите карточку «LaTeX заголовок» над сегментами и допишите пакет перед `\\begin{document}`.',
         preamble_in_body:
-            'Команды преамбулы стоят после \\begin{document} ({place}): похоже, в сегменте целый документ со своей преамбулой. Оставьте одну преамбулу в начале проекта.',
+            'Команды преамбулы стоят после `\\begin{document}` ({place}). Похоже, в сегмент вставлен целый документ: оставьте одну преамбулу в начале проекта.',
         fix_escape_bracket: 'Поставить \\\\{} перед [',
         fix_add_tikz: 'Добавить \\usepackage{tikz}',
         fix_add_asbuk_counter: 'Добавить в преамбулу',
         fix_wrap_cyrillic_index: 'Обернуть индексы в \\text{}',
         fix_replace_nbsp: 'Заменить на обычные пробелы',
         command_already_defined:
-            'Команда {commands} уже определена в пакете, и \\newcommand повторяет её ({place}). Замените \\newcommand на \\renewcommand или переименуйте свой макрос.',
+            'Команду `{commands}` уже определил пакет ({place}). Замените `\\newcommand` на `\\renewcommand` или назовите свою команду иначе.',
         amssymb_conflict:
-            'newtxmath уже содержит символы amssymb, и amssymb объявляет их второй раз ({place}). Уберите \\usepackage{amssymb}.',
+            'Символы `amssymb` уже есть в `newtxmath`, и второй раз они не нужны ({place}). Уберите `\\usepackage{amssymb}`.',
         math_in_macro:
-            'В макросе {commands} команда формулы, а сам он стоит в обычном тексте ({place}), отсюда «Missing $ inserted». Оберните тело макроса в \\ensuremath{…}: тогда он работает и в тексте, и в формуле.',
+            'В команде `{commands}` формула, а стоит она в обычном тексте ({place}). Оберните её тело в `\\ensuremath{…}`: так она работает и в тексте, и в формуле.',
         math_command_in_text:
-            'Команда формулы {command} стоит в обычном тексте ({place}), отсюда «Missing $ inserted». Поставьте её внутрь $…$.',
+            'Команда формулы `{command}` стоит в обычном тексте ({place}). Поставьте её внутрь `$…$`.',
         fix_renewcommand: 'Заменить на \\renewcommand',
         fix_remove_amssymb: 'Убрать amssymb',
         fix_ensuremath: 'Обернуть в \\ensuremath',
         cyrillic_without_t2a:
-            'Русские буквы без кириллицы в преамбуле ({place}): pdfLaTeX нужны \\usepackage[T2A]{fontenc}, \\usepackage[utf8]{inputenc} и \\usepackage[english,russian]{babel}. Из-за этого и сотни ошибок ниже.',
+            'В преамбуле не подключена кириллица ({place}), поэтому русские буквы дают ошибки. Нужны `\\usepackage[T2A]{fontenc}`, `\\usepackage[utf8]{inputenc}` и `\\usepackage[english,russian]{babel}`.',
+        inputenc_not_utf8:
+            'В преамбуле указана кодировка `{command}` ({place}), а документ хранится в `utf8`, и буквы читаются неверно.',
+        fix_use_utf8: 'Заменить на utf8',
         unicode_character:
-            'pdfLaTeX не печатает символы {chars} ({place}). Кнопка заменит греческие буквы, знаки, степени и индексы командами формул ($\\alpha$, $^{-3}$) и уберёт смайлики. Если символы нужны как есть, соберите документ XeLaTeX.',
+            'pdfLaTeX не печатает {chars} ({place}). Замените командами LaTeX или переключитесь на XeLaTeX.',
+        unicode_character_partly:
+            'pdfLaTeX не печатает часть символов ({place}). Замените командами LaTeX, а {unknown} исправьте вручную или переключитесь на XeLaTeX.',
+        unicode_character_no_button:
+            'pdfLaTeX не печатает {chars} ({place}). Исправьте вручную или переключитесь на XeLaTeX.',
+        unicode_character_pdflatex:
+            'pdfLaTeX не печатает {chars} ({place}). Замените командами LaTeX.',
+        unicode_character_partly_pdflatex:
+            'pdfLaTeX не печатает часть символов ({place}). Замените командами LaTeX, а {unknown} исправьте вручную.',
+        unicode_character_no_button_pdflatex:
+            'pdfLaTeX не печатает {chars} ({place}). Замените вручную командой LaTeX или похожим знаком.',
+        unicode_emoji_removed: 'Смайлики при замене исчезнут.',
         double_superscript:
-            "Два верхних индекса подряд ({place}): штрих '' после степени LaTeX тоже считает индексом. Поставьте {} между ними: 10^{-5}{}''.",
+            "Штрих после степени LaTeX считает второй степенью ({place}). Поставьте между ними `{}`: `10^{-5}{}''`.",
         listing_unicode:
-            'listings под pdfLaTeX не понимает в листинге символы не из ASCII ({place}): {chars}. Кнопка заменит особые дефисы и кавычки обычными, а для кириллицы добавит её описание для listings.',
+            '`listings` под pdfLaTeX не печатает в листинге {chars} ({place}). Особые дефисы и кавычки можно заменить обычными, а кириллицу описать для `listings`.',
         file_not_found:
-            'Файла {file} нет в проекте ({place}). Загрузите его в менеджере файлов под этим же именем (класс или пакет вуза, картинку, библиографию) или проверьте имя в коде.',
+            'Файла `{file}` нет в проекте ({place}). Загрузите его под этим же именем или проверьте имя в коде.',
         unknown_environment:
-            'Окружения {environment} нет ({place}): проверьте название или подключите пакет, в котором оно описано.',
+            'Окружения `{environment}` нет ({place}). Проверьте название или подключите пакет, где оно описано.',
         font_without_cyrillic:
-            'В шрифте документа нет русских букв, и XeLaTeX их пропускает. Задайте шрифт с кириллицей: \\setmainfont{CMU Serif}, а для кода \\setmonofont{CMU Typewriter Text}.',
+            'В шрифте документа нет русских букв, и XeLaTeX их пропускает. Задайте шрифт с кириллицей: `\\setmainfont{CMU Serif}`, а для кода `\\setmonofont{CMU Typewriter Text}`.',
         fix_add_cyrillic_encoding: 'Добавить в преамбулу',
         fix_replace_unicode: 'Заменить символы',
         fix_double_superscript: 'Поставить {} перед штрихом',
@@ -306,125 +328,169 @@ export const ru: Translations = {
         fix_rename_environment: 'Заменить на {suggestion}',
         fix_set_cyrillic_fonts: 'Задать шрифты',
         back_to_pdflatex:
-            'Документ написан для pdfLaTeX: в преамбуле T2A или inputenc, а fontspec нет. Под XeLaTeX у шрифта нет русских букв, и они пропадают. Верните pdfLaTeX.',
+            'Преамбула написана для pdfLaTeX, и в XeLaTeX русские буквы пропадают. Верните pdfLaTeX.',
         polyglossia_with_pdflatex:
-            'polyglossia работает только в XeLaTeX ({place}), а остальная преамбула написана для pdfLaTeX (T2A, inputenc). Переключать на XeLaTeX не нужно: там пропадёт кириллица. Замените polyglossia на babel.',
+            '`polyglossia` работает только в XeLaTeX ({place}), а остальная преамбула написана для pdfLaTeX. Замените `polyglossia` на `babel`.',
         fix_use_pdflatex: 'Вернуть pdfLaTeX',
         fix_replace_polyglossia: 'Заменить на babel',
         rule_outside_table:
-            '\\hline, \\midrule и \\specialrule работают только внутри таблицы ({place}). Линию на всю ширину рисуют так: \\noindent\\rule{\\linewidth}{0.4pt}.',
+            '`\\hline`, `\\midrule` и `\\specialrule` работают только внутри таблицы ({place}). Линию на всю ширину рисует `\\noindent\\rule{\\linewidth}{0.4pt}`.',
         centering_in_table:
-            '\\centering в ячейке таблицы подменяет \\\\, и строка не заканчивается ({place}). Поставьте после него \\arraybackslash или закончите строку \\tabularnewline.',
+            '`\\centering` в ячейке таблицы меняет смысл `\\\\`, и строка не заканчивается ({place}). Поставьте после него `\\arraybackslash`.',
         unbalanced_braces:
-            'Скобки не сходятся: лишняя } или незакрытая { ({place}). Так бывает, когда строку многострочной команды закомментировали через %: скобка уходит в комментарий вместе со строкой.',
+            'Не хватает парной скобки: лишняя `}` или незакрытая `{` ({place}). Проверьте строки с `%`: скобка могла уйти в комментарий.',
         package_missing:
-            'Нужен пакет {package} ({place}): допишите \\usepackage{{package}} в преамбулу.',
+            'Нужен пакет `{package}` ({place}). Добавьте `\\usepackage{{package}}` в преамбулу.',
         fix_close_environment: 'Дописать \\end{{environment}}',
         fix_replace_file_name: 'Заменить на {suggestion}',
         fix_add_arraybackslash: 'Добавить \\arraybackslash',
         fix_add_package: 'Добавить \\usepackage{{package}}',
         truncated_code:
-            'Похоже, код скопирован не полностью ({place}): окружение {environment} не закрыто, а последняя строка оборвана. Вставьте код целиком.',
+            'Похоже, код скопирован не полностью ({place}): окружение `{environment}` не закрыто, последняя строка оборвана. Вставьте код целиком.',
         cyrillic_label:
-            'В label= после \\ стоит русская буква {command} ({place}): это не команда, и буквы пунктов пропали. Для пунктов а) б) в) нужна команда \\asbuk*: label=\\asbuk*).',
+            'В `label=` вместо команды стоит русская буква `{command}` ({place}), и буквы пунктов пропали. Для пунктов а) б) в) нужно `label=\\asbuk*)`.',
         fix_use_asbuk: 'Заменить на \\asbuk*',
         full_document_input:
-            'Файл {file} целый документ со своей преамбулой ({place}), и через \\input его не подключить: сервер оборачивает сегменты своей преамбулой. Сделайте его главным файлом проекта или перенесите в сегменты только текст между \\begin{document} и \\end{document}.',
+            'В файле `{file}` есть преамбула ({place}), а через `\\input` подключают только текст. Сделайте файл главным или оставьте в нём то, что стоит между `\\begin{document}` и `\\end{document}`, без `\\usepackage`.',
+        included_end_document:
+            'В файле `{file}` стоит `\\end{document}` ({place}): всё, что идёт после его подключения, не попадает в PDF. Уберите эту строку из файла.',
         empty_document:
-            'Сегменты пустые, и PDF выйдет пустым: файл {file} в документ не попадает, пока его не подключить. Откройте файл: над ним можно подключить его к сегментам или сделать главным.',
+            'Сегменты пустые, и PDF выйдет пустым. Откройте файл `{file}`: над ним есть кнопки, чтобы подключить его к сегментам или сделать главным.',
         fix_open_file: 'Открыть {file}',
-        unicode_character_unknown:
-            'Символы {unknown} кнопка не знает и оставит: замените их сами или соберите документ XeLaTeX.',
-        unicode_character_no_button:
-            'pdfLaTeX не печатает символы {chars} ({place}). Замените их сами или соберите документ XeLaTeX.',
         unclosed_math:
-            'Формула открыта знаком $ ({place}), но не закрыта до конца абзаца или окружения. Допишите закрывающий $: без него ломаются и формулы ниже.',
+            'Формула открыта знаком `$`, но не закрыта ({place}). Допишите второй `$`: без него ломаются и формулы ниже.',
         unescaped_underscore:
-            'Знак _ в обычном тексте ({place}) LaTeX принимает за индекс формулы. В тексте пишите \\_.',
+            'Знак `_` в обычном тексте LaTeX принимает за индекс ({place}). В тексте пишите `\\_`.',
+        script_outside_math:
+            'Индексы и степени работают только в формуле ({place}). Вместо `{command}` напишите `{suggestion}`.',
+        fix_wrap_scripts: 'Обернуть в $…$',
+        ampersand_in_text:
+            'Знак `&` разделяет столбцы таблицы ({place}). В обычном тексте пишите `\\&`.',
+        fix_escape_ampersand: 'Заменить на \\&',
         blank_line_in_math:
-            'Пустая строка внутри формулы ({place}) обрывает её и даёт каскад ошибок. Уберите пустые строки внутри equation, align и других формул.',
+            'Пустая строка внутри формулы обрывает её ({place}). Уберите пустые строки из `equation`, `align` и других формул.',
         table_colors_package:
-            '\\rowcolor, \\cellcolor и \\columncolor ({place}) работают только с опцией table у xcolor или с пакетом colortbl.',
+            'Для `\\rowcolor`, `\\cellcolor` и `\\columncolor` ({place}) нужна опция `table` у пакета `xcolor` или пакет `colortbl`.',
         fix_escape_underscore: 'Заменить на \\_',
         fix_remove_blank_lines_in_math: 'Убрать пустые строки',
         fix_add_xcolor_table: 'Добавить опцию table в xcolor',
         input_parentheses:
-            'У \\input и \\include имя файла пишется в фигурных скобках ({place}): с круглыми TeX ищет файл со скобками в имени и не находит его.',
+            'Имя файла у `\\input` и `\\include` пишется в фигурных скобках ({place}): `\\input{chapter}`.',
+        image_input:
+            'Файл `{file}` это картинка, а `\\input` подключает только текст ({place}). Картинку вставляет `\\includegraphics{{file}}`.',
+        fix_input_to_includegraphics: 'Заменить на \\includegraphics',
         tag_outside_display:
-            '\\tag работает только в выключной формуле ({place}), в строчной $…$ он тоже падает. Оберните строку в \\[…\\] или в \\begin{equation}…\\end{equation}.',
+            '`\\tag` работает только в формуле на отдельной строке ({place}), но не в `$…$`. Оберните формулу в `\\[…\\]` или `equation`.',
         babel_luatex_options:
-            'Опции babel bidi=basic и onchar ({place}) есть только в LuaLaTeX, а Labkeeper собирает pdfLaTeX и XeLaTeX. Уберите эти опции: русский и английский работают без них.',
+            'Опции `bidi=basic` и `onchar` у `babel` ({place}) есть только в LuaLaTeX. Уберите их: русскому и английскому они не нужны.',
         truncated_document:
-            'Похоже, код скопирован не полностью ({place}): последняя строка оборвана, и документ кончается раньше \\end{document}. Вставьте код целиком.',
+            'Похоже, код скопирован не полностью ({place}): последняя строка оборвана. Вставьте код целиком.',
         fix_input_braces: 'Заменить скобки на {}',
         fix_remove_babel_luatex_options: 'Убрать опции LuaLaTeX',
         // GH-384, GH-387, GH-389, GH-396, GH-397
         tikz_library_missing:
-            'Рисунку нужна библиотека TikZ {package}, а в \\usetikzlibrary её нет ({place}). Допишите её в список: \\usetikzlibrary{…,{package}}.',
+            'Рисунку нужна библиотека TikZ `{package}` ({place}). Добавьте её в список `\\usetikzlibrary{…,{package}}`.',
         fix_add_tikz_library: 'Добавить {package} в \\usetikzlibrary',
         macro_parameter_without_arguments:
-            'Макрос {command} использует #{count}, но объявлен без числа аргументов ({place}). Укажите его после имени: \\newcommand{{command}}[{count}]{…}.',
+            'Команда `{command}` использует `#{count}`, но число аргументов не указано ({place}). Напишите `\\newcommand{{command}}[{count}]{…}`.',
         fix_add_macro_arguments: 'Добавить [{count}]',
         tikz_circle_command:
-            'В TikZ окружность рисует путь, а не команда \\circle ({place}): \\draw (0,0) circle (1cm);',
+            'В TikZ нет команды `\\circle` ({place}). Окружность рисуют так: `\\draw (0,0) circle (1cm);`',
         tikz_missing_semicolon:
-            'Команда {command} не закончена точкой с запятой ({place}): TikZ дочитал путь до \\end{tikzpicture} и бросил его. Поставьте ; в конце пути.',
+            'В конце `{command}` не хватает точки с запятой ({place}).',
+        tikz_empty_coordinate:
+            'В скобках `()` нет координаты ({place}). Впишите её, например `(1,0)`, или уберите скобки.',
+        tikz_missing_point:
+            'После `--` нет точки ({place}). Допишите координату или уберите лишний `--`.',
         command_typo:
-            'Команды {command} нет ({place}): похоже на опечатку, возможно, имелось в виду {suggestion}.',
+            'Команды `{command}` нет ({place}). Возможно, это опечатка в `{suggestion}`.',
         fix_replace_command_typos: 'Заменить на {suggestion}',
+        numero_command:
+            'Команды `\\No` в документе нет ({place}), и знак номера пропадает из PDF. Напишите сам знак `№`.',
+        fix_replace_numero: 'Заменить на №',
         unsupported_font_size:
-            'Класс {package} знает только размеры шрифта 10pt, 11pt и 12pt, а {command} молча заменяет на 10pt ({place}). Класс {suggestion} знает ещё 8, 9, 14, 17 и 20pt.',
+            'Класс `{package}` не знает размер `{command}` и печатает `10pt` ({place}). Этот размер есть у класса `{suggestion}`.',
         fix_use_ext_class: 'Заменить на {suggestion}',
         combining_mark:
-            'Буква со знаком {chars} ({place}) не печатается: знака нет ни в кодировке pdfLaTeX, ни в обычных шрифтах XeLaTeX. Кнопка заменит букву вместе со знаком командой формулы: p̄ станет $\\bar{p}$.',
+            'Буква со знаком {chars} ({place}) не печатается ни в pdfLaTeX, ни в XeLaTeX. Замените её командой формулы: `p̄` это `$\\bar{p}$`.',
         combining_mark_no_button:
-            'Буква со знаком {chars} ({place}) не печатается ни в pdfLaTeX, ни в обычных шрифтах XeLaTeX. Замените её сами командой формулы, например $\\bar{p}$.',
+            'Буква со знаком {chars} ({place}) не печатается ни в pdfLaTeX, ни в XeLaTeX. Замените её вручную командой формулы, например `$\\bar{p}$`.',
         missing_glyph:
-            'В шрифте документа нет символов {chars} ({place}), и XeLaTeX их пропускает. Кнопка заменит их командами формул: p̄ станет $\\bar{p}$, α станет $\\alpha$.',
+            'В шрифте документа нет {chars} ({place}), и XeLaTeX их пропускает. Замените командами LaTeX.',
+        missing_glyph_partly:
+            'В шрифте документа нет части символов ({place}), и XeLaTeX их пропускает. Замените командами LaTeX, а {unknown} исправьте вручную или задайте другой шрифт.',
         missing_glyph_no_button:
-            'В шрифте документа нет символов {chars} ({place}), и XeLaTeX их пропускает. Замените их сами или задайте шрифт, где они есть.',
+            'В шрифте документа нет {chars} ({place}), и XeLaTeX их пропускает. Исправьте вручную или задайте другой шрифт.',
         command_package_missing:
-            'Команда {command} из пакета {package}, а он не подключён ({place}). Допишите \\usepackage{{package}} в преамбулу.',
+            'Для команды `{command}` нужен пакет `{package}` ({place}). Добавьте `\\usepackage{{package}}` в преамбулу.',
         local_file_path:
-            'Путь {file} ведёт на ваш компьютер ({place}), а документ собирается на сервере и этого файла не видит. Загрузите файл в проект и укажите только его имя: {suggestion}.',
+            'Путь `{file}` ведёт на ваш компьютер ({place}), а документ собирается на сервере. Загрузите файл в проект и укажите только имя: `{suggestion}`.',
         program_code_in_latex:
-            'Похоже, в сегменте код программы, а не LaTeX ({place}). LaTeX его не выполняет, а знаки # и _ ломают сборку. Чтобы показать код в документе, оберните его в \\begin{verbatim}…\\end{verbatim}, а считать можно в сегменте вычислений.',
+            'Похоже, это код программы, а не LaTeX ({place}). Чтобы показать его в документе, оберните в `\\begin{verbatim}…\\end{verbatim}`. Считать можно в сегменте вычислений.',
         percent_comment:
-            'Знак % начинает комментарий ({place}): текст после него до конца строки пропал из PDF. Процент пишется как \\%: 64,6\\%.',
+            'После `%` начинается комментарий ({place}), и конец строки пропал из PDF. Знак процента пишется `\\%`.',
         fix_escape_percent: 'Заменить на \\%',
         straight_quotes_russian:
-            'Прямые кавычки " в русском документе служебные ({place}): в заголовке они ломают оглавление, в тексте съедают пробел. Пишите <<…>> или «…».',
+            'Прямые кавычки `"` в русском документе служебные ({place}): они съедают пробелы и ломают оглавление. Пишите `<<…>>` или «…».',
         fix_replace_straight_quotes: 'Заменить на <<…>>',
         macro_missing_arguments:
-            'У макроса {command} аргументов {count}, а в вызове {passed} ({place}): недостающий TeX взял из текста дальше. Допишите их в фигурных скобках.',
+            'Команда `{command}` ждёт аргументов: {count}, а получила: {passed} ({place}). Допишите недостающие в фигурных скобках.',
         // GH-424, GH-408, GH-416
         blank_line_in_setup:
-            'Пустая строка внутри {command}{…} ({place}): LaTeX принимает её за новый абзац, не узнаёт следующий ключ и печатает его до \\begin{document}. Уберите пустые строки между скобками.',
+            'Пустая строка внутри `{command}{…}` обрывает настройки ({place}). Уберите пустые строки между скобками.',
         fix_remove_blank_lines_in_setup: 'Убрать пустые строки',
         unclosed_display_math:
-            'Формула открыта \\[ ({place}), но не закрыта: до конца документа всё ниже LaTeX читает как формулу. Допишите \\] после неё.',
+            'Формула открыта `\\[`, но не закрыта ({place}), и всё ниже LaTeX читает как формулу. Допишите `\\]`.',
         fix_close_display_math: 'Добавить \\]',
         missing_documentclass:
-            'В документе нет \\documentclass: с неё начинается преамбула, раз \\begin{document} в сегментах свой. Допишите её первой строкой.',
+            'В документе нет `\\documentclass`. Она должна стоять первой строкой, раз `\\begin{document}` свой.',
         fix_add_documentclass: 'Добавить \\documentclass',
+        missing_begin_document:
+            'В документе нет `\\begin{document}`. Поставьте его после преамбулы, затем текст и `\\end{document}`.',
+        two_documentclass:
+            'В коде два `\\documentclass`, второй здесь: {place}. Похоже, документ вставлен дважды, оставьте один.',
         fix_move_text_below_header: 'Перенести текст в сегмент ниже',
         preamble_below_text:
-            'Преамбула стоит ниже текста ({place}): всё, что выше \\documentclass, LaTeX читает до начала документа. Поднимите сегмент {segment} наверх.',
+            'Преамбула стоит ниже текста ({place}). Поднимите сегмент {segment} наверх.',
         fix_move_preamble_up: 'Поднять преамбулу наверх',
         unknown_command_in_preamble:
-            'Команды {command} нет ни в LaTeX, ни в подключённых пакетах ({place}), и её аргумент печатается до \\begin{document}. Уберите строку или подключите класс или пакет, где команда описана.',
+            'Команды `{command}` нет в подключённых пакетах ({place}). Уберите строку или подключите класс или пакет, где она описана.',
         line_break_without_line:
-            '{command} стоит в начале абзаца ({place}), и заканчивать ему нечего. Уберите его, а для отступа используйте \\medskip.',
+            '`{command}` стоит в начале абзаца, и переносить нечего ({place}). Уберите его, а отступ сделайте через `\\medskip`.',
         fix_remove_line_break: 'Убрать {command}',
         tag_in_inner_environment:
-            '\\tag внутри {environment} не работает ({place}): номер есть только у формулы целиком. Вынесите его за \\end{{environment}}, а если нумеровать нужно каждую строку, замените equation и {environment} на align.',
+            '`\\tag` не работает внутри `{environment}` ({place}): номер бывает только у всей формулы. Вынесите его за `\\end{{environment}}`. Если нужен номер у каждой строки, используйте `align`.',
         fix_move_tag_out: 'Вынести \\tag за \\end{{environment}}',
-        unicode_character_pdflatex:
-            'pdfLaTeX не печатает символы {chars} ({place}). Кнопка заменит греческие буквы, знаки, степени и индексы командами формул ($\\alpha$, $^{-3}$) и уберёт смайлики.',
-        unicode_character_unknown_pdflatex:
-            'Символы {unknown} кнопка не знает и оставит: замените их сами командой LaTeX или похожим знаком.',
-        unicode_character_no_button_pdflatex:
-            'pdfLaTeX не печатает символы {chars} ({place}). Замените их сами командой LaTeX или похожим знаком.',
+        // GH-415, GH-432, GH-433
+        nested_display_math:
+            'Окружение `{environment}` само начинает формулу. Уберите `{command}` вокруг него ({place}).',
+        fix_remove_outer_math: 'Убрать {command}',
+        display_math_in_formula:
+            'Окружение `{environment}` само начинает формулу, внутри другой формулы оно не работает ({place}). Замените его на `{suggestion}`.',
+        text_before_item:
+            'Текст стоит до первого `\\item` ({place}). Перенесите его выше `\\begin{{environment}}` или начните с `\\item`.',
+        list_without_items:
+            'В списке `{environment}` нет ни одного `\\item` ({place}). Начинайте с него каждый пункт.',
+        digit_in_command_name:
+            'В имени команды бывают только буквы ({place}). Вместо `{command}` назовите её, например, `{suggestion}`.',
+        too_many_columns:
+            'В строке таблицы ячеек: {passed}, а столбцов в её описании: {count} ({place}). Добавьте столбец в описание или уберите лишний `&`.',
+        frame_needs_fragile:
+            'На слайде есть параметр вида `#1`, а beamer понимает его только с опцией `fragile` ({place}).',
+        fix_add_fragile: 'Добавить [fragile]',
+        math_dollar_in_macro:
+            'В команде `{commands}` есть `$…$` ({place}), и внутри формулы она эту формулу закрывает. Замените `$…$` на `\\ensuremath{…}`.',
+        fix_dollars_to_ensuremath: 'Заменить на \\ensuremath{…}',
+        dvips_option:
+            'Опция `dvips` нужна только старой сборке через DVI и мешает pdfLaTeX ({place}). Уберите её.',
+        dvips_option_file:
+            'Стиль `{file}` написан для старой сборки через DVI. Уберите в нём опцию `dvips`.',
+        dvips_option_unknown:
+            'Один из стилей документа написан для старой сборки через DVI. Уберите в нём опцию `dvips`.',
+        fix_remove_dvips: 'Убрать dvips',
+        display_math_in_box:
+            'Внутри `\\fbox` нельзя начать формулу через `$$` ({place}). Рамку вокруг формулы рисует `\\[ \\boxed{…} \\]`.',
+        fix_fbox_to_boxed: 'Заменить на \\boxed{…}',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',

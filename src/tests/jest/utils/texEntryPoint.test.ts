@@ -2,6 +2,7 @@ import type { Segment } from '../../../model/domain.ts';
 import {
     hasDocumentBody,
     isTexDocumentPart,
+    partProblems,
     texEntryNoteKind,
     texIncludeLine,
 } from '../../../viewModel/utils/texEntryPoint.ts';
@@ -43,6 +44,43 @@ const noteFor = (
     text = '',
     mainFile: string | null = SEGMENTS_ARE_BUILT
 ) => texEntryNoteKind(segments, mainFile, file, text);
+
+// GH-428: \end{document} в части документа молча обрывает его
+describe('a part with commands of a whole document', () => {
+    const END = 'Text\n\\end{document}';
+    const PACKAGE = '\\usepackage{amsmath}\nText';
+    const included = [latex('\\input{part.tex}\nAfter')];
+
+    test('a stray end is a problem in any part', () => {
+        expect(noteFor('part.tex', included, END)).toBe('partWithPreamble');
+        expect(noteFor('part.tex', [latex('A')], END)).toBe('partWithPreamble');
+        expect(partProblems(included, 'part.tex', END)).toEqual({
+            documentEnd: true,
+            packages: false,
+        });
+        expect(noteFor('part.tex', included, 'Text % \\end{document}')).toBe(
+            null
+        );
+    });
+
+    test('\\usepackage belongs to the preamble', () => {
+        const own = (before: string, after: string) => [
+            latex(`\\documentclass{article}\n${before}\n\\begin{document}`),
+            latex(`${after}\n\\end{document}`),
+        ];
+        expect(noteFor('part.tex', included, PACKAGE)).toBe('partWithPreamble');
+        expect(noteFor('part.tex', own('', '\\input{part}'), PACKAGE)).toBe(
+            'partWithPreamble'
+        );
+        // настройки, вынесенные из преамбулы в файл, подключают правильно
+        expect(noteFor('part.tex', own('\\input{part}', 'Text'), PACKAGE)).toBe(
+            null
+        );
+        expect(noteFor('part.tex', [latex('A')], PACKAGE)).toBe(
+            'suggestInclude'
+        );
+    });
+});
 
 // GH-401: имя main.tex само по себе ничего не значит
 test('main-tex-is-an-ordinary-file', () => {

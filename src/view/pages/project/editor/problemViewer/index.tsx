@@ -77,25 +77,29 @@ export const ProblemViewer = () => {
                     </span>
                 }
             />
-            <XelatexHint />
-            <LatexHints />
-            <div
-                className={classNames('problem-list', {
-                    'problem-list-container-expanded': expanded,
-                })}
-            >
-                {expanded
-                    ? errorGroupedByLocation.map((erroGroupItem) => {
-                          return (
-                              <ErrorGroupedItem
-                                  key={erroGroupItem.key}
-                                  segmentId={erroGroupItem.segmentId}
-                                  latexFile={erroGroupItem.latexFile}
-                                  errors={erroGroupItem.errors}
-                              />
-                          );
-                      })
-                    : null}
+            {/* GH-435: одна прокрутка на всё: длинные подсказки над списком
+                ошибок оставляли от редактора узкую полосу */}
+            <div className="problem-viewer-body">
+                <XelatexHint />
+                <LatexHints />
+                <div
+                    className={classNames('problem-list', {
+                        'problem-list-container-expanded': expanded,
+                    })}
+                >
+                    {expanded
+                        ? errorGroupedByLocation.map((erroGroupItem) => {
+                              return (
+                                  <ErrorGroupedItem
+                                      key={erroGroupItem.key}
+                                      segmentId={erroGroupItem.segmentId}
+                                      latexFile={erroGroupItem.latexFile}
+                                      errors={erroGroupItem.errors}
+                                  />
+                              );
+                          })
+                        : null}
+                </div>
             </div>
         </div>
     );
