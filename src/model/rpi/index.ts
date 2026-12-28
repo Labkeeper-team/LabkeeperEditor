@@ -27,6 +27,8 @@ export interface RequestResult<T = object> {
      * тогда NETWORK_ERROR_CODE. Это не ошибка сервера, 500 здесь не было
      */
     isNetworkError?: boolean;
+    /** GH-429: почему ответа нет: код ошибки запроса и была ли у браузера сеть */
+    networkFailure?: { error_code: string; browser_online: boolean };
 }
 
 /** GH-326: код результата без ответа сервера, как status у XMLHttpRequest */

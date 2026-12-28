@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { readFileSync } from 'fs';
+import { readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { RouteSetup } from './mock.routeSetUp.tsx';
 
 /** GH-217: новый проект создаётся на своей странице, пустым или из шаблона */
@@ -707,6 +707,28 @@ async function pickArchive(
         await chooser
     ).setFiles({ name, mimeType, buffer: Buffer.from('PK\u0003\u0004') });
 }
+
+// GH-429: файл удалили между выбором и отправкой: говорим о файле, а не об интернете
+test('архив, который браузер не смог прочитать, на сервер не уходит', async ({
+    page,
+}, testInfo) => {
+    const calls = await openNewProject(page);
+    const file = testInfo.outputPath('lab.zip');
+    writeFileSync(file, 'PK\u0003\u0004');
+    const chooser = page.waitForEvent('filechooser');
+    await archiveBox(page).locator('.new-project__archive-choose').click();
+    await (await chooser).setFiles(file);
+    await expect(archiveTitle(page)).toHaveText('lab.zip');
+    unlinkSync(file);
+
+    await page
+        .getByRole('button', { name: 'Create project', exact: true })
+        .click();
+    await expect(
+        page.getByText('The browser could not read the file')
+    ).toBeVisible();
+    expect(calls.import).toHaveLength(0);
+});
 
 // Импорт искали среди шаблонов и не находили: теперь он над формой и виден сразу
 for (const viewport of [

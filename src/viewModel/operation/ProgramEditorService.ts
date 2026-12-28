@@ -30,7 +30,11 @@ import {
     resolveProjectFileName,
 } from '../utils/projectFilePath.ts';
 import { resolveSegmentId } from '../utils/segmentId.ts';
-import { HTTP_LOCKED, retryWhileLocked } from '../utils/retryWhileLocked.ts';
+import {
+    HTTP_LOCKED,
+    retryWhileLocked,
+    UPLOAD_LOCK_DELAYS_MS,
+} from '../utils/retryWhileLocked.ts';
 import { isBrokenUpload } from '../utils/uploadErrors.ts';
 import { segmentCreateEvent, trackEvent } from '../utils/observerContext.ts';
 import { createRateLimiter } from '../utils/rateLimit.ts';
@@ -115,12 +119,6 @@ import {
 
 /** Вставок в сегмент в аналитике не больше трёх в минуту: зажатый Ctrl+V залил бы ленту событий */
 const SEGMENT_PASTE_EVENTS_PER_MINUTE = 3;
-
-/**
- * GH-422: паузы перед повторами загрузки файла в сегмент. Проект держит
- * сборка, а она идёт десятки секунд: коротких повторов тут мало
- */
-export const SEGMENT_UPLOAD_LOCK_DELAYS_MS = [1000, 2000, 4000, 8000, 8000];
 
 /** Место в тексте после того, как его дописали: сдвигается вместе с тем, что стояло рядом */
 const movedPosition = (before: string, after: string, at: number): number => {
@@ -362,7 +360,7 @@ export class ProgramEditorService {
                                 project.projectId,
                                 name
                             ),
-                        SEGMENT_UPLOAD_LOCK_DELAYS_MS
+                        UPLOAD_LOCK_DELAYS_MS
                     );
                     // пока ждали, открыли другой проект: вставлять уже некуда
                     if (
@@ -472,9 +470,12 @@ export class ProgramEditorService {
                         thisCopy.repository.ideViewModelRepository.setGetFilesRequestState(
                             'ok'
                         );
+                        // GH-427: что именно не удалось и что делать
                         thisCopy.repository.toast(
-                            thisCopy.repository.dictionary.projects.errors
-                                .project_busy,
+                            thisCopy.repository.dictionary.segment.errors.project_busy.replace(
+                                '{file}',
+                                () => file.name
+                            ),
                             'error'
                         );
                     } else if (res.code === HTTP_QUOTA_EXCEEDED) {
@@ -521,9 +522,17 @@ export class ProgramEditorService {
                         );
                         thisCopy.ideService.resetEditor();
                     } else {
-                        thisCopy.repository.ideViewModelRepository.setGetFilesRequestState(
-                            'error'
-                        );
+                        // GH-427: список файлов цел, не удалась только загрузка:
+                        // «Внутренняя ошибка» на месте файлов была неправдой
+                        thisCopy.loaderService.restoreFilesState();
+                        // об обрыве связи уже сказало общее сообщение
+                        if (!res.isNetworkError) {
+                            thisCopy.repository.toast(
+                                thisCopy.repository.dictionary.filemanager
+                                    .errors.upload_failed,
+                                'error'
+                            );
+                        }
                     }
                 };
                 reader.readAsDataURL(file);

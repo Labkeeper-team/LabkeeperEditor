@@ -111,7 +111,86 @@ describe('an image pasted while the project is busy', () => {
 
         expect(segmentText(context)).toBe('Введение');
         expect(context.toasts()).toEqual([
-            context.repository.dictionary.projects.errors.project_busy,
+            'The file plot.png is not inserted: the project is busy with a build or another operation. Paste it again in a minute',
+        ]);
+        expect(context.ide.getFilesRequestState()).toBe('ok');
+    });
+
+    // GH-427: список файлов цел, а на его месте стояла «Внутренняя ошибка»
+    test('a failed upload does not break the list of files', async () => {
+        const context = openedProject();
+        context.rpi.uploadFileRequest = jest.fn(async () =>
+            answer(500, {})
+        ) as never;
+        await paste(context);
+        await uploaded(context);
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(context.ide.getFilesRequestState()).toBe('ok');
+        expect(context.toasts()).toEqual([
+            context.repository.dictionary.filemanager.errors.upload_failed,
+        ]);
+    });
+});
+
+describe('GH-427: the file manager while the project is busy', () => {
+    const busy = (times: number) => {
+        const upload = jest.fn(async () =>
+            upload.mock.calls.length > times ? answer(201, '') : answer(423, {})
+        );
+        return upload;
+    };
+    const run = async (action: () => Promise<unknown>, upload: jest.Mock) => {
+        const realTimeout = global.setTimeout;
+        jest.useFakeTimers();
+        try {
+            const done = action();
+            while (upload.mock.calls.length === 0) {
+                await jest.advanceTimersByTimeAsync(0);
+                await new Promise((resolve) => realTimeout(resolve, 1));
+            }
+            await jest.advanceTimersByTimeAsync(60_000);
+            await done;
+        } finally {
+            jest.useRealTimers();
+        }
+    };
+
+    test('an upload waits for the project', async () => {
+        const context = openedProject();
+        const upload = busy(2);
+        context.rpi.uploadFileRequest = upload as never;
+        await run(
+            () =>
+                context.fileManagerService.onUploadFiles([
+                    new File(['a'], 'a.txt', { type: 'text/plain' }),
+                ]),
+            upload
+        );
+        expect(upload).toHaveBeenCalledTimes(3);
+        expect(context.toasts()).toEqual([]);
+    });
+
+    test.each([
+        [
+            'a.txt',
+            (context: ReturnType<typeof openedProject>) =>
+                context.fileManagerService.onUploadFiles([
+                    new File(['a'], 'a.txt', { type: 'text/plain' }),
+                ]),
+        ],
+        [
+            'new.txt',
+            (context: ReturnType<typeof openedProject>) =>
+                context.fileManagerService.onCreateFile(),
+        ],
+    ])('%s: the reason is named', async (name, action) => {
+        const context = openedProject();
+        const upload = busy(Infinity);
+        context.rpi.uploadFileRequest = upload as never;
+        await run(() => action(context), upload);
+        expect(context.toasts()).toEqual([
+            `The file ${name} is not uploaded: the project is busy with a build or another operation. Try again in a minute`,
         ]);
         expect(context.ide.getFilesRequestState()).toBe('ok');
     });

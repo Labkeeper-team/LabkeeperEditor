@@ -626,6 +626,8 @@ export const zh: Translations = {
         hide_infl_assignment_with_values:
             '\u9690\u85CF\u4EE3\u5165\u6570\u503C\u540E\u7684\u8BEF\u5DEE\u516C\u5F0F',
         errors: {
+            project_busy:
+                '文件 {file} 未插入：项目正在编译或执行其他操作。请一分钟后重新粘贴',
             image_moved_out_of_preamble:
                 '\u56FE\u7247\u4E0D\u80FD\u653E\u5728\u5BFC\u8A00\u533A\uFF08\\begin{document} \u4E4B\u524D\uFF09\uFF0C\u5426\u5219\u7F16\u8BD1\u4F1A\u5931\u8D25\u3002\u5DF2\u5C06\u5176\u653E\u5728 \\begin{document} \u4E4B\u540E',
             non_authorized_paste_file:
@@ -1370,6 +1372,10 @@ export const zh: Translations = {
                 '\u65E0\u6CD5\u5220\u9664\u6587\u4EF6\uFF0C\u8BF7\u91CD\u8BD5',
             upload_failed:
                 '\u65E0\u6CD5\u4E0A\u4F20\u6587\u4EF6\uFF0C\u8BF7\u91CD\u8BD5',
+            unreadable:
+                '浏览器无法读取该文件。请把它复制到其他文件夹后重新选择，或换一个浏览器打开网站',
+            project_busy:
+                '文件 {file} 未上传：项目正在编译或执行其他操作。请一分钟后重试',
             closed_project: '该项目是私有的。如果它属于您，请登录',
             file_not_saved: '无法保存文件。请检查网络连接后重试',
         },
