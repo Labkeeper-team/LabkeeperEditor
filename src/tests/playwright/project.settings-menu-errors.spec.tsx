@@ -103,11 +103,11 @@ async function openWithManyErrors(page: Page) {
     await expect(page.locator('.header-problem-title')).toContainText('96');
 }
 
-// у нижнего края окна меню поверх страницы вышло бы полоской: остаётся прежнее, до которого колонку можно докрутить
+// GH-437: у нижнего края окна меню обрезала колонка редактора, теперь оно открывается вверх
 test.describe('меню последнего сегмента у нижнего края окна', () => {
     test.use({ viewport: { width: 1280, height: 720 } });
 
-    test('не сжимается в полоску', async ({ page }) => {
+    test('открывается вверх и видно целиком', async ({ page }) => {
         const routeSetup = new RouteSetup(page);
         await routeSetup.setupGetUserInfoRequest(true);
         await routeSetup.acceptCrossBorderConsentLocally();
@@ -140,5 +140,24 @@ test.describe('меню последнего сегмента у нижнего 
         const box = (await menu.boundingBox())!;
         const natural = await menu.evaluate((node) => node.scrollHeight);
         expect(box.height).toBeGreaterThanOrEqual(natural - 1);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(buttonBox.y + 1);
+        // ни колонка, ни кнопка «Выполнить» его не закрывают
+        const covered = await menu.evaluate((node) => {
+            const rect = node.getBoundingClientRect();
+            return [rect.top + 8, rect.top + rect.height / 2, rect.bottom - 8]
+                .map((y) =>
+                    document.elementFromPoint(rect.left + rect.width / 2, y)
+                )
+                .some((element) => !element || !node.contains(element));
+        });
+        expect(covered).toBe(false);
+        // курсор идёт с кнопки в меню, и оно остаётся на месте
+        await button.hover();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height - 12, {
+            steps: 5,
+        });
+        await page.waitForTimeout(500);
+        await expect(menu).toBeVisible();
     });
 });
