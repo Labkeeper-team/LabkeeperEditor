@@ -1089,6 +1089,8 @@ export interface Translations {
             folder_locked: string;
             delete_file_failed: string;
             upload_failed: string;
+            /** GH-430 */
+            closed_project: string;
             /** GH-423: автосохранение не прошло и после повторов */
             file_not_saved: string;
         };

@@ -1279,6 +1279,7 @@ export const en: Translations = {
                 'The folder is busy with another operation. Please try again shortly',
             delete_file_failed: 'Could not delete the file. Please try again',
             upload_failed: 'Could not upload file. Please try again',
+            closed_project: 'The project is private. If it is yours, sign in',
             file_not_saved:
                 'Could not save the file. Check the connection and try again',
         },

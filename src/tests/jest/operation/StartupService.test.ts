@@ -789,3 +789,29 @@ describe('user info request fails while a project opens by link', () => {
         );
     });
 });
+
+// GH-430: гостю вместо отказа вход предлагает сам экран
+test.each([
+    [false, 0],
+    [true, 1],
+])('closed-project-tells-only-a-signed-in-person-%s', async (known, toasts) => {
+    const ctx = mockContext();
+    const toast = jest.spyOn(ctx.repository, 'toast');
+    ctx.rpi.getProjectRequest = jest.fn(async () => ({
+        code: 403,
+        body: {} as never,
+        isOk: false,
+        isUnauth: false,
+        isForbidden: true,
+    }));
+
+    await ctx.startupService.openProjectById(
+        { isAuthenticated: known } as never,
+        PROJECT_ID
+    );
+
+    expect(ctx.repository.ideViewModelRepository.getProjectRequestState()).toBe(
+        'forbidden'
+    );
+    expect(toast).toHaveBeenCalledTimes(toasts);
+});

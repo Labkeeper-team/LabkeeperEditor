@@ -1370,6 +1370,7 @@ export const zh: Translations = {
                 '\u65E0\u6CD5\u5220\u9664\u6587\u4EF6\uFF0C\u8BF7\u91CD\u8BD5',
             upload_failed:
                 '\u65E0\u6CD5\u4E0A\u4F20\u6587\u4EF6\uFF0C\u8BF7\u91CD\u8BD5',
+            closed_project: '该项目是私有的。如果它属于您，请登录',
             file_not_saved: '无法保存文件。请检查网络连接后重试',
         },
     },

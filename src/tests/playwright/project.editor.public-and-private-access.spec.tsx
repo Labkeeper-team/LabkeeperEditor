@@ -27,8 +27,11 @@ test('project-403-test', async ({ page }) => {
     // Ждем загрузки страницы
     await page.waitForLoadState('domcontentloaded');
 
-    // ждем появления toast с ошибкой
-    await expect(page.locator('div.Toastify__toast').first()).toBeVisible();
+    // GH-430: гостю закрытый проект предлагает войти, отказа всплывающим сообщением нет
+    await expect(
+        page.getByText('The project is private. If it is yours, sign in')
+    ).toBeVisible();
+    await expect(page.locator('div.Toastify__toast')).toHaveCount(0);
 
     // Проверяем, что не было отклоненных запросов
     expect(rejectedRequests).toBe(0);

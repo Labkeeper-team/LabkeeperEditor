@@ -1,4 +1,4 @@
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import './style.scss';
 import { IdeHeader } from './header';
 import { SegmentsNote } from './SegmentsNote.tsx';
@@ -12,7 +12,9 @@ import {
 import classNames from 'classnames';
 import { InterfaceTourAnchorClassnames } from '../../../../components/tour/helpers';
 
-import { StorageState } from '../../../../store';
+import { AppDispatch, StorageState } from '../../../../store';
+import { Button } from '../../../../components/button';
+import { controller } from '../../../../../main.tsx';
 import { useDictionary } from '../../../../store/selectors/translations.ts';
 import { RunButton } from '../runButton';
 import { HunkGlobalButtons } from '../../../../components/hunkGlobalButtons';
@@ -22,11 +24,18 @@ export const Ide = () => {
     /*
     STATE
      */
+    const dispatch = useDispatch<AppDispatch>();
     const program = useSelector(useCurrentProgram);
     const isReadonly = useSelector(useIsProjectReadonly);
     const dictionary = useSelector(useDictionary);
     const getProjectRequestState = useSelector(
         (state: StorageState) => state.ide.getProjectRequestState
+    );
+    // GH-430: владелец без входа видит отказ на своём же проекте: зовём войти
+    const isGuestOutside = useSelector(
+        (state: StorageState) =>
+            state.ide.getProjectRequestState === 'forbidden' &&
+            !state.user.isAuthenticated
     );
     // агент удалил последний сегмент: заглушка пустого проекта спрятала бы карточку удаления, а с ней принятие и откат
     const hasDeletedSegments = useSelector(
@@ -49,15 +58,18 @@ export const Ide = () => {
                     </div>
                 ) : getProjectRequestState !== 'ok' &&
                   getProjectRequestState !== 'unknown' ? (
-                    <div className="ide-loading-wrapper" aria-hidden>
+                    <div className="ide-loading-wrapper">
                         <div className="ide-loading-icon-with-text">
                             <span className="ide-loading-warning" />
                             <div className="ide-loading-caption">
                                 {(() => {
                                     switch (getProjectRequestState) {
                                         case 'forbidden':
-                                            return dictionary.filemanager.errors
-                                                .notEnoughRights;
+                                            return isGuestOutside
+                                                ? dictionary.filemanager.errors
+                                                      .closed_project
+                                                : dictionary.filemanager.errors
+                                                      .notEnoughRights;
                                         case 'not_found':
                                             return dictionary.filemanager.errors
                                                 .notFound;
@@ -67,6 +79,21 @@ export const Ide = () => {
                                     }
                                 })()}
                             </div>
+                            {isGuestOutside ? (
+                                <Button
+                                    rounded
+                                    color="blue"
+                                    minimize={false}
+                                    title={dictionary.authorization.login}
+                                    onPress={() =>
+                                        dispatch(
+                                            controller.onAuthButtonClickedRequest(
+                                                'closed_project'
+                                            )
+                                        )
+                                    }
+                                />
+                            ) : null}
                         </div>
                     </div>
                 ) : !program?.segments.length &&
