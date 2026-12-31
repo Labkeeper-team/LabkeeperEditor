@@ -6,6 +6,7 @@ import { ProblemViewer } from './problemViewer';
 import { SyncButtons } from '../syncButtons';
 import { TextFileEditor } from './textFileEditor';
 import { ImageFilePreview } from './imageFilePreview';
+import { SYMBOL_PALETTE_SLOT_ID } from './symbolPalette/SymbolPaletteButton.tsx';
 import { NoFileOpen } from './noFileOpen';
 import { MainFilePlaceholder } from './mainFilePlaceholder';
 import { StorageState } from '../../../store';
@@ -91,6 +92,7 @@ export const Editor = () => {
             {screen === 'none' && isMobile ? null : <Panel />}
             <ProblemViewer />
             <SyncButtons />
+            <div id={SYMBOL_PALETTE_SLOT_ID} />
         </div>
     );
 };

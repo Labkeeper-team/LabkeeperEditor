@@ -8,6 +8,7 @@ import { BookIcon, SearchIcon } from '../../../../../../icons';
 import { DropdownMenu } from '../../../../../../components/dropdownMenu';
 import { HeaderHelperItems } from './markdownType';
 import { ProjectSettingsMenu } from '../../../header/ProjectSettingsMenu.tsx';
+import { SymbolPaletteButton } from '../../../symbolPalette/SymbolPaletteButton.tsx';
 import {
     useSearchInput,
     useSearchNoMatch,
@@ -36,6 +37,7 @@ export const SettingsButton = () => {
                 'code-settings-header-container--mobile': isMobile,
             })}
         >
+            <SymbolPaletteButton />
             <ProjectSettingsMenu />
             <div className="action-button">
                 <DropdownMenu icon={<BookIcon />} fullScreenOnMobile>

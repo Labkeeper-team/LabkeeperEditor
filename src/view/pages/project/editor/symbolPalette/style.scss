@@ -1,0 +1,273 @@
+@use '../../../../styles/colors' as *;
+
+$math-font: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', serif;
+
+// GH-450: кнопка «Ω» в шапке сегментов и файла .tex
+.symbol-palette-button {
+    align-self: center;
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: $gray-20;
+    font-family: $math-font;
+    font-size: 20px;
+    line-height: 24px;
+    cursor: pointer;
+
+    &:hover {
+        color: $gray-10;
+    }
+
+    &:focus-visible {
+        outline: 2px solid $blue-10;
+    }
+
+    &--open {
+        background: $white;
+        color: $gray-10;
+    }
+}
+
+.symbol-palette-window {
+    position: fixed;
+    z-index: 101;
+    display: flex;
+    flex-direction: column;
+}
+
+.symbol-palette {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    max-height: 480px;
+    padding: 10px;
+    border: 1px solid $gray-50;
+    border-radius: 8px;
+    background: $white;
+    color: $gray-10;
+    box-shadow: 0 4px 16px rgba(14, 22, 33, 0.16);
+
+    button {
+        font-family: inherit;
+        color: inherit;
+        cursor: pointer;
+    }
+
+    &__top {
+        display: flex;
+        gap: 8px;
+    }
+
+    &__search {
+        flex: 1;
+        min-width: 0;
+        height: 34px;
+        box-sizing: border-box;
+        padding: 0 10px;
+        border: 1px solid $gray-40;
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 14px;
+        color: $gray-10;
+
+        &:focus {
+            outline: none;
+            border-color: $blue-10;
+        }
+
+        &::placeholder {
+            color: $gray-30;
+        }
+    }
+
+    &__note {
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: #fff8e5;
+        font-size: 13px;
+        line-height: 18px;
+    }
+
+    &__caption {
+        font-size: 12px;
+        line-height: 14px;
+        color: $gray-20;
+    }
+
+    &__recent {
+        display: grid;
+        grid-template-columns: repeat(9, 1fr);
+    }
+
+    &__tabs {
+        display: flex;
+        flex-wrap: wrap;
+        flex-shrink: 0;
+        gap: 2px;
+    }
+
+    &__tab {
+        padding: 4px 8px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        font-size: 13px;
+        line-height: 18px;
+
+        &:hover {
+            background: $gray-60;
+        }
+
+        &[aria-selected='true'] {
+            background: $gray-50;
+        }
+    }
+
+    &__list {
+        display: grid;
+        grid-template-columns: repeat(9, 1fr);
+        align-content: start;
+        gap: 2px;
+        flex: 1 1 auto;
+        min-height: 72px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    &__item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+        min-height: 34px;
+        padding: 2px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: transparent;
+
+        &:hover:not(:disabled),
+        &:focus-visible {
+            border-color: $gray-50;
+            background: $gray-60;
+            outline: none;
+        }
+
+        &:disabled {
+            opacity: 0.45;
+            cursor: default;
+        }
+
+        // дробь, корень, интеграл с подписью: по три в ряд
+        &--template {
+            grid-column: span 3;
+            gap: 2px;
+            padding: 6px 4px;
+            border-color: $gray-60;
+        }
+    }
+
+    &__preview {
+        max-width: 100%;
+        font-family: $math-font;
+        font-size: 18px;
+        line-height: 24px;
+        white-space: nowrap;
+
+        sup,
+        sub {
+            font-size: 11px;
+            line-height: 0;
+        }
+    }
+
+    // недавний шаблон в узкой клетке: дробь или предел целиком
+    &__recent &__preview {
+        overflow: hidden;
+        font-size: 14px;
+    }
+
+    &__name {
+        font-size: 11px;
+        line-height: 14px;
+        text-align: center;
+        color: $gray-20;
+        overflow-wrap: anywhere;
+    }
+
+    &__empty {
+        grid-column: 1 / -1;
+        padding: 16px 0;
+        text-align: center;
+        font-size: 13px;
+        color: $gray-20;
+    }
+}
+
+#symbol-palette-slot:empty {
+    display: none;
+}
+
+// На телефоне палитра это нижняя часть колонки редактора. Высота от видимой
+// области: с клавиатурой она меньше, и редактору остаётся не меньше половины
+.symbol-palette--sheet {
+    height: calc(var(--inner-height, 100dvh) * 0.42);
+    max-height: none;
+    border-radius: 12px 12px 0 0;
+    box-shadow: 0 -2px 12px rgba(14, 22, 33, 0.16);
+
+    .symbol-palette__search {
+        height: 40px;
+        // мельче 16px айфон увеличивает страницу при фокусе
+        font-size: 16px;
+    }
+
+    .symbol-palette__close {
+        flex-shrink: 0;
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        border: none;
+        border-radius: 6px;
+        background: $gray-60;
+    }
+
+    .symbol-palette__recent,
+    .symbol-palette__list {
+        grid-template-columns: repeat(6, 1fr);
+    }
+
+    // вторая строка недавних отняла бы место у самих символов
+    .symbol-palette__recent > :nth-child(n + 7) {
+        display: none;
+    }
+
+    // вкладки одной строкой с прокруткой вбок
+    .symbol-palette__tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+    }
+
+    .symbol-palette__tab {
+        flex-shrink: 0;
+        min-height: 36px;
+    }
+
+    .symbol-palette__item {
+        min-height: 44px;
+    }
+}
+
+// «Выполнить» и «Проблемы» возвращаются, когда палитру закроют: место нужно коду
+.editor-container:has(.symbol-palette--sheet) {
+    .run-button-bar,
+    .labkeeper-problem-viewer-container {
+        display: none;
+    }
+}

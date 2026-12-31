@@ -80,6 +80,23 @@ export const ru: Translations = {
             'Это не XML схемы draw.io: нужен mxfile или mxGraphModel',
     },
 
+    symbol_palette: {
+        title: 'Символы LaTeX',
+        search: 'Поиск: альфа, интеграл, leq',
+        recent: 'Недавние',
+        nothing: 'Ничего не нашлось',
+        need_cursor:
+            'Поставьте курсор в сегмент LaTeX или Markdown, туда и вставится символ',
+        close: 'Закрыть',
+        groups: {
+            templates: 'Шаблоны',
+            greek: 'Греческие',
+            operators: 'Операторы',
+            relations: 'Отношения',
+            arrows: 'Стрелки',
+            other: 'Другое',
+        },
+    },
     segment_type_notice: {
         text: 'Похоже на код LaTeX, а сегмент «{type}»: в документе он превратится в бессмысленный текст. Сделать сегмент LaTeX-сегментом?',
         convert: 'Сделать LaTeX',
