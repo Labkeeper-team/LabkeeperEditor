@@ -212,7 +212,8 @@
     }
 
     &--segments,
-    &--fullDocument {
+    &--fullDocument,
+    &--reservedName {
         background: #fff8e5;
         color: $gray-10;
     }

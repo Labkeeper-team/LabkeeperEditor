@@ -32,6 +32,7 @@ import {
     syncCodeMirrorLayout,
 } from '../../../../utils/refreshCodeMirrorLayout';
 import { textFileEditorWheelScroll } from './textFileEditorWheelScroll';
+import { ReservedNameNote } from './ReservedNameNote.tsx';
 import { TexEntryNote } from './TexEntryNote.tsx';
 import { isLatexTextFilePath } from '../../fileManager/svarFileTreeAdapter.ts';
 import { RunButton } from '../runButton';
@@ -480,6 +481,7 @@ export const TextFileEditor = () => {
                 </div>
             )}
             <TexEntryNote file={activeTextFile} />
+            <ReservedNameNote file={activeTextFile} />
             <div className="ide-flexibility-container">
                 <div
                     ref={bodyRef}

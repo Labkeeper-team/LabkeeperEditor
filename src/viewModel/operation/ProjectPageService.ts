@@ -869,13 +869,15 @@ export class ProjectPageService {
                     'error'
                 );
                 return;
-            // GH-241: проект успели переключить на Markdown в другой вкладке
+            // GH-241: проект успели переключить на Markdown в другой вкладке.
+            // GH-445: а в корне лежит свой project.json
             case 400:
                 this.repository.toast(
                     format === 'tex'
                         ? this.repository.dictionary.project_export
                               .tex_latex_only
-                        : errors.internalError,
+                        : this.repository.dictionary.project_export
+                              .manifest_conflict,
                     'error'
                 );
                 return;

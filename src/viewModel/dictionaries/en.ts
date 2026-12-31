@@ -765,6 +765,13 @@ export const en: Translations = {
             'The program has errors, the LaTeX archive was not built. They are shown in the problems list',
         tex_latex_only:
             'A LaTeX archive is built only from a LaTeX project. Switch the project type to LaTeX in this menu',
+        manifest_name_taken:
+            'The name project.json is taken: the project archive keeps the project description under it. Give the file another name',
+        manifest_name_note:
+            'The name {file} is taken: the project archive keeps the project description under it. The Labkeeper archive cannot be downloaded until the file is renamed.',
+        manifest_rename: 'Rename',
+        manifest_conflict:
+            'The project has a file named project.json, and the archive keeps the project description under this name. Rename the file and download the archive again',
     },
     agent_mode: {
         leave: 'Open the full code editor',

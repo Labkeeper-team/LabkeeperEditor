@@ -695,6 +695,7 @@ export class ProjectsPageService {
         const dictionary = this.repository.dictionary;
         // архив Labkeeper по спеке отвечает 201, 400, 401, 403 и 404; 423 ставит замок агента
         const messages: Partial<Record<number, string>> = {
+            400: dictionary.project_export.manifest_conflict,
             403: dictionary.filemanager.errors.notEnoughRights,
             404: dictionary.filemanager.errors.notFound,
             423: dictionary.projects.errors.project_busy,

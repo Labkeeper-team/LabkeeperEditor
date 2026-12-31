@@ -652,6 +652,11 @@ export interface Translations {
         preparing: string;
         program_errors: string;
         tex_latex_only: string;
+        /** GH-445: свой project.json в корне проекта: при создании, над файлом и при экспорте */
+        manifest_name_taken: string;
+        manifest_name_note: string;
+        manifest_rename: string;
+        manifest_conflict: string;
     };
     agent_mode: {
         leave: string;

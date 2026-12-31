@@ -1074,6 +1074,15 @@ export class Controller {
         }
     );
 
+    onReservedNameFreedRequest = createAsyncThunk(
+        'onReservedNameFreedRequest',
+        async (fileName: string) => {
+            await this.wrapper('onReservedNameFreedRequest', () =>
+                this.fileManagerService.onReservedNameFreed(fileName)
+            );
+        }
+    );
+
     onRenameFolderRequest = createAsyncThunk(
         'onRenameFolderRequest',
         async ({ oldPath, newPath }: { oldPath: string; newPath: string }) => {
