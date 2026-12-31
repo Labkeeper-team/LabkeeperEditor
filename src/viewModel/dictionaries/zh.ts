@@ -793,6 +793,13 @@ export const zh: Translations = {
             '\u7A0B\u5E8F\u5B58\u5728\u9519\u8BEF\uFF0C\u672A\u80FD\u751F\u6210 LaTeX \u538B\u7F29\u5305\u3002\u9519\u8BEF\u5DF2\u663E\u793A\u5728\u95EE\u9898\u5217\u8868\u4E2D',
         tex_latex_only:
             'LaTeX \u538B\u7F29\u5305\u53EA\u80FD\u4ECE LaTeX \u9879\u76EE\u751F\u6210\u3002\u8BF7\u5728\u6B64\u83DC\u5355\u4E2D\u5C06\u9879\u76EE\u7C7B\u578B\u5207\u6362\u4E3A LaTeX',
+        manifest_name_taken:
+            '名称 project.json 已被占用：项目压缩包用它保存项目描述。请换一个文件名',
+        manifest_name_note:
+            '名称 {file} 已被占用：项目压缩包用它保存项目描述。在重命名该文件之前，无法下载 Labkeeper 压缩包。',
+        manifest_rename: '重命名',
+        manifest_conflict:
+            '项目中有名为 project.json 的文件，而压缩包用这个名称保存项目描述。请重命名该文件后再次下载压缩包',
     },
     agent_mode: {
         leave: '\u6253\u5F00\u5B8C\u6574\u4EE3\u7801\u7F16\u8F91\u5668',

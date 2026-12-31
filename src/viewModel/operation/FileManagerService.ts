@@ -36,6 +36,7 @@ import { RenamedPath, replaceFileReferences } from '../utils/fileReferences.ts';
 import {
     canBeMainFile,
     isInsideFolder,
+    isExportManifestName,
     isSegmentsFileName,
 } from '../utils/entryPoint.ts';
 import { hasDocumentClass } from '../utils/texEntryPoint.ts';
@@ -147,16 +148,34 @@ export class FileManagerService {
         return isBrokenUpload(result) ? errors.upload_failed : errors.bad_name;
     };
 
-    /** GH-401: program.json в корне это сегменты, второго такого не заводим */
-    private refuseSegmentsName = (path: string): boolean => {
-        if (!isSegmentsFileName(path)) {
+    /**
+     * Занятые имена в корне проекта. GH-401: program.json это сегменты, второго
+     * такого не заводим. GH-445: с project.json сервер не соберёт архив
+     * проекта, и узнавали об этом только при экспорте
+     */
+    private refuseReservedName = (path: string): boolean => {
+        const { entry_point, project_export } = this.repository.dictionary;
+        const reason = isSegmentsFileName(path)
+            ? entry_point.name_taken
+            : isExportManifestName(path)
+              ? project_export.manifest_name_taken
+              : null;
+        if (reason === null) {
             return false;
         }
-        this.repository.toast(
-            this.repository.dictionary.entry_point.name_taken,
-            'error'
-        );
+        this.repository.toast(reason, 'error');
         return true;
+    };
+
+    /** GH-445: файл с занятым именем уже лежит в проекте: даём ему свободное */
+    onReservedNameFreed = async (fileName: string): Promise<void> => {
+        if (this.editingLock.rejectEdit()) {
+            return;
+        }
+        await this.renameFilePath(
+            fileName,
+            this.fileService.calculateNumberFile(null, fileName)
+        );
     };
 
     private track(event: string, properties?: Record<string, unknown>) {
@@ -564,7 +583,7 @@ export class FileManagerService {
             );
             // уже лежащий в проекте program.json остаётся обычным файлом, но
             // заменить его или добавить копию значит завести новый
-            if (this.refuseSegmentsName(target)) {
+            if (this.refuseReservedName(target)) {
                 continue;
             }
             checked.push({ file, normalized, target });
@@ -1174,7 +1193,7 @@ export class FileManagerService {
             return;
         }
         // сам program.json, если он уже есть, переименовать можно, а получить нельзя
-        if (this.refuseSegmentsName(newName)) {
+        if (this.refuseReservedName(newName)) {
             return;
         }
         if (

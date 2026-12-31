@@ -1,4 +1,8 @@
-import { ProjectType, SEGMENTS_FILE_NAME } from '../../model/domain.ts';
+import {
+    EXPORT_MANIFEST_FILE_NAME,
+    ProjectType,
+    SEGMENTS_FILE_NAME,
+} from '../../model/domain.ts';
 import { normalizeProjectFilePath } from './projectFilePath.ts';
 
 /**
@@ -27,6 +31,10 @@ export const entryPointValue = (
 /** Файл program.json в корне проекта: это имя занято сегментами */
 export const isSegmentsFileName = (path: string): boolean =>
     normalizeProjectFilePath(path) === SEGMENTS_FILE_NAME;
+
+/** GH-445: файл project.json в корне проекта: это имя занято описанием проекта в архиве */
+export const isExportManifestName = (path: string): boolean =>
+    normalizeProjectFilePath(path) === EXPORT_MANIFEST_FILE_NAME;
 
 /** Лежит ли файл в папке, на любой глубине */
 export const isInsideFolder = (path: string, folder: string): boolean =>

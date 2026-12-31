@@ -128,6 +128,12 @@ export type ProjectParameterName = (typeof PROJECT_PARAMETER_NAMES)[number];
  */
 export const SEGMENTS_FILE_NAME = 'program.json';
 
+/**
+ * GH-445: описание проекта в его архиве. Свой файл с таким именем в корне
+ * сервер принимает, а архив с ним уже не собирает
+ */
+export const EXPORT_MANIFEST_FILE_NAME = 'project.json';
+
 export interface ProjectParameters {
     projectType: ProjectType;
     /** GH-401: путь главного файла или program.json, если собираются сегменты */

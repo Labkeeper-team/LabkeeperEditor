@@ -156,6 +156,76 @@ describe('the name program.json', () => {
     });
 });
 
+/** GH-445: сервер такой файл принимает, а архив проекта с ним уже не собирает */
+describe('the name project.json', () => {
+    const texts = (context: ReturnType<typeof openedProject>) =>
+        context.repository.dictionary.project_export;
+
+    test('cannot be uploaded, given or moved to the root', async () => {
+        const context = openedProject({
+            files: ['a.json', 'data/project.json'],
+        });
+        const { fileManagerService: manager, rpi } = context;
+        rpi.renameFileRequest = jest.fn(async () => answer(200, {}));
+
+        await manager.onUploadFiles([file('project.json', '{}')], '');
+        await manager.onUploadFiles(
+            [file('project.json', '{}')],
+            '',
+            'picker',
+            'agent_chat'
+        );
+        await manager.onFileNameChanged('a.json', 'project.json');
+        await manager.onSvarMoveFiles(['/data/project.json'], '/');
+
+        expect(rpi.uploadFileRequest).not.toHaveBeenCalled();
+        expect(rpi.renameFileRequest).not.toHaveBeenCalled();
+        expect(context.toasts()).toEqual(
+            Array(4).fill(texts(context).manifest_name_taken)
+        );
+    });
+
+    // сервер экспортирует и папку, и другой регистр: лишнего не запрещаем
+    test('is free in a folder and in another case', async () => {
+        const context = openedProject({ files: [] });
+        const { fileManagerService: manager, rpi } = context;
+        await manager.onUploadFiles([file('project.json', '{}')], 'data');
+        await manager.onUploadFiles([file('Project.json', '{}')], '');
+        expect(rpi.uploadFileRequest).toHaveBeenCalledTimes(2);
+        expect(context.toasts()).toEqual([]);
+    });
+
+    test('the file already in the project gets a free name by the button', async () => {
+        const context = openedProject({
+            files: ['project.json', 'project(1).json'],
+        });
+        context.rpi.renameFileRequest = jest.fn(async () => answer(200, {}));
+        await context.fileManagerService.onReservedNameFreed('project.json');
+        expect(context.rpi.renameFileRequest).toHaveBeenCalledWith(
+            'project.json',
+            'project(2).json',
+            PROJECT_ID
+        );
+        expect(context.toasts()).toEqual([]);
+    });
+
+    test('the refused export names the file instead of an internal error', async () => {
+        const context = openedProject({ files: ['project.json'] });
+        const refused = "A file named 'project.json' is reserved";
+        context.rpi.exportProjectRequest = jest.fn(async () =>
+            answer(400, refused)
+        ) as never;
+        await context.projectPageService.onExportProject('labkeeper');
+        context.repository.projectsViewModelRepository.setProjects([
+            { projectId: PROJECT_ID, title: 'Диплом' } as never,
+        ]);
+        await context.projectsPageService.onDownloadProject(PROJECT_ID);
+        expect(context.toasts()).toEqual(
+            Array(2).fill(texts(context).manifest_conflict)
+        );
+    });
+});
+
 describe('offer to build from the uploaded document', () => {
     const upload = async (
         context: ReturnType<typeof openedProject>,
