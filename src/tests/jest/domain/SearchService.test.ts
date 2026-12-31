@@ -12,7 +12,8 @@ function programOf(texts: string[]): Program {
     };
 }
 
-test('find-matches-is-case-sensitive-and-ordered-by-document', () => {
+// GH-460
+test('find-matches-ignores-case-and-is-ordered-by-document', () => {
     const service = new SearchService();
 
     const matches = service.findMatches(
@@ -22,8 +23,28 @@ test('find-matches-is-case-sensitive-and-ordered-by-document', () => {
 
     expect(matches).toEqual([
         { segmentIndex: 0, from: 0, to: 2, line: 1 },
+        { segmentIndex: 0, from: 3, to: 5, line: 1 },
         { segmentIndex: 0, from: 6, to: 8, line: 1 },
         { segmentIndex: 2, from: 0, to: 2, line: 1 },
+    ]);
+});
+
+test('find-matches-ignores-the-case-of-the-query-and-of-russian-letters', () => {
+    const service = new SearchService();
+    const program = programOf(['Print print PRINT', 'Ошибка, ошибка']);
+
+    for (const query of ['print', 'Print', 'PRINT']) {
+        expect(service.findMatches(program, query)).toHaveLength(3);
+    }
+    expect(service.findMatches(program, 'ОШИБКА')).toHaveLength(2);
+});
+
+test('find-matches-keeps-offsets-after-letters-that-change-length-in-lower-case', () => {
+    const service = new SearchService();
+
+    // İ в нижнем регистре занимает два знака
+    expect(service.findMatches(programOf(['İİ Foo']), 'foo')).toEqual([
+        { segmentIndex: 0, from: 3, to: 6, line: 1 },
     ]);
 });
 

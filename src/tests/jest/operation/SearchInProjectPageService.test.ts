@@ -130,13 +130,17 @@ test('search-submit-without-matches-marks-field-and-skips-navigation', () => {
     ).toBeNull();
 });
 
-test('search-is-case-sensitive', () => {
+// GH-460
+test('search-ignores-case', () => {
     const { projectPageService, repository } = setup(['Foo']);
     repository.ideViewModelRepository.setSearchInput('foo');
 
     projectPageService.onSearchSubmit();
 
-    expect(repository.ideViewModelRepository.searchNoMatch()).toBe(true);
+    expect(repository.ideViewModelRepository.searchNoMatch()).toBe(false);
+    expect(
+        repository.ideViewModelRepository.searchCurrentMatch()
+    ).toMatchObject({ segmentIndex: 0, from: 0 });
 });
 
 test('search-input-change-clears-no-match-and-current-match', () => {
