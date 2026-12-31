@@ -84,6 +84,8 @@ export interface UploadFileResponse {
 
 export interface CompileSuccessPdfResponse {
     pdfUri: string;
+    /** GH-449: предупреждения о PDF как их прислал сервер, разбирает их readPdfWarnings */
+    warnings?: unknown;
 }
 
 export interface ProgramDocumentPosition {

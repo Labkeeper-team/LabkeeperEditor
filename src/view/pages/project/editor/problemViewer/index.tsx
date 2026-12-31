@@ -5,6 +5,7 @@ import { SectorHeader } from '../../../../components/littleSectorHeader';
 import classNames from 'classnames';
 import { InterfaceTourAnchorClassnames } from '../../../../components/tour/helpers';
 import {
+    selectPdfWarnings,
     useCompiledErrors,
     useIsProjectReadonly,
 } from '../../../../store/selectors/program';
@@ -17,10 +18,12 @@ import { controller } from '../../../../../main.tsx';
 import { hotkeyHint } from '../../hotkeys/hint.ts';
 import { XelatexHint } from './XelatexHint.tsx';
 import { LatexHints } from './LatexHints.tsx';
+import { PdfWarnings } from './PdfWarnings.tsx';
 
 export const ProblemViewer = () => {
     const dispatch = useDispatch<AppDispatch>();
     const errors = useSelector(useCompiledErrors);
+    const warningCount = useSelector(selectPdfWarnings)?.length ?? 0;
     const expanded = useSelector(
         (state: StorageState) => state.settings.expandProblemViewer
     );
@@ -74,6 +77,11 @@ export const ProblemViewer = () => {
                         >
                             ({errors?.length})
                         </span>
+                        {warningCount ? (
+                            <span className="header-problem-warnings">
+                                {dictionary.pdf_warnings.title} ({warningCount})
+                            </span>
+                        ) : null}
                     </span>
                 }
             />
@@ -82,6 +90,7 @@ export const ProblemViewer = () => {
             <div className="problem-viewer-body">
                 <XelatexHint />
                 <LatexHints />
+                <PdfWarnings />
                 <div
                     className={classNames('problem-list', {
                         'problem-list-container-expanded': expanded,

@@ -273,6 +273,19 @@ export const zh: Translations = {
         three_meaning_digits:
             '\u8BEF\u5DEE\u7684\u4E09\u4F4D\u6709\u6548\u6570\u5B57',
     },
+    pdf_warnings: {
+        title: '警告',
+        place_file: '{file}，第 {line} 行',
+        text_outside_page:
+            '部分文字超出页面边缘{places}，在 PDF 中被截断。请检查过宽的表格、公式和没有空格的长行。',
+        unresolved_reference: '未找到引用 {keys}。PDF 中显示为 `[?]` 或 `??`。',
+        unresolved_references:
+            '未找到引用 {keys}{places}。PDF 中显示为 `[?]` 或 `??`。',
+        unresolved_reference_unknown:
+            '有引用未找到{places}。PDF 中显示为 `[?]` 或 `??`。',
+        missing_character:
+            '部分字符没有出现在 PDF 中{places}：文档字体中没有这些字符。',
+    },
     // GH-439: `反引号` 标出代码、字符和宏包名，在界面上用等宽字体显示
     latex_hints: {
         place: '片段 {segment}，第 {line} 行',

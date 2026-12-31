@@ -10,6 +10,7 @@ import {
     CompileError,
     CompileErrorResultList,
     CompileSuccessResult,
+    PdfWarning,
     Program,
 } from '../../model/domain.ts';
 import {
@@ -30,6 +31,7 @@ import {
     withoutPlaceForLoginErrors,
 } from '../utils/compileErrors.ts';
 import { hasStrayDocumentEnd, includedTexFiles } from '../utils/latexHints.ts';
+import { readPdfWarnings } from '../utils/pdfWarnings.ts';
 import { unlessLeavingPage } from '../utils/unlessLeavingPage.ts';
 import { notifyNetworkError } from '../utils/networkErrorNotice.ts';
 import { retryWhileLocked } from '../utils/retryWhileLocked.ts';
@@ -226,7 +228,7 @@ export class CompilationService {
 
     /** Разбор общий у кнопки Run и агента, а показать результат просит только кнопка: агенту посреди прогона вкладку не переключают */
     applyPdfResult = (
-        pdfUri: string,
+        { pdfUri, warnings }: CompileSuccessPdfResponse,
         builtRevision = this.repository.ideViewModelRepository.documentRevision()
     ) => {
         this.repository.projectViewModelRepository.setPdfUri(pdfUri);
@@ -234,7 +236,14 @@ export class CompilationService {
         this.repository.ideViewModelRepository.markDocumentChecked(
             builtRevision
         );
-        this.clearCompileErrors();
+        this.clearCompileErrors(
+            readPdfWarnings(
+                warnings,
+                this.entryPoint.mainFile() === null
+                    ? this.programService.getCurrentProgram().segments
+                    : null
+            )
+        );
         void this.checkIncludedFiles();
     };
 
@@ -318,9 +327,11 @@ export class CompilationService {
         }
     };
 
-    private clearCompileErrors = () => {
+    /** GH-449: предупреждения лежат рядом с ошибками: их сменит следующая сборка, а другой проект уберёт */
+    private clearCompileErrors = (warnings: PdfWarning[] = []) => {
         this.repository.projectViewModelRepository.setCompileErrorResult({
             errors: [],
+            ...(warnings.length ? { warnings } : {}),
         });
     };
 
@@ -431,7 +442,7 @@ export class CompilationService {
         } else if (result.code === 200) {
             if (mode === 'latex') {
                 this.applyPdfResult(
-                    (result.body as CompileSuccessPdfResponse).pdfUri,
+                    result.body as CompileSuccessPdfResponse,
                     builtRevision
                 );
             } else {

@@ -261,6 +261,20 @@ export const en: Translations = {
         two_meaning_digits: 'Two significant digits of the error',
         three_meaning_digits: 'Three significant digits of the error',
     },
+    pdf_warnings: {
+        title: 'Warnings',
+        place_file: '{file}, line {line}',
+        text_outside_page:
+            'Some text runs past the edge of the page{places} and is cut off in the PDF. Check wide tables, formulas and long lines without spaces.',
+        unresolved_reference:
+            'Reference {keys} was not found. The PDF shows `[?]` or `??` instead.',
+        unresolved_references:
+            'References {keys}{places} were not found. The PDF shows `[?]` or `??` instead.',
+        unresolved_reference_unknown:
+            'A reference was not found{places}. The PDF shows `[?]` or `??` instead.',
+        missing_character:
+            'Some characters did not make it into the PDF{places}: the document font does not have them.',
+    },
     // GH-439: `backticks` mark code, characters and package names, shown in monospace
     latex_hints: {
         place: 'segment {segment}, line {line}',

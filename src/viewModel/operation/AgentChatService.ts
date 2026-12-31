@@ -1269,7 +1269,10 @@ export class AgentChatService {
             return latex && unfinishedPdfUri != null;
         }
         if (latex && event.pdfUri != null) {
-            this.compilationService.applyPdfResult(event.pdfUri);
+            this.compilationService.applyPdfResult({
+                pdfUri: event.pdfUri,
+                warnings: event.warnings,
+            });
             return true;
         }
         if (!latex && event.markdown != null) {

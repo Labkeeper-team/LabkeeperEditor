@@ -15,6 +15,7 @@ import { ExternalChange } from '@uiw/react-codemirror';
 import {
     CompileErrorResult,
     LatexCompiler,
+    PdfWarningPlace,
     ProgramRoundStrategy,
     Segment,
     SegmentType,
@@ -1969,6 +1970,17 @@ export class ProgramEditorService {
             latexHintDetails(hint)
         );
         await this.navigateToSegmentLine(segment, line);
+    };
+
+    /** GH-449: щелчок по месту в предупреждении о PDF */
+    onPdfWarningPlaceClicked = async (
+        place: PdfWarningPlace
+    ): Promise<void> => {
+        const inFile = 'file' in place;
+        this.track(Events.EVENT_PDF_WARNING_CLICKED, { has_file: inFile });
+        await (inFile
+            ? this.navigateToProjectFile(place.file, place.line)
+            : this.navigateToSegmentLine(place.segment, place.line));
     };
 
     onAddSegmentClicked = (type: SegmentType, source: string = 'add_block') => {

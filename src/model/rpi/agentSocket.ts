@@ -106,6 +106,8 @@ export type AgentEvent =
     | {
           kind: 'compilationFinished';
           pdfUri?: string;
+          /** GH-449: то же поле, что в ответе сборки по кнопке */
+          warnings?: unknown;
           markdown?: CompileSuccessResult;
       }
     | { kind: 'compilationFailed'; errors: CompileErrorResultList }

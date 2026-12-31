@@ -5,6 +5,7 @@ import {
     CompileErrorResult,
     OpenParams,
     LatexCompiler,
+    PdfWarningPlace,
     ProgramRoundStrategy,
     ProjectExportFormat,
     ProjectTag,
@@ -815,6 +816,15 @@ export class Controller {
         async (hint: LatexHint) => {
             await this.wrapper('onLatexHintPlaceClickedRequest', () =>
                 this.programEditorService.onLatexHintPlaceClicked(hint)
+            );
+        }
+    );
+
+    onPdfWarningPlaceClickedRequest = createAsyncThunk(
+        'onPdfWarningPlaceClickedRequest',
+        async (place: PdfWarningPlace) => {
+            await this.wrapper('onPdfWarningPlaceClickedRequest', () =>
+                this.programEditorService.onPdfWarningPlaceClicked(place)
             );
         }
     );
