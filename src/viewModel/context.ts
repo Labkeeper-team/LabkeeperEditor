@@ -97,6 +97,8 @@ export function setupContext(
         ideService,
         entryPointService
     );
+    resetService.addBeforeProjectReset(compilationService.onProjectReset);
+    ideService.setOnNewProgram(compilationService.syncIsCompiling);
 
     /*
     OPERATION

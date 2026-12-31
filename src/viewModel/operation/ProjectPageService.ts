@@ -685,9 +685,6 @@ export class ProjectPageService {
     runAutomatically = (reason: AutoCompileReason): Promise<void> =>
         this.run({ reason });
 
-    /** Номер последней сборки: по нему отложенное снятие признака узнаёт свою */
-    private lastRun = 0;
-
     private run = async (start: CompileStart): Promise<void> => {
         if (this.editingLock.rejectEdit()) {
             return;
@@ -698,9 +695,8 @@ export class ProjectPageService {
         if ('trigger' in start) {
             this.showPdfTab();
         }
-        const thisRun = ++this.lastRun;
+        const release = this.compilationService.holdCompiling();
         try {
-            this.repository.settingsViewModelRepository.setIsCompiling(true);
             const project =
                 this.repository.projectViewModelRepository.project();
             // GH-421: до сохранения: набранное, пока оно идёт, в PDF не попадёт
@@ -722,17 +718,15 @@ export class ProjectPageService {
             ) {
                 return;
             }
-            await this.compilationService.runCompilation(start, builtRevision);
+            const finished = this.compilationService.runCompilation(
+                start,
+                builtRevision
+            );
+            // дальше признак держит сама сборка
+            release();
+            await finished;
         } finally {
-            setTimeout(() => {
-                // собрать снова можно раньше, чем пройдёт секунда: признак уже
-                // у новой сборки, и статус пропал бы посреди неё
-                if (thisRun === this.lastRun) {
-                    this.repository.settingsViewModelRepository.setIsCompiling(
-                        false
-                    );
-                }
-            }, 1000);
+            setTimeout(release, 1000);
         }
     };
 
