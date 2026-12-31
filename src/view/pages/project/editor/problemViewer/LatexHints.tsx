@@ -73,6 +73,12 @@ const FIX_LABEL = {
     remove_dvips: 'fix_remove_dvips',
     fbox_to_boxed: 'fix_fbox_to_boxed',
     input_to_includegraphics: 'fix_input_to_includegraphics',
+    brace_scripts: 'fix_brace_scripts',
+    escape_code_escapes: 'fix_escape_code_escapes',
+    replace_empty_check: 'fix_replace_empty_check',
+    add_bibliography_style: 'fix_add_bibliography_style',
+    replace_code_quotes: 'fix_replace_code_quotes',
+    make_markdown: 'fix_make_markdown',
 } as const;
 
 /**
