@@ -114,3 +114,91 @@ test.describe('desktop', () => {
         await expect(modeButton(page)).not.toHaveClass(/agent-chat__mode--ask/);
     });
 });
+
+/**
+ * GH-434: у поля, ужатого ручкой до минимума, подсказка режима забирала место
+ * ввода. Текст ложился поверх кнопок, прокрутки не было, а кнопку режима
+ * закрывало поле, и щелчок по ней не доходил
+ */
+const LINES = Array.from({ length: 6 }, (_, i) => `line ${i + 1}`).join('\n');
+
+/** Ввод целиком над рядом кнопок, а то, что не поместилось, прокручивается */
+async function expectInputAboveControls(page: Page) {
+    await expect(async () => {
+        const layout = await page.locator('.agent-chat').evaluate((el) => {
+            const box = (selector: string) =>
+                (
+                    el.querySelector(selector) as HTMLElement
+                ).getBoundingClientRect();
+            const scroller = el.querySelector('.cm-scroller') as HTMLElement;
+            return {
+                chatBottom: el.getBoundingClientRect().bottom,
+                banner: box('.agent-chat__ask-banner').bottom,
+                editor: box('.cm-editor'),
+                controls: box('.agent-chat__controls'),
+                scrolls: scroller.scrollHeight > scroller.clientHeight,
+            };
+        });
+        expect(layout.editor.top).toBeGreaterThanOrEqual(layout.banner);
+        expect(layout.editor.height).toBeGreaterThanOrEqual(36);
+        expect(layout.editor.bottom).toBeLessThanOrEqual(layout.controls.top);
+        // ряд кнопок не уходит под помощь
+        expect(layout.controls.bottom).toBeLessThan(layout.chatBottom);
+        expect(layout.scrolls).toBe(true);
+    }).toPass({ timeout: 5000 });
+}
+
+test.describe('the banner does not take the room of the prompt', () => {
+    test.describe('desktop, the field pressed to its minimum', () => {
+        // колонка чата уже 520px: подпись режима спрятана, подсказка видна
+        test.use({ viewport: { width: 1100, height: 900 } });
+
+        test('the text scrolls and the same button switches the mode back', async ({
+            page,
+        }) => {
+            await openChat(page);
+            const handle = page.getByRole('separator', {
+                name: 'Prompt field height',
+            });
+            await handle.focus();
+            await page.keyboard.press('Home');
+            const height = () =>
+                page
+                    .locator('.agent-chat__field')
+                    .evaluate((el) => (el as HTMLElement).offsetHeight);
+            const agentHeight = await height();
+
+            await modeButton(page).click();
+            await expect(banner(page)).toBeVisible();
+            await page.locator('.agent-chat__input .cm-content').fill(LINES);
+            await expectInputAboveControls(page);
+
+            // щелчок по кнопке, которой режим включили
+            await modeButton(page).click();
+            await expect(banner(page)).toHaveCount(0);
+            await expect.poll(height).toBe(agentHeight);
+        });
+    });
+
+    test.describe('phone with the help opened', () => {
+        test.use({
+            viewport: { width: 360, height: 740 },
+            hasTouch: true,
+            isMobile: async ({ browserName }, provide) =>
+                provide(browserName !== 'firefox'),
+        });
+
+        test('the text scrolls and the same button switches the mode back', async ({
+            page,
+        }) => {
+            await openChat(page);
+            await modeButton(page).tap();
+            await page
+                .locator('.agent-chat__input .cm-content')
+                .fill(`${LINES}\n${LINES}\n${LINES}`);
+            await expectInputAboveControls(page);
+            await modeButton(page).tap();
+            await expect(banner(page)).toHaveCount(0);
+        });
+    });
+});

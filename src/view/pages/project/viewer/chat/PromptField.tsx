@@ -50,10 +50,15 @@ export const PromptField = ({ isEmpty }: { isEmpty: boolean }) => {
         (value: number | null) => dispatch(setAgentPromptHeight(value)),
         [dispatch]
     );
+    const runMode = useSelector(
+        (state: StorageState) => state.persistence.agentRunMode
+    );
+    const isAsk = runMode === 'ask';
     const resize = usePromptFieldResize({
         fieldRef,
         enabled: resizable,
         isEmpty,
+        hasBanner: isAsk,
         storedHeight,
         onCommit: commitHeight,
     });
@@ -84,10 +89,6 @@ export const PromptField = ({ isEmpty }: { isEmpty: boolean }) => {
     const tokenOptions = isAuthenticated
         ? AGENT_TOKEN_OPTIONS
         : [GUEST_AGENT_MAX_TOKENS];
-    const runMode = useSelector(
-        (state: StorageState) => state.persistence.agentRunMode
-    );
-    const isAsk = runMode === 'ask';
     const modeLabel = isAsk
         ? dictionary.agent_chat.mode_ask
         : dictionary.agent_chat.mode_agent;

@@ -129,12 +129,15 @@ export const usePromptFieldResize = ({
     fieldRef,
     enabled,
     isEmpty,
+    hasBanner,
     storedHeight,
     onCommit,
 }: {
     fieldRef: RefObject<HTMLDivElement | null>;
     enabled: boolean;
     isEmpty: boolean;
+    /** GH-434: над вводом стоит подсказка режима «Вопрос», и поле с ней выше */
+    hasBanner: boolean;
     storedHeight: number | null;
     onCommit: (height: number | null) => void;
 }) => {
@@ -167,8 +170,14 @@ export const usePromptFieldResize = ({
         const observer = new ResizeObserver(update);
         observer.observe(chat);
         observer.observe(field);
+        // GH-434: при заданной высоте поле не меняется, когда подсказка появилась
+        // или перенеслась на вторую строку, а его минимум меняется. Раньше текст
+        // оказывался поверх кнопок, и нажать на них было нельзя
+        for (const child of field.children) {
+            observer.observe(child);
+        }
         return () => observer.disconnect();
-    }, [enabled, isEmpty, fieldRef]);
+    }, [enabled, isEmpty, hasBanner, fieldRef]);
 
     const commitKeyboard = useCallback(() => {
         const pending = keyboard.current;

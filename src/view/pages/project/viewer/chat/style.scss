@@ -759,14 +759,19 @@ body.agent-chat-resizing {
 }
 
 .agent-chat__input {
+    // GH-434: сколько в чате занимает остальное: кнопки поля, ряд файлов и предупреждение
+    --around-input: 204px;
+
     .cm-editor {
         // без явного фона браузер красит выключенное поле серым, и на время работы
         // агента посреди чата появляется серый прямоугольник
         background: transparent;
         // столько же занимала textarea: 56px содержимого и 4px внутренних отступов
         min-height: 60px;
-        // CM6 растёт под текст: без потолка длинный запрос выдавил бы кнопки из панели
+        // CM6 растёт под текст: без потолка длинный запрос выдавил бы кнопки из панели.
+        // GH-434: в низком чате, например на телефоне с открытой помощью, потолок ниже
         max-height: 168px;
+        max-height: min(168px, 100cqh - var(--around-input));
 
         &.cm-focused {
             outline: none;
@@ -816,6 +821,8 @@ body.agent-chat-resizing {
 .agent-chat__setting {
     display: flex;
     flex-direction: column;
+    // GH-434: у гостя вариант один, и пустого места справа от него быть не должно
+    align-items: flex-start;
     gap: 6px;
     min-width: 0;
 }
@@ -1255,6 +1262,27 @@ body.agent-chat-resizing {
     }
 }
 
+// GH-434: подсказка режима «Вопрос» занимает место поля. В низком чате она
+// ужимается до строки, потом уступают предупреждение, ряд файлов и она сама
+@container agent-chat (max-height: 355.98px) {
+    .agent-chat__ask-banner {
+        flex-wrap: nowrap;
+    }
+
+    .agent-chat__ask-banner-text {
+        flex: 1 1 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+@container agent-chat (max-height: 317.98px) {
+    .agent-chat__field:has(.agent-chat__ask-banner) ~ .agent-chat__disclaimer {
+        display: none;
+    }
+}
+
 @container agent-chat (max-height: 251.98px) {
     .agent-chat__disclaimer {
         display: none;
@@ -1268,6 +1296,12 @@ body.agent-chat-resizing {
 
     .agent-chat--empty .agent-chat__field {
         margin-top: auto;
+    }
+}
+
+@container agent-chat (max-height: 273.98px) {
+    .agent-files__row:has(~ .agent-chat__field .agent-chat__ask-banner) {
+        display: none;
     }
 }
 
@@ -1293,6 +1327,23 @@ body.agent-chat-resizing {
     .agent-chat__ask-banner {
         display: flex;
         margin-right: 40px;
+
+        // место под неё, целую и ужатую до строки (GH-434)
+        ~ .agent-chat__input {
+            --around-input: 296px;
+
+            @container agent-chat (max-height: 355.98px) {
+                --around-input: 258px;
+            }
+
+            @container agent-chat (max-height: 317.98px) {
+                --around-input: 214px;
+            }
+        }
+
+        @container agent-chat (max-height: 217.98px) {
+            display: none;
+        }
     }
 
     .agent-chat__controls {
