@@ -36,6 +36,9 @@ export const useCompiledErrors = createSelector(
     (state: StorageState) => state.project,
     (e) => e.compileErrorResult?.errors
 );
+/** GH-449: предупреждения о PDF последней удачной сборки */
+export const selectPdfWarnings = (state: StorageState) =>
+    state.project.compileErrorResult?.warnings;
 export const useInputSegmentsSize = createSelector(
     (state: StorageState) => state.project.currentProgram,
     (p) => p?.segments?.length

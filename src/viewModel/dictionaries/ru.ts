@@ -262,6 +262,20 @@ export const ru: Translations = {
         two_meaning_digits: 'Две значащие цифры погрешности',
         three_meaning_digits: 'Три значащие цифры погрешности',
     },
+    pdf_warnings: {
+        title: 'Предупреждения',
+        place_file: '{file}, строка {line}',
+        text_outside_page:
+            'Часть текста выходит за край страницы{places}, и в PDF она обрезана. Проверьте широкие таблицы, формулы и длинные строки без пробелов.',
+        unresolved_reference:
+            'Не найдена ссылка {keys}. В PDF вместо неё стоит `[?]` или `??`.',
+        unresolved_references:
+            'Не найдены ссылки {keys}{places}. В PDF вместо них стоит `[?]` или `??`.',
+        unresolved_reference_unknown:
+            'Не найдена ссылка{places}. В PDF вместо неё стоит `[?]` или `??`.',
+        missing_character:
+            'Часть символов не попала в PDF{places}: в шрифте документа их нет.',
+    },
     // GH-316: подсказки к частым ошибкам LaTeX в панели ошибок. GH-439: код,
     // символы и названия пакетов стоят в `апострофах`, на экране это моноширинный шрифт
     latex_hints: {

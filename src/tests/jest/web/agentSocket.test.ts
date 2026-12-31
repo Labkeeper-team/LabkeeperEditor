@@ -1270,3 +1270,25 @@ test.each([[null], ['31000'], [-5], [1.5]])(
         });
     }
 );
+
+// GH-449: агент собирает тот же PDF, и предупреждения о нём приходят тем же полем
+test('compilation-finished-keeps-the-warnings-of-the-pdf', async () => {
+    const handlers = makeHandlers();
+    new WebAgentSocket().startAgent('project-42', PARAMS, handlers);
+    const socket = lastSocket();
+    socket.fireOpen();
+    const warnings = [{ code: 'text_outside_page', keys: null, places: null }];
+
+    socket.fireMessage({
+        type: 'compilationFinished',
+        pdf: { pdfUri: LATEX_PDF, warnings },
+        markdown: null,
+    });
+    await flush();
+
+    expect(handlers.onEvent).toHaveBeenCalledWith({
+        kind: 'compilationFinished',
+        pdfUri: LATEX_PDF,
+        warnings,
+    });
+});

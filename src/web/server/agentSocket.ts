@@ -90,6 +90,7 @@ const withQuota = (value: unknown) => {
 
 function toCompilationFinished(frame: ServerFrame): AgentEvent {
     const pdfUri = asString(field(frame.pdf, 'pdfUri'));
+    const warnings = field(frame.pdf, 'warnings');
     const segments = field(frame.markdown, 'segments');
     const markdown = Array.isArray(segments)
         ? ({ segments } as CompileSuccessResult)
@@ -103,7 +104,12 @@ function toCompilationFinished(frame: ServerFrame): AgentEvent {
             'warning'
         );
     }
-    return { kind: 'compilationFinished', pdfUri, markdown };
+    return {
+        kind: 'compilationFinished',
+        pdfUri,
+        markdown,
+        ...(warnings == null ? {} : { warnings }),
+    };
 }
 
 /** Без списка ошибок событие всё равно нужно: сборка была и не удалась */

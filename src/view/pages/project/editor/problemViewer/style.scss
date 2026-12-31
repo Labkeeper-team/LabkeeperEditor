@@ -21,6 +21,9 @@
             font-weight: 16px;
             color: $gray-20;
         }
+        .header-problem-warnings {
+            margin-left: 12px;
+        }
         &:hover {
             .header-problem-title {
                 color: $gray-10;
@@ -107,6 +110,11 @@
     &__text {
         flex: 1 1 240px;
         overflow-wrap: anywhere;
+    }
+
+    // GH-449: предупреждение о PDF, в отличие от подсказки, говорит о готовом документе
+    &__icon {
+        flex-shrink: 0;
     }
 
     // GH-439: код, символы и пакеты видно в тексте с первого взгляда

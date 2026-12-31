@@ -257,6 +257,16 @@ export interface Translations {
         two_meaning_digits: string;
         three_meaning_digits: string;
     };
+    /** GH-449: предупреждения о собранном PDF. {keys} и {places} вставляет pdfWarningParts */
+    pdf_warnings: {
+        title: string;
+        place_file: string;
+        text_outside_page: string;
+        unresolved_reference: string;
+        unresolved_references: string;
+        unresolved_reference_unknown: string;
+        missing_character: string;
+    };
     latex_hints: {
         place: string;
         place_first: string;

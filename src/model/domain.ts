@@ -399,6 +399,29 @@ export interface PlotDto {
 export interface CompileErrorResultList {
     errors: CompileErrorResult[];
     unfinishedPdfUri?: string;
+    /** GH-449: у удачной сборки ошибок нет, а предупреждения о её PDF бывают */
+    warnings?: PdfWarning[];
+}
+
+/** GH-449: что сервер замечает в собранном PDF. Незнакомый код редактор пропускает */
+export const PDF_WARNING_CODES = [
+    'text_outside_page',
+    'unresolved_reference',
+    'missing_character',
+] as const;
+
+export type PdfWarningCode = (typeof PDF_WARNING_CODES)[number];
+
+/** Место в коде, строка с единицы: сегмент по номеру или файл проекта */
+export type PdfWarningPlace =
+    { segment: number; line: number } | { file: string; line: number };
+
+export interface PdfWarning {
+    code: PdfWarningCode;
+    /** Ненайденные ссылки, у остальных предупреждений пусто */
+    keys: { name: string; place?: PdfWarningPlace }[];
+    /** Места, о которых не известно, к какому ключу они относятся */
+    places: PdfWarningPlace[];
 }
 
 export interface CompileErrorResult {
