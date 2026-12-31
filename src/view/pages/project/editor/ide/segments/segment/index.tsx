@@ -36,6 +36,7 @@ import { templatePlaces } from '../../../symbolPalette/templatePlaces.ts';
 import { segmentEditorScaleLayoutSync } from './segmentEditorScaleLayoutSync';
 import { LATEX_PASTE_FILTER } from './latexPasteFilter';
 import { betterSegmentType } from '../../../../../../../viewModel/utils/latexPaste.ts';
+import { findText } from '../../../../../../../viewModel/utils/textSearch.ts';
 import { Events } from '../../../../../../../model/service/ObserverService.ts';
 
 import './style.scss';
@@ -1303,25 +1304,17 @@ function processDecorations(
     const docText = view.state.doc.toString(); // Получаем текст документа
 
     const decorations: Range<Decoration>[] = [];
-    if (typeof search === 'string') {
-        let startIndex = docText.indexOf(search);
-        if (search) {
-            // Ищем все вхождения текста
-            while (startIndex !== -1) {
-                const endIndex = startIndex + search.length;
-                // текущее совпадение красим отдельным классом в том же mark,
-                // два mark на один диапазон ломают сортировку Decoration.set
-                const isCurrent = currentMatch?.from === startIndex;
-                decorations.push(
-                    Decoration.mark({
-                        class: isCurrent
-                            ? 'highlight-text-editor highlight-text-editor--current'
-                            : 'highlight-text-editor',
-                    }).range(startIndex, endIndex)
-                );
-                startIndex = docText.indexOf(search, endIndex); // Ищем следующее вхождение
-            }
-        }
+    for (const { from, to } of findText(docText, search ?? '')) {
+        // текущее совпадение красим отдельным классом в том же mark,
+        // два mark на один диапазон ломают сортировку Decoration.set
+        const isCurrent = currentMatch?.from === from;
+        decorations.push(
+            Decoration.mark({
+                class: isCurrent
+                    ? 'highlight-text-editor highlight-text-editor--current'
+                    : 'highlight-text-editor',
+            }).range(from, to)
+        );
     }
     if (segmentTempErrors.length) {
         const docTextSpliitedByNewLine = docText.split('\n');

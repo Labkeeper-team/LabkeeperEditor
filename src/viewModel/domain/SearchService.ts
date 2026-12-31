@@ -1,5 +1,6 @@
 import { Program } from '../../model/domain.ts';
 import { SearchCurrentMatch, SegmentsViewportAnchor } from '../repository';
+import { findText } from '../utils/textSearch.ts';
 
 /** Вхождение запроса. from/to это смещения в тексте сегмента, line 1-based */
 export interface SearchMatch {
@@ -10,9 +11,8 @@ export interface SearchMatch {
 }
 
 /**
- * Поиск по сегментам программы. Файлы не участвуют.
- * Алгоритм тот же indexOf, что и в подсветке сегмента, чтобы список совпадений
- * и подсвеченные вхождения не разъезжались
+ * Поиск по сегментам программы. Файлы не участвуют. Вхождения ищет findText,
+ * тот же, что и в подсветке сегмента
  */
 export class SearchService {
     findMatches(program: Program, query: string): SearchMatch[] {
@@ -32,24 +32,14 @@ export class SearchService {
             // строку считаем инкрементально, иначе на длинном сегменте будет O(n*m)
             let line = 1;
             let scanned = 0;
-            let startIndex = text.indexOf(query);
-
-            while (startIndex !== -1) {
-                for (let i = scanned; i < startIndex; i++) {
+            for (const { from, to } of findText(text, query)) {
+                for (let i = scanned; i < from; i++) {
                     if (text.charCodeAt(i) === 10) {
                         line++;
                     }
                 }
-                scanned = startIndex;
-
-                const endIndex = startIndex + query.length;
-                matches.push({
-                    segmentIndex,
-                    from: startIndex,
-                    to: endIndex,
-                    line,
-                });
-                startIndex = text.indexOf(query, endIndex);
+                scanned = from;
+                matches.push({ segmentIndex, from, to, line });
             }
         }
 
