@@ -28,6 +28,8 @@ export class IdeService {
     private previewTimer: ReturnType<typeof setTimeout> | null = null;
     private pendingPreviewApply: (() => void) | null = null;
 
+    private onNewProgram: (() => void) | null = null;
+
     constructor(
         repository: ViewModelRepository,
         programService: ProgramService,
@@ -38,6 +40,11 @@ export class IdeService {
         this.programService = programService;
         this.resetService = resetService;
     }
+
+    /** Кого известить, что на экране другой документ */
+    setOnNewProgram = (listener: () => void): void => {
+        this.onNewProgram = listener;
+    };
 
     private schedulePreviewUpdate(apply: () => void) {
         if (this.previewTimer) clearTimeout(this.previewTimer);
@@ -269,6 +276,7 @@ export class IdeService {
             this.repository.projectViewModelRepository.setCompileResult(result);
         }
         this.onProgramUpdated();
+        this.onNewProgram?.();
     };
 
     /**

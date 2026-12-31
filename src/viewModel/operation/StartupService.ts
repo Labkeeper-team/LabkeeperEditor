@@ -637,6 +637,13 @@ export class StartupService {
                 this.agentChatService?.onProjectChanged();
                 this.repository.projectViewModelRepository.setPdfUri(undefined);
                 this.repository.ideViewModelRepository.setPdfUpdated(0);
+                // GH-431: ошибки и результат сегментов прежнего проекта тоже
+                this.repository.projectViewModelRepository.setCompileErrorResult(
+                    { errors: [] }
+                );
+                this.repository.projectViewModelRepository.setCompileResult({
+                    segments: [],
+                });
             }
             this.textFileEditorService?.enterProject(project.projectId);
             this.repository.projectViewModelRepository.setProject(project);

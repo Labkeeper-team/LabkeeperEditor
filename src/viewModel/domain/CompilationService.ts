@@ -105,6 +105,46 @@ export class CompilationService {
         trackEvent(this.observerService, this.repository, event, properties);
     }
 
+    /** Сколько раз документ на экране сбрасывали: у гостя нет id проекта, и по нему программы не различить */
+    private resets = 0;
+    /** Идущие сборки: каждая знает, её ли документ сейчас на экране */
+    private running = new Set<() => boolean>();
+
+    onProjectReset = (): void => {
+        this.resets += 1;
+    };
+
+    /** GH-431: проверка, тот ли документ на экране, что был при её создании */
+    private watchDocument = (): (() => boolean) => {
+        const projects = this.repository.projectViewModelRepository;
+        const projectId = projects.project()?.projectId;
+        const resets = this.resets;
+        return () =>
+            projects.project()?.projectId === projectId &&
+            (projectId !== undefined || resets === this.resets);
+    };
+
+    /**
+     * GH-431: признак «идёт сборка» только о документе на экране. Конец сборки
+     * прежнего проекта его не снимает, а сама она не мешает собирать новый
+     */
+    syncIsCompiling = (): void =>
+        this.repository.settingsViewModelRepository.setIsCompiling(
+            [...this.running].some((isShown) => isShown())
+        );
+
+    /** Сборка началась. Возвращает её конец, второй вызов ничего не делает */
+    holdCompiling = (): (() => void) => {
+        const isShown = this.watchDocument();
+        this.running.add(isShown);
+        this.syncIsCompiling();
+        return () => {
+            if (this.running.delete(isShown)) {
+                this.syncIsCompiling();
+            }
+        };
+    };
+
     /**
      * Сборке нужен вход: документу нужны файлы (308) или кончились сборки
      * гостя на сегодня (425). GH-224: окно входа само говорит, зачем открылось.
@@ -305,7 +345,8 @@ export class CompilationService {
             return;
         }
 
-        this.repository.settingsViewModelRepository.setIsCompiling(true);
+        const isShown = this.watchDocument();
+        const release = this.holdCompiling();
 
         const mode = this.repository.projectViewModelRepository.mode();
         // GH-401: признак в событиях итога тот же, что был у старта
@@ -357,15 +398,23 @@ export class CompilationService {
             this.refreshUserInfo(),
             // GH-401: ошибка без файла относится к главному файлу, а его могли
             // сменить в другой вкладке: узнаём до разбора ошибок
-            result.code === 203 ? this.entryPoint.refresh() : undefined,
+            result.code === 203 && isShown()
+                ? this.entryPoint.refresh()
+                : undefined,
         ]);
 
-        this.repository.settingsViewModelRepository.setIsCompiling(false);
+        release();
         logBreadcrumb('compile', `${mode} ${result.code}`, {
             mode,
             code: result.code,
             isOk: result.isOk,
         });
+
+        // GH-431: открыт уже другой документ: PDF, ошибки и сообщения этой
+        // сборки к нему не относятся, а в своём проекте PDF отдаст сервер
+        if (!isShown()) {
+            return;
+        }
 
         if (result.code === 401 || result.code === 403) {
             this.track(Events.EVENT_COMPILE_FAILED, {
@@ -398,7 +447,9 @@ export class CompilationService {
             });
             if (projectId) {
                 await this.entryPoint.refresh();
-                await this.refreshProjectFiles(projectId);
+                if (isShown()) {
+                    await this.refreshProjectFiles(projectId);
+                }
             }
         } else if (result.code === 203) {
             const compileResult = result.body as CompileErrorResultList;
