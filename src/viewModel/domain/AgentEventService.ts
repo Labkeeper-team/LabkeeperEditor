@@ -19,6 +19,7 @@ const READ_ONLY_TOOLS = new Set<string>([
     'search_segments',
     'read_file',
     'read_text_from_image',
+    'read_wiki',
     'done',
 ] satisfies AgentToolName[]);
 

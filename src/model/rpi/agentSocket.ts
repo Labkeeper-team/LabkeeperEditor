@@ -78,6 +78,8 @@ export const AGENT_TOOL_NAMES = [
     'read_file',
     // распознавание текста картинки или скана pdf: платное, но проект не меняет
     'read_text_from_image',
+    // GH-464: документация языка вычислений, проект не меняет
+    'read_wiki',
     'add_segment',
     'add_lines_to_segment',
     'delete_lines_from_segment',

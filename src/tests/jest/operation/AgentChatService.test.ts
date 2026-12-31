@@ -432,6 +432,37 @@ test('agent-tool-call-without-hunks-still-shows-a-line', async () => {
     expect(events[0]).toMatchObject({ labelKey: 'read_file' });
 });
 
+// GH-464: шаг назывался «Агент выполнил действие», и проект перечитывался зря
+test('agent-reads-the-documentation-without-refreshing-the-project', async () => {
+    const ctx = setup();
+    const { dictionary } = ctx.repository;
+    ctx.repository.chatViewModelRepository.setInput('посчитай период');
+    await ctx.agentChatService.onPromptSubmit();
+    // список правок редактор спрашивает после любого шага, и после read_file тоже
+    const requests = ['getProjectRequest', 'listFilesRequest'] as const;
+    const before = requests.map(
+        (name) => jest.spyOn(ctx.rpi, name).mock.calls.length
+    );
+    const changed = jest.spyOn(
+        ctx.repository.ideViewModelRepository,
+        'markDocumentChanged'
+    );
+
+    await emit(ctx, { kind: 'toolCall', toolName: 'read_wiki' });
+
+    const [event] = ctx.repository.chatViewModelRepository
+        .messages()
+        .filter((message) => message.kind === 'event');
+    expect(event).toMatchObject({ labelKey: 'read_wiki' });
+    expect(dictionary.agent_chat.event.read_wiki).not.toBe(
+        dictionary.agent_chat.event.unknown_tool
+    );
+    expect(changed).not.toHaveBeenCalled();
+    expect(
+        requests.map((name) => jest.mocked(ctx.rpi[name]).mock.calls.length)
+    ).toEqual(before);
+});
+
 test('agent-model-finished-refreshes-token-balance', async () => {
     const ctx = setup();
     mockUserInfoWithDefaultUser(ctx.rpi);

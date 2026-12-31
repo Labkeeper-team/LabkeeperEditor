@@ -129,7 +129,6 @@ export const ru: Translations = {
     entry_point: {
         label: 'Точка входа',
         segments: 'Сегменты (program.json)',
-        add_segment: 'Добавить сегмент',
         main_icon: 'Главный файл: из него собирается PDF',
         make_main: 'Сделать главным',
         segments_note:
@@ -964,6 +963,7 @@ export const ru: Translations = {
             search_segments: 'Поиск по сегментам',
             read_file: 'Чтение файла',
             read_text_from_image: 'Распознавание текста на картинке',
+            read_wiki: 'Чтение документации',
             done: 'Завершение работы',
             unknown_tool: 'Агент выполнил действие',
         },

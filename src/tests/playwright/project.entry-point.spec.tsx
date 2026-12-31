@@ -194,9 +194,8 @@ test.describe('desktop', () => {
         );
     });
 
-    test('without segments «Add a segment» leads to them, a deleted one can be returned', async ({
-        page,
-    }) => {
+    // GH-452: сегменты включают точкой входа, отдельной кнопки для них нет
+    test('without segments the settings lead to them', async ({ page }) => {
         const server = await serveProject(page, {
             entryPoint: 'thesis.tex',
             files: FILES,
@@ -204,17 +203,35 @@ test.describe('desktop', () => {
         });
         await openProject(page);
         await openManager(page);
-        const add = page.getByRole('button', { name: '+ Add a segment' });
-        await add.click();
+        await expect(page.locator('.file-tree-toolbar-button')).toHaveText([
+            '+ Add files',
+            '+ Create file',
+            '+ New folder',
+        ]);
+
+        await openSettings(page);
+        await entryPointSelect(page).locator('.selected-value').click();
+        await entryPointSelect(page).locator('li').first().click();
+        await expect.poll(() => server.entryPoint).toBeNull();
+        await treeRow(page, 'program.json').click();
         // тот же выбор типа, что у пустого проекта из сегментов
         await page
             .locator('.ide-container')
             .getByText('Latex', { exact: true })
             .click();
         await expect.poll(() => server.segments.length).toBe(1);
-        await expect(treeRow(page, 'program.json')).toBeVisible();
-        await expect(add).toHaveCount(0);
+    });
 
+    test('the last segment deleted next to the main file can be returned', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            entryPoint: 'thesis.tex',
+            files: FILES,
+        });
+        await openProject(page);
+        await openManager(page);
+        await treeRow(page, 'program.json').click();
         await page
             .locator('.segment-editor-container .dropdown-menu-container')
             .click();
@@ -226,6 +243,36 @@ test.describe('desktop', () => {
         await treeRow(page, 'program.json').click();
         await page.keyboard.press(`${await mod(page)}+z`);
         await expect.poll(() => server.segments.length).toBe(1);
+    });
+
+    // GH-447: рядом с program.json стояло «Файлов пока нет»
+    test('an empty project shows program.json and does not say there are no files', async ({
+        page,
+    }) => {
+        await serveProject(page, { files: {} });
+        await openProject(page);
+        await openManager(page);
+        await expect(treeRow(page, 'program.json')).toBeVisible();
+        await expect(page.locator('.file-tree-empty')).toHaveCount(0);
+    });
+
+    // GH-445: имя занято описанием проекта в архиве
+    test('project.json already in the project is explained and renamed by the button', async ({
+        page,
+    }) => {
+        const server = await serveProject(page, {
+            files: { ...FILES, 'project.json': '{}' },
+        });
+        await openProject(page);
+        await openManager(page);
+        await treeRow(page, 'project.json').click();
+        const note = page.getByRole('note');
+        await expect(note).toContainText('The name project.json is taken');
+        await note.getByRole('button', { name: 'Rename' }).click();
+        await expect(fileTitle(page)).toHaveText('project(1).json');
+        await expect(note).toHaveCount(0);
+        expect(Object.keys(server.files)).toContain('project(1).json');
+        expect(Object.keys(server.files)).not.toContain('project.json');
     });
 
     test('a long path chosen in the settings does not stretch the menu', async ({

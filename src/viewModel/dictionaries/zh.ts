@@ -131,7 +131,6 @@ export const zh: Translations = {
     entry_point: {
         label: '入口文件',
         segments: '片段 (program.json)',
-        add_segment: '添加片段',
         main_icon: '主文件：PDF 由它生成',
         make_main: '设为主文件',
         segments_note: 'PDF 由 {file} 生成，片段中的文字不会进入 PDF',
@@ -1004,6 +1003,7 @@ export const zh: Translations = {
             read_file: '\u6B63\u5728\u8BFB\u53D6\u6587\u4EF6',
             read_text_from_image:
                 '\u6B63\u5728\u8BC6\u522B\u56FE\u7247\u4E2D\u7684\u6587\u5B57',
+            read_wiki: '正在阅读文档',
             done: '\u5373\u5C06\u5B8C\u6210',
             unknown_tool:
                 '\u667A\u80FD\u4F53\u6267\u884C\u4E86\u4E00\u9879\u64CD\u4F5C',

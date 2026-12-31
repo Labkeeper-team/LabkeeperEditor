@@ -14,6 +14,8 @@ const READ_TOOLS: AgentToolName[] = [
     'search_segments',
     'read_file',
     'read_text_from_image',
+    // GH-464
+    'read_wiki',
     'done',
 ];
 
