@@ -52,7 +52,12 @@ import {
 import { replaceFileReferences } from '../utils/fileReferences.ts';
 import {
     addArraybackslash,
+    addBibliographyStyle,
     addFragile,
+    braceScripts,
+    escapeCodeEscapes,
+    replaceCodeQuotes,
+    replaceEmptyChecks,
     dollarsToEnsuremath,
     escapeTextAmpersands,
     fboxToBoxed,
@@ -1044,6 +1049,28 @@ export class ProgramEditorService {
             await this.onSegmentTextEdited(withClass.index, withClass.text);
             return true;
         }
+        // GH-406: текст остаётся как есть, меняется только тип сегмента
+        if (fix === 'make_markdown') {
+            const index = (hint.segment ?? 0) - 1;
+            if (segments[index]?.type !== 'latex') {
+                return false;
+            }
+            await this.onSegmentTypeChanged(index, 'md', 'latex_hint');
+            return true;
+        }
+        // GH-462
+        if (fix === 'add_bibliography_style') {
+            const index = (hint.segment ?? 0) - 1;
+            const text = addBibliographyStyle(
+                segments[index]?.text ?? '',
+                hint.suggestion ?? 'plain'
+            );
+            if (text === null) {
+                return false;
+            }
+            await this.onSegmentTextEdited(index, text);
+            return true;
+        }
         if (fix === 'move_text_below_header') {
             return this.moveTextBelowHeader(segments, hint);
         }
@@ -1242,6 +1269,12 @@ export class ProgramEditorService {
             // GH-397
             escape_percent: escapePercentComments,
             replace_straight_quotes: replaceStraightQuotes,
+            // GH-457
+            replace_code_quotes: replaceCodeQuotes,
+            // GH-458
+            brace_scripts: braceScripts,
+            escape_code_escapes: escapeCodeEscapes,
+            replace_empty_check: replaceEmptyChecks,
             // GH-375
             escape_underscore: (text, _type, index) =>
                 escapeTextUnderscores(text, linesOf(index)),

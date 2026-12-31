@@ -1,4 +1,7 @@
-import { looksLikeLatexCode } from '../../../viewModel/utils/latexPaste.ts';
+import {
+    betterSegmentType,
+    looksLikeLatexCode,
+} from '../../../viewModel/utils/latexPaste.ts';
 import { ProgramService } from '../../../model/service/ProgramService.ts';
 import { InMemoryProgramRepository } from '../../../model/repository/ProgramRepository.ts';
 
@@ -66,5 +69,27 @@ describe('GH-342: смена типа сегмента', () => {
         expect(service.getCurrentProgram().segments[0].type).toBe('latex');
         // тот же тип: правки нет
         expect(service.changeSegmentType(0, 'latex')).toBe(false);
+    });
+});
+
+describe('GH-406: Markdown, вставленный в LaTeX-сегмент', () => {
+    const MARKDOWN = '## Итог\n**Матрица** $$A$$';
+
+    test('предлагается Markdown-сегмент', () => {
+        expect(betterSegmentType(MARKDOWN, 'latex')).toBe('md');
+        expect(betterSegmentType(MARKDOWN, 'latex', 'Просто текст')).toBe('md');
+    });
+
+    test('в готовый текст LaTeX: тип менять нельзя, сломался бы остальной текст', () => {
+        expect(
+            betterSegmentType(MARKDOWN, 'latex', '\\section{Введение}')
+        ).toBeNull();
+    });
+
+    test('обычный LaTeX и Markdown на своём месте', () => {
+        expect(betterSegmentType(TIKZ, 'latex')).toBeNull();
+        expect(betterSegmentType(MARKDOWN, 'md')).toBeNull();
+        expect(betterSegmentType(TIKZ, 'md')).toBe('latex');
+        expect(betterSegmentType(MARKDOWN, 'computational')).toBeNull();
     });
 });

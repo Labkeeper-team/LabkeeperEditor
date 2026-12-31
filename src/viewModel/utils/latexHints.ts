@@ -7,6 +7,7 @@ import {
 } from '../../model/domain.ts';
 import type { Translations } from '../dictionaries';
 import { requiresXelatex } from './compileErrors.ts';
+import { markdownSignAt } from './latexPaste.ts';
 
 /**
  * GH-316: подсказки к частым ошибкам LaTeX. Новички, часто с телефона и с
@@ -119,7 +120,23 @@ export type LatexHintKind =
     | 'display_math_in_box'
     | 'missing_begin_document'
     // GH-438
-    | 'image_input';
+    | 'image_input'
+    // GH-458
+    | 'function_in_script'
+    | 'extra_brace_in_math'
+    | 'code_line_break'
+    | 'empty_check_in_table'
+    // GH-462
+    | 'bibliography_style_missing'
+    | 'nested_frame'
+    | 'stress_mark'
+    // GH-457
+    | 'straight_quotes_in_code'
+    // GH-459
+    | 'file_in_folder'
+    // GH-406
+    | 'markdown_in_latex'
+    | 'truncated_start';
 
 /** Что умеет починить кнопка подсказки */
 export type LatexHintFix =
@@ -188,7 +205,17 @@ export type LatexHintFix =
     | 'remove_dvips'
     | 'fbox_to_boxed'
     // GH-438
-    | 'input_to_includegraphics';
+    | 'input_to_includegraphics'
+    // GH-458
+    | 'brace_scripts'
+    | 'escape_code_escapes'
+    | 'replace_empty_check'
+    // GH-462
+    | 'add_bibliography_style'
+    // GH-457
+    | 'replace_code_quotes'
+    // GH-406: сегмент становится Markdown-сегментом
+    | 'make_markdown';
 
 export interface LatexHint {
     kind: LatexHintKind;
@@ -225,6 +252,8 @@ export interface LatexHint {
     writtenForPdflatex?: boolean;
     /** GH-435: символы стоят на разных строках, а место названо только первое */
     severalPlaces?: boolean;
+    /** GH-462: последняя строка цела, а \end{document} нет ни в одном сегменте */
+    withoutDocumentEnd?: boolean;
 }
 
 /** GH-328: семейство шрифта, у которого нет кириллицы */
@@ -624,6 +653,43 @@ function textWithFormulasEnd(code: string, at: number): number | null {
         : null;
 }
 
+/** Слово, которого в формуле не бывает: русское или длинное латинское, не команда */
+const PROSE_WORD = /[А-Яа-яЁё]{2,}|(?:^|[^\\A-Za-z])[A-Za-z]{4,}/;
+
+/**
+ * GH-458: $ x+1, пустая строка и ниже $. Формула закрыта, а рвёт её пустая
+ * строка. Конец такой формулы или null, если между знаками обычный текст: тогда
+ * первый $ и правда не закрыт. from: за открывающим знаком, stop: где
+ * формула оборвалась
+ */
+function tornMathEnd(code: string, from: number, stop: number): number | null {
+    if (!/^\n[ \t]*\n/.test(code.slice(stop, stop + 80))) {
+        return null;
+    }
+    const sign = code.slice(0, from).endsWith('$$') ? '$$' : '$';
+    for (let at = stop; at < code.length; at++) {
+        if (code[at] === '\\') {
+            if (/^\\(?:begin|end|[[\]()])/.test(code.slice(at, at + 7))) {
+                return null;
+            }
+            at++;
+            continue;
+        }
+        if (code[at] === '$') {
+            const body = code
+                .slice(from, at)
+                .replace(
+                    /\\(?:text[a-z]*|mbox|operatorname)\s*\{[^{}]*\}/g,
+                    ''
+                );
+            return code.startsWith(sign, at) && !PROSE_WORD.test(body)
+                ? at + sign.length
+                : null;
+        }
+    }
+    return null;
+}
+
 /**
  * GH-375: формулы и знаки $, которые не закрылись. TeX заканчивает формулу
  * на пустой строке и на границе окружения с ошибкой. Раньше поиск пары шёл
@@ -634,8 +700,11 @@ function textWithFormulasEnd(code: string, at: number): number | null {
 function scanMath(code: string): {
     ranges: [number, number][];
     unclosed: number[];
+    /** GH-458: формулы $…$, которые разорвала пустая строка */
+    torn: [number, number][];
 } {
     const unclosed: number[] = [];
+    const torn: [number, number][] = [];
     const ranges: [number, number][] = [];
     const inTable = rangeTest(tableRanges(code));
     let at = 0;
@@ -706,6 +775,13 @@ function scanMath(code: string): {
                 end++;
             }
             if (!closed) {
+                const tornEnd = tornMathEnd(code, at + (display ? 2 : 1), end);
+                if (tornEnd !== null) {
+                    torn.push([at, tornEnd]);
+                    ranges.push([at, tornEnd]);
+                    at = tornEnd;
+                    continue;
+                }
                 unclosed.push(at);
                 ranges.push([at, Math.min(end, code.length)]);
                 at = end;
@@ -718,7 +794,7 @@ function scanMath(code: string): {
         }
         at++;
     }
-    return { ranges, unclosed };
+    return { ranges, unclosed, torn };
 }
 
 /** \\ и скобка: \\[2pt] это перенос строки с отступом, а не начало формулы */
@@ -956,6 +1032,17 @@ interface UnclosedEnvironment {
     close: ClosePlace;
 }
 
+/** GH-406: `\begin{X}` в обратных кавычках это рассказ о коде, а не код. Двойная `` в LaTeX открывает кавычки */
+function isInBackticks(code: string, at: number): boolean {
+    const start = code.lastIndexOf('\n', at - 1) + 1;
+    const next = code.indexOf('\n', at);
+    const count = (part: string) => part.split('`').length - 1;
+    return (
+        count(code.slice(start, at)) % 2 === 1 &&
+        code.slice(at, next < 0 ? code.length : next).includes('`')
+    );
+}
+
 /**
  * Первое окружение, которое открыто и не закрыто: в каком сегменте и на какой
  * строке. \end дописывается перед \end внешнего окружения, которое его
@@ -969,10 +1056,17 @@ function unclosedEnvironment(
     const open: Open[] = [];
     let unclosed: UnclosedEnvironment | null = null;
     let verbatim: string | null = null;
+    const isStray = ({ index, environment }: Open) =>
+        stray.has(`${index}:${environment}`);
+    // GH-406: лишний \end без своего \begin: сегмент и окружение
+    const stray = new Set<string>();
     for (const source of sources) {
         for (const token of source.text.matchAll(ENVIRONMENT_TOKEN)) {
             const [, kind, name] = token;
             const environment = name.trim();
+            if (isInBackticks(source.text, token.index)) {
+                continue;
+            }
             if (verbatim) {
                 if (kind === 'end' && environment === verbatim) {
                     verbatim = null;
@@ -997,6 +1091,7 @@ function unclosedEnvironment(
                 .lastIndexOf(environment);
             // лишний \end без пары не про незакрытое окружение
             if (at < 0) {
+                stray.add(`${source.index}:${environment}`);
                 continue;
             }
             // \end закрыл внешнее окружение: всё, что открыто внутри, осталось без \end
@@ -1010,11 +1105,11 @@ function unclosedEnvironment(
         }
     }
     if (unclosed) {
-        return unclosed;
+        return isStray(unclosed) ? null : unclosed;
     }
     // без \end{document} документ закроет сервер или карточка концовки
     const left = open.find((entry) => entry.environment !== 'document');
-    if (!left) {
+    if (!left || isStray(left)) {
         return null;
     }
     const source = sources.find((item) => item.index === left.index);
@@ -1191,6 +1286,20 @@ function truncatedCode(
     const lastLine = tail.slice(tail.lastIndexOf('\n') + 1);
     return endsCut(tail, unclosed.environment === 'tikzpicture')
         ? placeOf(source, unclosed.offset + tail.length - lastLine.length)
+        : null;
+}
+
+/**
+ * GH-462: своя преамбула и \begin{document} есть, а \end{document} нет ни в
+ * одном сегменте: последняя строка последнего LaTeX-сегмента
+ */
+function documentWithoutEnd(sources: LatexSource[]): CodePlace | null {
+    const last = sources[sources.length - 1];
+    return last &&
+        sources.some(({ text }) => DOCUMENT_CLASS.test(text)) &&
+        sources.some(({ text }) => BEGIN_DOCUMENT.test(text)) &&
+        !sources.some(({ text }) => END_DOCUMENT.test(text))
+        ? placeOf(last, last.text.trimEnd().length)
         : null;
 }
 
@@ -1400,6 +1509,29 @@ export function detectLatexHints({
     if (textSources(segments).length === 0) {
         return [];
     }
+    // GH-406: ошибки сегмента с Markdown объясняет его тип, а не сам текст.
+    // Остальные сегменты разбираем так, будто этот уже исправлен
+    const markdown = markdownSegments(sources, allErrors);
+    if (markdown.length > 0) {
+        const wrong = new Set(markdown.map(({ segment }) => segment));
+        return [
+            markdown[0],
+            ...detectLatexHints({
+                segments: segments.map((segment, index) =>
+                    wrong.has(index + 1) ? { ...segment, type: 'md' } : segment
+                ),
+                errors: allErrors.filter(
+                    ({ payload }) =>
+                        payload.latexFile ||
+                        !wrong.has(payload.segmentId ?? undefined)
+                ),
+                compiler,
+                files,
+                header,
+                documentEndFiles,
+            }),
+        ];
+    }
     // GH-438: байты картинки TeX читает как текст: причина одна, а ошибок сотни
     const errors = allErrors.filter((error) => !isInsideImage(error));
     const image = errors.length < allErrors.length ? imageInput(sources) : null;
@@ -1586,11 +1718,27 @@ export function detectLatexHints({
     const truncated = unclosed
         ? truncatedCode(sources, unclosed)
         : truncatedBody;
+    // GH-462: слайд, начатый внутри другого, тоже остаётся без своего \end
+    const outerFrame = failed ? nestedFrame(sources) : null;
+    if (outerFrame) {
+        hints.push({ kind: 'nested_frame', ...outerFrame });
+    }
+    const documentCut =
+        unclosed && !truncated && !outerFrame
+            ? documentWithoutEnd(sources)
+            : null;
     if (unclosed && truncated) {
         hints.push({
             kind: 'truncated_code',
             environment: unclosed.environment,
             ...truncated,
+        });
+    } else if (unclosed && documentCut) {
+        hints.push({
+            kind: 'truncated_code',
+            environment: unclosed.environment,
+            withoutDocumentEnd: true,
+            ...documentCut,
         });
     } else if (truncatedBody) {
         hints.push({ kind: 'truncated_document', ...truncatedBody });
@@ -1701,11 +1849,18 @@ export function detectLatexHints({
         const unknownChars = otherCharacters.filter(
             (char) => !unicodeReplaceable(char)
         );
+        // GH-462: над русской буквой это ударение, и команда формулы тут не поможет
+        const stressed = otherCharacters.every(isCombiningMark)
+            ? stressedWord(sources, otherCharacters)
+            : null;
         hints.push({
             // GH-389: знак над буквой не печатает и XeLaTeX: совет о нём был бы ложным
-            kind: otherCharacters.every(isCombiningMark)
-                ? 'combining_mark'
-                : 'unicode_character',
+            kind: stressed
+                ? 'stress_mark'
+                : otherCharacters.every(isCombiningMark)
+                  ? 'combining_mark'
+                  : 'unicode_character',
+            ...(stressed ? { suggestion: stressed } : {}),
             ...(unknownChars.length < otherCharacters.length
                 ? { fix: 'replace_unicode' as const }
                 : {}),
@@ -1756,11 +1911,16 @@ export function detectLatexHints({
         const name = missingFile.replace(/\.(cls|sty|tex)$/, '');
         // GH-340: рядом лежит тот же файл с другим расширением или регистром
         const similar = similarProjectFile(missingFile, files);
+        // GH-459: или тот же файл в другой папке
+        const elsewhere = similar
+            ? undefined
+            : sameNameElsewhere(missingFile, files);
+        const suggestion = similar ?? elsewhere;
         hints.push({
-            kind: 'file_not_found',
+            kind: elsewhere ? 'file_in_folder' : 'file_not_found',
             file: missingFile,
-            ...(similar
-                ? { fix: 'replace_file_name' as const, suggestion: similar }
+            ...(suggestion
+                ? { fix: 'replace_file_name' as const, suggestion }
                 : { fix: 'open_files' as const }),
             ...(firstMatch(sources, new RegExp(escapeRegExp(name))) ?? {}),
         });
@@ -1812,7 +1972,17 @@ export function detectLatexHints({
     }
 
     // GH-340: «Misplaced \noalign» бывает от \centering в колонке p{} и от линии вне таблицы
-    if (has(messages, /Misplaced \\noalign|Extra alignment tab/)) {
+    // GH-458: & из проверки пустого аргумента внутри таблицы разделяет столбцы
+    const emptyCheck = has(messages, EMPTY_CHECK_ERROR)
+        ? ampersandCheck(sources)
+        : null;
+    if (emptyCheck) {
+        hints.push(emptyCheck);
+    }
+    if (
+        !emptyCheck &&
+        has(messages, /Misplaced \\noalign|Extra alignment tab/)
+    ) {
         const place = centeringInTable(sources);
         if (place) {
             hints.push({
@@ -1883,6 +2053,26 @@ export function detectLatexHints({
     }
     if (typos) {
         hints.push(typos);
+    }
+    // GH-458: перенос строки из кода программы
+    if (unknownCommands.includes('n')) {
+        const place = sources
+            .map((source) => {
+                const [first] = codeEscapes(source.text);
+                return first ? placeOf(source, first.at) : null;
+            })
+            .find(Boolean);
+        if (place) {
+            hints.push({
+                kind: 'code_line_break',
+                fix: 'escape_code_escapes',
+                ...place,
+            });
+        }
+    }
+    // GH-462
+    if (has(messages, NO_BIBLIOGRAPHY_STYLE)) {
+        hints.push(bibliographyWithoutStyle(sources));
     }
     // GH-415: знак номера из старых русских пакетов, в pdfLaTeX с T2A его нет
     if (unknownCommands.includes('No')) {
@@ -2000,6 +2190,13 @@ export function detectLatexHints({
         }
     }
 
+    // GH-458: 2^\sin{x} и лишняя } в формуле
+    hints.push(
+        ...[
+            functionInScript(sources, errors),
+            extraBraceInMath(sources, errors),
+        ].filter((hint) => hint !== null)
+    );
     // GH-415: align внутри $$ или equation: внешняя формула лишняя
     const nested = nestedDisplayHint(sources, errors);
     if (nested) {
@@ -2139,7 +2336,9 @@ export function detectLatexHints({
     if (
         unclosed &&
         !truncated &&
-        unclosed.environment !== undefinedEnvironment
+        unclosed.environment !== undefinedEnvironment &&
+        // GH-462: \end{frame} в конце документа вложенный слайд не исправит
+        !(outerFrame && unclosed.environment === 'frame')
     ) {
         hints.push({
             kind: 'unclosed_environment',
@@ -2179,6 +2378,20 @@ export function detectLatexHints({
                 ...quotes,
             });
         }
+        // GH-457: в \texttt обычно код или команда, и «ёлочки» его портят
+        const inCode = sources
+            .map((source) => {
+                const [first] = codeQuotes(source.text);
+                return first === undefined ? null : placeOf(source, first);
+            })
+            .find(Boolean);
+        if (inCode) {
+            hints.push({
+                kind: 'straight_quotes_in_code',
+                fix: 'replace_code_quotes',
+                ...inCode,
+            });
+        }
     }
 
     // сборка проходит без ошибок, а второй документ молча пропадает
@@ -2187,7 +2400,17 @@ export function detectLatexHints({
         hints.push({ kind: 'text_after_end_document', ...lost });
     }
 
-    return hints;
+    // GH-406: код вставлен не с начала: пока его не вставят целиком, чинить нечего
+    const cut = failed ? codeCutAtStart(sources) : null;
+    return cut
+        ? [
+              cut,
+              ...hints.filter(
+                  ({ kind, segment }) =>
+                      segment !== cut.segment || !CUT_CONSEQUENCES.has(kind)
+              ),
+          ]
+        : hints;
 }
 
 /** GH-336: «Command \X already defined» */
@@ -2715,7 +2938,11 @@ function blankLinesInMath(
     code: string,
     raw: string
 ): { at: number; end: number }[] {
-    return displayMathBodies(code)
+    const torn = scanMath(code).torn.map(([from, to]) => ({
+        start: from,
+        body: code.slice(from, to),
+    }));
+    return [...displayMathBodies(code), ...torn]
         .flatMap(({ start, body }) =>
             Array.from(body.matchAll(BLANK_LINE), (blank) => ({
                 at: start + blank.index,
@@ -3490,6 +3717,7 @@ function replaceCombiningMarksIn(
         text,
         code,
         marks,
+        markdown,
         (at) => isMath(at, true) && !isText(at)
     );
 }
@@ -3663,6 +3891,21 @@ export function similarProjectFile(
             withoutExtension(file).toLowerCase() === base
     );
     return candidates.length === 1 ? candidates[0] : undefined;
+}
+
+/**
+ * GH-459: файл с тем же именем в другой папке проекта: картинки перенесли, а в
+ * коде осталось одно имя. Если таких несколько, выбирать за человека нельзя
+ */
+export function sameNameElsewhere(
+    missing: string,
+    files: readonly string[]
+): string | undefined {
+    const name = missing.slice(missing.lastIndexOf('/') + 1);
+    const found = files
+        .map(withoutLeadingSlash)
+        .filter((file) => file.slice(file.lastIndexOf('/') + 1) === name);
+    return found.length === 1 ? found[0] : undefined;
 }
 
 /** Окружения таблиц: внутри них \hline и \midrule на своём месте */
@@ -5181,8 +5424,39 @@ const BABEL_RUSSIAN =
 const STRAIGHT_QUOTES =
     /(^|[\s([{—–])"(?![<>~=|'`-])([^"\n]*?[\p{L}\p{N}.!?)][^"\n]*?|[\p{L}\p{N}])"(?=$|[\s.,;:!?)\]}—–])/gmu;
 
+/** GH-457: \texttt{…}: в нём код и команды */
+const codeFontRanges = (code: string): [number, number][] =>
+    Array.from(code.matchAll(/\\texttt\s*\{/g)).flatMap((match) => {
+        const open = match.index + match[0].length - 1;
+        const close = groupEnd(code, open);
+        return close < 0 ? [] : [[open, close] as [number, number]];
+    });
+
+/** GH-457: прямые кавычки в \texttt{…}, каждая сама по себе: в коде они бывают и без пары */
+const codeQuotes = (code: string): number[] =>
+    codeFontRanges(code).flatMap(([from, to]) =>
+        Array.from(
+            code.slice(from, to).matchAll(/"/g),
+            ({ index }) => from + index
+        )
+            // \" это знак над буквой
+            .filter((at) => isLineBreakAt(code, at))
+    );
+
+/** Исправление GH-457: " в \texttt становится \textquotedbl{} и печатается прямой кавычкой */
+export const replaceCodeQuotes = (text: string): string =>
+    codeQuotes(latexCode(text)).reduceRight(
+        (result, at) =>
+            `${result.slice(0, at)}\\textquotedbl{}${result.slice(at + 1)}`,
+        text
+    );
+
 function straightQuotes(code: string): { at: number; end: number }[] {
-    const skipped = rangeTest([...mathRanges(code), ...nameRanges(code)]);
+    const skipped = rangeTest([
+        ...mathRanges(code),
+        ...nameRanges(code),
+        ...codeFontRanges(code),
+    ]);
     return Array.from(code.matchAll(STRAIGHT_QUOTES))
         .map((match) => {
             const at = match.index + match[1].length;
@@ -5422,6 +5696,7 @@ function replaceCombiningMarks(
     text: string,
     code: string,
     wanted: Set<string>,
+    markdown: boolean,
     inMath: (at: number) => boolean
 ): string {
     const edits: { at: number; end: number; text: string }[] = [];
@@ -5440,6 +5715,19 @@ function replaceCombiningMarks(
             continue;
         }
         const math = accentedLetterMath(base, marks);
+        // GH-462: в Markdown \' это экранированная кавычка, там буква остаётся как есть
+        const accented =
+            markdown || inMath(match.index)
+                ? null
+                : accentedCyrillic(base, marks);
+        if (accented) {
+            edits.push({
+                at: match.index,
+                end: match.index + whole.length,
+                text: accented,
+            });
+            continue;
+        }
         if (!math) {
             continue;
         }
@@ -6714,6 +7002,14 @@ function hintText(hint: LatexHint, texts: Translations['latex_hints']): string {
             return hint.fix
                 ? texts.combining_mark
                 : texts.combining_mark_no_button;
+        case 'truncated_code':
+            return hint.withoutDocumentEnd
+                ? texts.truncated_code_no_end
+                : texts.truncated_code;
+        case 'file_in_folder':
+            return hint.suggestion?.includes('/')
+                ? texts.file_in_folder
+                : texts.file_in_root;
         case 'dvips_option':
             return hint.file
                 ? texts.dvips_option_file
@@ -6735,6 +7031,10 @@ export function fillHintText(template: string, hint: LatexHint): string {
         ['command', hint.command ?? ''],
         ['file', hint.file ?? ''],
         ['suggestion', hint.suggestion ?? ''],
+        [
+            'folder',
+            hint.suggestion?.slice(0, hint.suggestion.lastIndexOf('/')) ?? '',
+        ],
         ['package', hint.package ?? ''],
         [
             'commands',
@@ -6843,3 +7143,439 @@ export const describeLatexHint = (
     latexHintParts(hint, texts)
         .map(({ text }) => text)
         .join('');
+
+/* ------------------------------------------------------------------ */
+/* GH-458: функция в степени без скобок                               */
+/* ------------------------------------------------------------------ */
+
+const MISSING_OPEN_BRACE = /Missing \{ inserted/;
+/** Их пишут и одним словом: x_\max. Соседняя буква к ним не относится */
+const LIMIT_NAMES = new Set(
+    'max min sup inf lim limsup liminf det dim ker gcd deg hom arg Pr'.split(
+        ' '
+    )
+);
+const FUNCTION_NAMES = new Set([
+    ...LIMIT_NAMES,
+    ...(
+        'sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh coth log ln lg exp ' +
+        'tg ctg arctg arcctg sh ch th cth'
+    ).split(' '),
+]);
+/** Сколько групп {…} берёт команда. \frac, \text и \mathrm в степени работают и без скобок */
+const SCRIPT_ARGUMENTS = new Map([
+    ...(
+        'sqrt operatorname overline underline vec hat bar tilde dot ddot acute grave check ' +
+        'breve mathring widehat widetilde overrightarrow boldsymbol bm mbox'
+    )
+        .split(' ')
+        .map((name): [string, number] => [name, 1]),
+    ...'dfrac tfrac binom dbinom tbinom'
+        .split(' ')
+        .map((name): [string, number] => [name, 2]),
+]);
+
+interface BareScript {
+    /** Что взять в скобки: команда со своим аргументом */
+    at: number;
+    end: number;
+    mark: string;
+    command: string;
+}
+
+/** Где кончается то, что стоит в степени: команда name, прочитанная до from */
+function scriptContentEnd(code: string, name: string, from: number): number {
+    const skip = (pattern: RegExp, at: number) =>
+        at + (pattern.exec(code.slice(at, at + 80))?.[0].length ?? 0);
+    const groups = SCRIPT_ARGUMENTS.get(name);
+    if (groups) {
+        let end = skip(/^\s*\[[^\]]*\]/, from);
+        for (let index = 0; index < groups; index++) {
+            const open = skip(/^\s*/, end);
+            end =
+                code[open] === '{'
+                    ? groupEnd(code, open) + 1
+                    : skip(/^(?:\\[A-Za-z]+|[^\s{}$&\\])/, open);
+        }
+        return end;
+    }
+    // \sin^2 x: степень самой функции
+    const power = LIMIT_NAMES.has(name) ? -1 : scriptEnd(code, from);
+    const end = power > 0 ? power : from;
+    if (code[end] === '{') {
+        return groupEnd(code, end) + 1;
+    }
+    if (code[end] === '(') {
+        const close = /^\([^()$\n]*(?:\([^()$\n]*\)[^()$\n]*)*\)/;
+        return skip(close, end);
+    }
+    return LIMIT_NAMES.has(name)
+        ? end
+        : skip(/^[ \t]*(?:\\[A-Za-z]+|[A-Za-z0-9])/, end);
+}
+
+function bareScripts(code: string): BareScript[] {
+    const inMath = rangeTest([
+        ...mathRanges(code),
+        // тело своей команды тоже станет формулой
+        ...macroDefinitions(code).map(
+            ({ bodyStart, bodyEnd }): [number, number] => [bodyStart, bodyEnd]
+        ),
+    ]);
+    return Array.from(
+        code.matchAll(/([_^])[ \t]*\\([A-Za-z]+)(?![A-Za-z@])/g)
+    ).flatMap((match) => {
+        const [whole, mark, name] = match;
+        if (
+            !(FUNCTION_NAMES.has(name) || SCRIPT_ARGUMENTS.has(name)) ||
+            !inMath(match.index) ||
+            !isLineBreakAt(code, match.index)
+        ) {
+            return [];
+        }
+        const at = match.index + whole.length - name.length - 1;
+        const end = scriptContentEnd(code, name, at + name.length + 1);
+        return end > at ? [{ at, end, mark, command: `\\${name}` }] : [];
+    });
+}
+
+function functionInScript(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint | null {
+    const lines = errorLinesOf(errors, MISSING_OPEN_BRACE);
+    const found = nearestToErrors(
+        sources,
+        sources.flatMap((source) =>
+            bareScripts(source.text).map((script) => ({
+                ...placeOf(source, script.at),
+                mark: script.mark,
+                command: script.command,
+                content: source.text.slice(script.at, script.end),
+            }))
+        ),
+        lines
+    );
+    return found && has(latexMessages(errors), MISSING_OPEN_BRACE)
+        ? {
+              kind: 'function_in_script',
+              fix: 'brace_scripts',
+              command: found.command,
+              suggestion: `${found.mark}{${
+                  found.content.length > 30 || found.content.includes('\n')
+                      ? `${found.command}…`
+                      : found.content
+              }}`,
+              segment: found.segment,
+              line: found.line,
+          }
+        : null;
+}
+
+/** Исправление GH-458: 2^\sin{x} становится 2^{\sin{x}} */
+export const braceScripts = (text: string): string =>
+    insertAt(
+        text,
+        bareScripts(latexCode(text)).flatMap(({ at, end }) => [
+            { at, text: '{' },
+            { at: end, text: '}' },
+        ])
+    );
+
+/* ------------------------------------------------------------------ */
+/* GH-458: лишняя } в формуле                                         */
+/* ------------------------------------------------------------------ */
+
+const EXTRA_BRACE_IN_MATH = /Extra \}, or forgotten \$/;
+
+/** Чем открыта формула: в примере рядом со скобкой это ни к чему */
+const MATH_OPENER = /^(?:\$\$?|\\[([]|\\begin\s*\{[^}]*\})\s*/;
+
+/** Скобки }, которым в своей формуле нет пары, и несколько знаков перед ними: в длинной формуле скобку иначе не найти */
+const extraBraces = (code: string): { at: number; example: string }[] =>
+    mathRanges(code).flatMap(([from, to]) => {
+        const formula = code.slice(from, to);
+        const start = MATH_OPENER.exec(formula)?.[0].length ?? 0;
+        const extra: { at: number; example: string }[] = [];
+        let depth = 0;
+        for (let at = start; at < formula.length; at++) {
+            if (formula[at] === '\\') {
+                at++;
+            } else if (formula[at] === '{') {
+                depth++;
+            } else if (formula[at] === '}' && --depth < 0) {
+                depth = 0;
+                extra.push({
+                    at: from + at,
+                    example: formula
+                        .slice(Math.max(start, at - 10), at + 1)
+                        .replace(/^[^]*\n/, '')
+                        .trimStart(),
+                });
+            }
+        }
+        return extra;
+    });
+
+function extraBraceInMath(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint | null {
+    if (!has(latexMessages(errors), EXTRA_BRACE_IN_MATH)) {
+        return null;
+    }
+    const found = nearestToErrors(
+        sources,
+        sources.flatMap((source) =>
+            extraBraces(source.text).map(({ at, example }) => ({
+                ...placeOf(source, at),
+                command: example,
+            }))
+        ),
+        errorLinesOf(errors, EXTRA_BRACE_IN_MATH)
+    );
+    return found ? { kind: 'extra_brace_in_math', ...found } : null;
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-458: \n из кода программы                                       */
+/* ------------------------------------------------------------------ */
+
+const CODE_NEWLINE = /\\n(?![A-Za-z@])/;
+/** \r и \t в LaTeX это знаки над буквой: \r{a}. Рядом с \n это тоже код */
+const CODE_ESCAPE = /\\(?:n(?![A-Za-z@])|[rt](?![A-Za-z@{]))/g;
+
+function codeEscapes(code: string): { at: number }[] {
+    let start = 0;
+    return code.split('\n').flatMap((line) => {
+        const from = start;
+        start += line.length + 1;
+        return CODE_NEWLINE.test(line)
+            ? Array.from(line.matchAll(CODE_ESCAPE), ({ index }) => ({
+                  at: from + index,
+              })).filter(({ at }) => isLineBreakAt(code, at))
+            : [];
+    });
+}
+
+/** Исправление GH-458: \n из кода становится \textbackslash n, соседний \r тоже */
+export const escapeCodeEscapes = (text: string): string =>
+    codeEscapes(latexCode(text)).reduceRight(
+        (result, { at }) =>
+            `${result.slice(0, at)}\\textbackslash ${result.slice(at + 1)}`,
+        text
+    );
+
+/* ------------------------------------------------------------------ */
+/* GH-458: проверка пустого аргумента через &                         */
+/* ------------------------------------------------------------------ */
+
+const EMPTY_CHECK_ERROR = /Extra alignment tab|Incomplete \\ifx/;
+const EMPTY_CHECK = /\\ifx\s*&\s*(#+\d)\s*&/g;
+const withoutAmpersand = (parameter: string) =>
+    `\\if\\relax\\detokenize{${parameter}}\\relax`;
+
+function ampersandCheck(sources: LatexSource[]): LatexHint | null {
+    for (const source of sources) {
+        const [found] = source.text.matchAll(EMPTY_CHECK);
+        if (found) {
+            return {
+                kind: 'empty_check_in_table',
+                fix: 'replace_empty_check',
+                command: found[0],
+                suggestion: withoutAmpersand(found[1]),
+                ...placeOf(source, found.index),
+            };
+        }
+    }
+    return null;
+}
+
+/** Исправление GH-458: \ifx&#1& становится \if\relax\detokenize{#1}\relax */
+export const replaceEmptyChecks = (text: string): string =>
+    Array.from(latexCode(text).matchAll(EMPTY_CHECK)).reduceRight(
+        (result, { 0: found, 1: parameter, index }) => {
+            const rest = result.slice(index + found.length);
+            // буква сразу за \relax продолжила бы имя команды
+            const glue = /^[A-Za-z]/.test(rest) ? ' ' : '';
+            return `${result.slice(0, index)}${withoutAmpersand(parameter)}${glue}${rest}`;
+        },
+        text
+    );
+
+/* ------------------------------------------------------------------ */
+/* GH-462: стиль списка литературы, слайд в слайде                    */
+/* ------------------------------------------------------------------ */
+
+const NO_BIBLIOGRAPHY_STYLE = /found no \\bibstyle command/;
+const BIBLIOGRAPHY = /\\bibliography\s*\{/;
+
+function bibliographyWithoutStyle(sources: LatexSource[]): LatexHint {
+    const place = firstMatch(sources, BIBLIOGRAPHY);
+    return {
+        kind: 'bibliography_style_missing',
+        // у natbib со ссылками «автор, год» свой стиль
+        suggestion: usesPackage(sources, 'natbib') ? 'plainnat' : 'plain',
+        ...(place ? { fix: 'add_bibliography_style' as const, ...place } : {}),
+    };
+}
+
+/** Исправление GH-462: \bibliographystyle встаёт строкой перед \bibliography. null, если её в сегменте нет */
+export function addBibliographyStyle(
+    text: string,
+    style: string
+): string | null {
+    const at = latexCode(text).search(BIBLIOGRAPHY);
+    return at < 0
+        ? null
+        : insertLine(text, at, `\\bibliographystyle{${style}}`);
+}
+
+/** Слайд, внутри которого начат другой: место внешнего */
+function nestedFrame(sources: LatexSource[]): CodePlace | null {
+    const open: CodePlace[] = [];
+    for (const source of sources) {
+        for (const token of source.text.matchAll(ENVIRONMENT_TOKEN)) {
+            const [, kind, name] = token;
+            if (name.trim() !== 'frame') {
+                continue;
+            }
+            if (kind === 'end') {
+                open.pop();
+            } else if (open.length > 0) {
+                return open[0];
+            } else {
+                open.push(placeOf(source, token.index));
+            }
+        }
+    }
+    return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-462: ударение в русском слове                                   */
+/* ------------------------------------------------------------------ */
+
+/** Команды текста для знаков над буквой: русскую букву они принимают, команды формул нет */
+const TEXT_ACCENTS: Record<string, string> = {
+    '\u0300': '\\`',
+    '\u0301': "\\'",
+    '\u0302': '\\^',
+    '\u0303': '\\~',
+    '\u0304': '\\=',
+    '\u0306': '\\u',
+    '\u0307': '\\.',
+    '\u0308': '\\"',
+    '\u030A': '\\r',
+    '\u030B': '\\H',
+    '\u030C': '\\v',
+};
+
+/** ы со знаком ударения это \'{ы}. null, если буква не русская или знак незнакомый */
+function accentedCyrillic(base: string, marks: string): string | null {
+    if (!CYRILLIC.test(base)) {
+        return null;
+    }
+    let result = base;
+    for (const mark of marks) {
+        const command = TEXT_ACCENTS[mark];
+        if (!command) {
+            return null;
+        }
+        result = `${command}{${result}}`;
+    }
+    return result;
+}
+
+/** Слово с ударением и как его написать, если знаки стоят только над русскими буквами */
+function stressedWord(sources: LatexSource[], chars: string[]): string | null {
+    let example: string | null = null;
+    for (const { text } of sources) {
+        for (const { 0: found, 1: base, 2: marks, index } of text.matchAll(
+            /(\P{M})(\p{M}+)/gu
+        )) {
+            if (![...marks].some((mark) => chars.includes(mark))) {
+                continue;
+            }
+            const accented = accentedCyrillic(base, marks);
+            if (!accented) {
+                return null;
+            }
+            const before = /[\p{L}\p{M}]*$/u.exec(text.slice(0, index))?.[0];
+            const after = /^[\p{L}\p{M}]*/u.exec(
+                text.slice(index + found.length)
+            )?.[0];
+            example ??= `${before}${accented}${after}`;
+        }
+    }
+    return example;
+}
+
+/* ------------------------------------------------------------------ */
+/* GH-406: Markdown в LaTeX-сегменте и код, обрезанный с начала       */
+/* ------------------------------------------------------------------ */
+
+/** LaTeX-сегменты с признаками Markdown, на которых сборка упала */
+function markdownSegments(
+    sources: LatexSource[],
+    errors: CompileErrorResult[]
+): LatexHint[] {
+    return sources.flatMap((source) => {
+        const at = markdownSignAt(source.text);
+        return at >= 0 &&
+            errors.some(
+                ({ code, payload }) =>
+                    code === CompileError.LATEX_ERROR &&
+                    !payload.latexFile &&
+                    payload.segmentId === source.index + 1
+            )
+            ? [
+                  {
+                      kind: 'markdown_in_latex' as const,
+                      fix: 'make_markdown' as const,
+                      ...placeOf(source, at),
+                  },
+              ]
+            : [];
+    });
+}
+
+/**
+ * Сегмент начинается с чужого \end{X}: начало кода при копировании осталось
+ * за краем. Открывать окружение мог и сегмент выше
+ */
+function codeCutAtStart(sources: LatexSource[]): LatexHint | null {
+    const open: string[] = [];
+    for (const source of sources) {
+        const tokens = Array.from(source.text.matchAll(ENVIRONMENT_TOKEN));
+        for (const [index, token] of tokens.entries()) {
+            const environment = token[2].trim();
+            if (token[1] === 'begin') {
+                open.push(environment);
+                continue;
+            }
+            const at = open.lastIndexOf(environment);
+            if (at >= 0) {
+                open.length = at;
+            } else if (index === 0 && environment !== 'document') {
+                return {
+                    kind: 'truncated_start',
+                    environment,
+                    ...placeOf(source, token.index),
+                };
+            }
+        }
+    }
+    return null;
+}
+
+/** Что ещё находится в обрезанном сегменте: это следствия, и чинить их по одному незачем */
+const CUT_CONSEQUENCES = new Set<LatexHintKind>([
+    'ampersand_in_text',
+    'unclosed_math',
+    'math_command_in_text',
+    'script_outside_math',
+    'unescaped_underscore',
+    'unbalanced_braces',
+    'unclosed_environment',
+]);

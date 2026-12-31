@@ -120,3 +120,24 @@ test('в проекте Markdown LaTeX-сегмент код не соберёт
     );
     await expect(notice(page)).toHaveCount(0);
 });
+
+// GH-406
+test('ответ чат-бота в LaTeX-сегменте: плашка делает сегмент Markdown-сегментом', async ({
+    page,
+}) => {
+    const { saved } = await openProject(page, 'latex');
+    const markdown = '## Shift along $z$\n$$T = 1$$\n**The same matrix.**';
+
+    await paste(page, markdown);
+
+    await expect(notice(page)).toContainText('looks like Markdown');
+    await notice(page)
+        .getByRole('button', { name: 'Make it Markdown' })
+        .click();
+
+    await expect(notice(page)).toHaveCount(0);
+    await expect(segmentType(page)).toHaveText('Markdown');
+    await expect
+        .poll(() => saved.at(-1)?.segments[0])
+        .toMatchObject({ type: 'md', text: markdown });
+});

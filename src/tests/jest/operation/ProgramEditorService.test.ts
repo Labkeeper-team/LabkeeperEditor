@@ -1481,6 +1481,90 @@ describe('latex hint fixes', () => {
         });
     });
 
+    // GH-458, GH-462, GH-457, GH-459
+    test.each([
+        ['$2^\\sin{x}$', { fix: 'brace_scripts' }, '$2^{\\sin{x}}$'],
+        [
+            '\\texttt{a\\r\\n}',
+            { fix: 'escape_code_escapes' },
+            '\\texttt{a\\textbackslash r\\textbackslash n}',
+        ],
+        [
+            '\\ifx&#1&a\\fi',
+            { fix: 'replace_empty_check' },
+            '\\if\\relax\\detokenize{#1}\\relax a\\fi',
+        ],
+        [
+            '\\texttt{"a"}',
+            { fix: 'replace_code_quotes' },
+            '\\texttt{\\textquotedbl{}a\\textquotedbl{}}',
+        ],
+        [
+            '\\bibliography{refs}',
+            {
+                fix: 'add_bibliography_style',
+                segment: 1,
+                suggestion: 'plainnat',
+            },
+            '\\bibliographystyle{plainnat}\n\\bibliography{refs}',
+        ],
+        [
+            '\\includegraphics{fig.png} \\input{intro}',
+            {
+                fix: 'replace_file_name',
+                file: 'fig.png',
+                suggestion: 'images/fig.png',
+            },
+            '\\includegraphics{images/fig.png} \\input{intro}',
+        ],
+        [
+            '\\input{intro}',
+            {
+                fix: 'replace_file_name',
+                file: 'intro.tex',
+                suggestion: 'ch/intro.tex',
+            },
+            '\\input{ch/intro}',
+        ],
+    ] as const)('%s: the button %j', async (before, hint, after) => {
+        const ctx = await latexProject(before);
+        expect(await ctx.programEditorService.applyLatexHintFix(hint, '')).toBe(
+            true
+        );
+        expect(texts(ctx)).toEqual([after]);
+        // второй раз чинить нечего
+        if (hint.fix !== 'add_bibliography_style') {
+            expect(
+                await ctx.programEditorService.applyLatexHintFix(hint, '')
+            ).toBe(false);
+        }
+    });
+
+    // GH-406
+    test('Markdown in a LaTeX segment: only the type of this segment changes', async () => {
+        const ctx = await latexProject('Введение', '## Итог');
+        expect(
+            await ctx.programEditorService.applyLatexHintFix(
+                { fix: 'make_markdown', segment: 2 },
+                ''
+            )
+        ).toBe(true);
+        expect(
+            ctx.programService
+                .getCurrentProgram()
+                .segments.map(({ type, text }) => [type, text])
+        ).toEqual([
+            ['latex', 'Введение'],
+            ['md', '## Итог'],
+        ]);
+        expect(
+            await ctx.programEditorService.applyLatexHintFix(
+                { fix: 'make_markdown', segment: 2 },
+                ''
+            )
+        ).toBe(false);
+    });
+
     // GH-375: кнопка «Заменить на \\_» меняет только строки, где TeX нашёл ошибку
     test('underscores are escaped only on the lines of the hint', async () => {
         const ctx = await latexProject('sp_1\na_b', 'c_d\ne_f');

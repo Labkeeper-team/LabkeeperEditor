@@ -83,6 +83,9 @@ export const ru: Translations = {
     segment_type_notice: {
         text: 'Похоже на код LaTeX, а сегмент «{type}»: в документе он превратится в бессмысленный текст. Сделать сегмент LaTeX-сегментом?',
         convert: 'Сделать LaTeX',
+        markdown_text:
+            'Похоже на Markdown, а сегмент LaTeX: решётки и звёздочки в нём не работают, и сборка упадёт. Сделать сегмент Markdown-сегментом?',
+        markdown_convert: 'Сделать Markdown',
         dismiss: 'Оставить',
     },
     segment_error: {
@@ -520,6 +523,40 @@ export const ru: Translations = {
         display_math_in_box:
             'Внутри `\\fbox` нельзя начать формулу через `$$` ({place}). Рамку вокруг формулы рисует `\\[ \\boxed{…} \\]`.',
         fix_fbox_to_boxed: 'Заменить на \\boxed{…}',
+        // GH-458, GH-462, GH-457, GH-459, GH-406
+        truncated_code_no_end:
+            'Похоже, код скопирован не полностью ({place}): окружение `{environment}` не закрыто, и `\\end{document}` в конце нет. Вставьте код целиком.',
+        truncated_start:
+            'Похоже, код скопирован не с начала: `\\end{{environment}}` стоит без своего `\\begin{{environment}}` ({place}). Вставьте код целиком.',
+        function_in_script:
+            'Степень или индекс из `{command}` нужно взять в фигурные скобки ({place}): `{suggestion}`.',
+        fix_brace_scripts: 'Поставить {}',
+        extra_brace_in_math:
+            'В формуле лишняя скобка `}` ({place}), последняя здесь: `{command}`. Уберите её.',
+        code_line_break:
+            '`\\n` это перенос строки из кода программы, в LaTeX такой команды нет ({place}). Чтобы напечатать его, пишите `\\textbackslash n`.',
+        fix_escape_code_escapes: 'Заменить на \\textbackslash n',
+        empty_check_in_table:
+            'Проверка пустого аргумента `{command}` ломает таблицу: знак `&` в ней разделяет столбцы ({place}). Замените проверку на `{suggestion}`.',
+        fix_replace_empty_check: 'Заменить проверку',
+        bibliography_style_missing:
+            'Не указан стиль списка литературы ({place}). Перед `\\bibliography` нужна строка `\\bibliographystyle{{suggestion}}`.',
+        fix_add_bibliography_style:
+            'Добавить \\bibliographystyle{{suggestion}}',
+        nested_frame:
+            'Слайд начат внутри другого слайда. Внешний открыт здесь: {place}. Закройте его `\\end{frame}` до следующего `\\begin{frame}`.',
+        stress_mark:
+            'Ударение над русской буквой скопировано отдельным знаком ({place}), и LaTeX его не печатает. Поставьте ударение командой: `{suggestion}`.',
+        straight_quotes_in_code:
+            'Прямые кавычки `"` в русском документе служебные, и в `\\texttt` они съедают соседние знаки ({place}). Пишите `\\textquotedbl{}`.',
+        fix_replace_code_quotes: 'Заменить на \\textquotedbl{}',
+        file_in_folder:
+            'Файл `{file}` лежит в папке `{folder}` ({place}). Укажите путь вместе с папкой: `{suggestion}`.',
+        file_in_root:
+            'Файл `{file}` лежит не в этой папке, а рядом с остальными файлами проекта ({place}). Укажите одно имя: `{suggestion}`.',
+        markdown_in_latex:
+            'Похоже на Markdown ({place}): решётки и звёздочки в LaTeX не работают. В Markdown-сегменте этот текст соберётся.',
+        fix_make_markdown: 'Сделать Markdown-сегментом',
     },
     latex_compiler: {
         label: 'Компилятор LaTeX',

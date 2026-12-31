@@ -85,6 +85,9 @@ export const zh: Translations = {
     segment_type_notice: {
         text: '\u8FD9\u770B\u8D77\u6765\u662F LaTeX \u4EE3\u7801\uFF0C\u4F46\u7247\u6BB5\u7C7B\u578B\u662F\u201C{type}\u201D\uFF1A\u5728\u6587\u6863\u4E2D\u5B83\u4F1A\u53D8\u6210\u65E0\u610F\u4E49\u7684\u6587\u5B57\u3002\u8981\u628A\u5B83\u6539\u6210 LaTeX \u7247\u6BB5\u5417\uFF1F',
         convert: '\u6539\u6210 LaTeX',
+        markdown_text:
+            '这看起来是 Markdown，但片段类型是 LaTeX：井号和星号在这里不起作用，编译会失败。要把它改成 Markdown 片段吗？',
+        markdown_convert: '改成 Markdown',
         dismiss: '\u4FDD\u7559',
     },
     segment_error: {
@@ -527,6 +530,39 @@ export const zh: Translations = {
         display_math_in_box:
             '`\\fbox` 中不能用 `$$` 开始公式（{place}）。给公式加框用 `\\[ \\boxed{…} \\]`。',
         fix_fbox_to_boxed: '换成 \\boxed{…}',
+        // GH-458, GH-462, GH-457, GH-459, GH-406
+        truncated_code_no_end:
+            '代码似乎没有复制完整（{place}）：`{environment}` 环境没有闭合，末尾也没有 `\\end{document}`。请粘贴完整的代码。',
+        truncated_start:
+            '代码似乎缺少开头：`\\end{{environment}}` 没有对应的 `\\begin{{environment}}`（{place}）。请粘贴完整的代码。',
+        function_in_script:
+            '由 `{command}` 构成的上标或下标需要加花括号（{place}）：`{suggestion}`。',
+        fix_brace_scripts: '加上 {}',
+        extra_brace_in_math:
+            '公式中多了一个花括号 `}`（{place}），即这里的最后一个：`{command}`。请删除它。',
+        code_line_break:
+            '`\\n` 是程序代码中的换行符，LaTeX 没有这个命令（{place}）。要输出它，请写 `\\textbackslash n`。',
+        fix_escape_code_escapes: '替换为 \\textbackslash n',
+        empty_check_in_table:
+            '空参数检查 `{command}` 会破坏表格：`&` 在表格中用来分隔列（{place}）。请改用 `{suggestion}`。',
+        fix_replace_empty_check: '替换检查',
+        bibliography_style_missing:
+            '没有指定参考文献样式（{place}）。`\\bibliography` 之前需要 `\\bibliographystyle{{suggestion}}`。',
+        fix_add_bibliography_style: '添加 \\bibliographystyle{{suggestion}}',
+        nested_frame:
+            '一张幻灯片写在了另一张里面。外层幻灯片从这里开始：{place}。请在下一个 `\\begin{frame}` 之前用 `\\end{frame}` 结束它。',
+        stress_mark:
+            '俄文字母上的重音是单独的字符（{place}），LaTeX 无法输出。请用命令书写重音：`{suggestion}`。',
+        straight_quotes_in_code:
+            '俄语文档中的直引号 `"` 有特殊含义，在 `\\texttt` 中会吞掉相邻的字符（{place}）。请写 `\\textquotedbl{}`。',
+        fix_replace_code_quotes: '替换为 \\textquotedbl{}',
+        file_in_folder:
+            '文件 `{file}` 在文件夹 `{folder}` 中（{place}）。请写上文件夹路径：`{suggestion}`。',
+        file_in_root:
+            '文件 `{file}` 不在这个文件夹里，而是在项目根目录（{place}）。请只写文件名：`{suggestion}`。',
+        markdown_in_latex:
+            '这看起来是 Markdown（{place}）：井号和星号在 LaTeX 中不起作用。放在 Markdown 片段中即可编译。',
+        fix_make_markdown: '改为 Markdown 片段',
     },
     latex_compiler: {
         label: 'LaTeX 编译器',

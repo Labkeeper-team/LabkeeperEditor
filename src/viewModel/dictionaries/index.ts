@@ -101,6 +101,9 @@ export interface Translations {
     segment_type_notice: {
         text: string;
         convert: string;
+        /** GH-406: в LaTeX-сегмент вставили Markdown */
+        markdown_text: string;
+        markdown_convert: string;
         dismiss: string;
     };
 
@@ -414,6 +417,25 @@ export interface Translations {
         fix_remove_dvips: string;
         display_math_in_box: string;
         fix_fbox_to_boxed: string;
+        truncated_code_no_end: string;
+        truncated_start: string;
+        function_in_script: string;
+        fix_brace_scripts: string;
+        extra_brace_in_math: string;
+        code_line_break: string;
+        fix_escape_code_escapes: string;
+        empty_check_in_table: string;
+        fix_replace_empty_check: string;
+        bibliography_style_missing: string;
+        fix_add_bibliography_style: string;
+        nested_frame: string;
+        stress_mark: string;
+        straight_quotes_in_code: string;
+        fix_replace_code_quotes: string;
+        file_in_folder: string;
+        file_in_root: string;
+        markdown_in_latex: string;
+        fix_make_markdown: string;
     };
     latex_compiler: {
         label: string;

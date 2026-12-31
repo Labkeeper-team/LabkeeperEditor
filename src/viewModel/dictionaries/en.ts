@@ -81,6 +81,9 @@ export const en: Translations = {
     segment_type_notice: {
         text: 'This looks like LaTeX code, but the segment is “{type}”: in the document it turns into meaningless text. Make it a LaTeX segment?',
         convert: 'Make it LaTeX',
+        markdown_text:
+            'This looks like Markdown, but the segment is LaTeX: hashes and asterisks do not work here and the build will fail. Make it a Markdown segment?',
+        markdown_convert: 'Make it Markdown',
         dismiss: 'Keep',
     },
     segment_error: {
@@ -517,6 +520,39 @@ export const en: Translations = {
         display_math_in_box:
             'A formula cannot start with `$$` inside `\\fbox` ({place}). A frame around a formula is drawn with `\\[ \\boxed{…} \\]`.',
         fix_fbox_to_boxed: 'Replace with \\boxed{…}',
+        // GH-458, GH-462, GH-457, GH-459, GH-406
+        truncated_code_no_end:
+            'The code seems to be copied only in part ({place}): the `{environment}` environment is not closed and there is no `\\end{document}` at the end. Paste the whole code.',
+        truncated_start:
+            'The code seems to be copied without its beginning: `\\end{{environment}}` has no `\\begin{{environment}}` ({place}). Paste the whole code.',
+        function_in_script:
+            'A power or an index made of `{command}` needs braces ({place}): `{suggestion}`.',
+        fix_brace_scripts: 'Add {}',
+        extra_brace_in_math:
+            'The formula has an extra brace `}` ({place}), the last one here: `{command}`. Remove it.',
+        code_line_break:
+            '`\\n` is a line break from program code, LaTeX has no such command ({place}). To print it, write `\\textbackslash n`.',
+        fix_escape_code_escapes: 'Replace with \\textbackslash n',
+        empty_check_in_table:
+            'The empty argument check `{command}` breaks the table: `&` separates columns there ({place}). Replace the check with `{suggestion}`.',
+        fix_replace_empty_check: 'Replace the check',
+        bibliography_style_missing:
+            'The bibliography style is not set ({place}). Put `\\bibliographystyle{{suggestion}}` before `\\bibliography`.',
+        fix_add_bibliography_style: 'Add \\bibliographystyle{{suggestion}}',
+        nested_frame:
+            'A slide starts inside another slide. The outer one is opened here: {place}. Close it with `\\end{frame}` before the next `\\begin{frame}`.',
+        stress_mark:
+            'The stress mark over a Russian letter was copied as a separate character ({place}), and LaTeX does not print it. Use a command: `{suggestion}`.',
+        straight_quotes_in_code:
+            'Straight quotes `"` are special in a Russian document, and inside `\\texttt` they swallow the characters next to them ({place}). Write `\\textquotedbl{}`.',
+        fix_replace_code_quotes: 'Replace with \\textquotedbl{}',
+        file_in_folder:
+            'The file `{file}` is in the `{folder}` folder ({place}). Write the path with the folder: `{suggestion}`.',
+        file_in_root:
+            'The file `{file}` is not in this folder, it is in the root of the project ({place}). Write just its name: `{suggestion}`.',
+        markdown_in_latex:
+            'This looks like Markdown ({place}): hashes and asterisks do not work in LaTeX. In a Markdown segment this text will build.',
+        fix_make_markdown: 'Make it a Markdown segment',
     },
     latex_compiler: {
         label: 'LaTeX compiler',
