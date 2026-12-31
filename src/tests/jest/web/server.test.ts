@@ -899,6 +899,11 @@ describe('WebRpi', () => {
             'getBlogExampleProgramRequest',
             (rpi: WebRpi) => rpi.getBlogExampleProgramRequest('formulas'),
         ],
+        // GH-456
+        [
+            'getEditorConfigRequest',
+            (rpi: WebRpi) => rpi.getEditorConfigRequest(),
+        ],
     ])(
         '403 от %s не идёт в RPI unknown и Sentry, а шлёт Maybe crawler',
         async (request, call) => {

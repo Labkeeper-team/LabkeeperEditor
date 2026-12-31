@@ -856,10 +856,13 @@ export class WebRpi implements Rpi {
     }
 
     async getEditorConfigRequest(): Promise<RequestResult<EditorConfig>> {
-        return this.requestWrapper<EditorConfig>(
+        return this.crawlerAware(
             'getEditorConfigRequest',
-            [200],
-            () => axios.get(URLS.editorConfig)
+            await this.requestWrapper<EditorConfig>(
+                'getEditorConfigRequest',
+                [200, 403],
+                () => axios.get(URLS.editorConfig)
+            )
         );
     }
 

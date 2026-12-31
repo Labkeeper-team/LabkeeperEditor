@@ -144,8 +144,6 @@ export interface Translations {
     entry_point: {
         label: string;
         segments: string;
-        /** Вход к сегментам, когда их ещё нет и строка program.json скрыта */
-        add_segment: string;
         main_icon: string;
         make_main: string;
         segments_note: string;
@@ -816,6 +814,7 @@ export interface Translations {
             search_segments: string;
             read_file: string;
             read_text_from_image: string;
+            read_wiki: string;
             done: string;
             unknown_tool: string;
         };

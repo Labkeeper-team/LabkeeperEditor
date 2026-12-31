@@ -358,7 +358,8 @@ export class StartupService {
      * страницу / и терял адрес проекта, а любой сбой называл обрывом связи.
      * Теперь адрес остаётся, на экране «Повторить». Про интернет говорим
      * только при настоящем обрыве: о нём уже сказало общее сообщение. Иной
-     * сбой, например от расширения браузера, уходит в Sentry
+     * сбой, например от расширения браузера, уходит в Sentry. GH-456: 403 на
+     * старте подставляет робот, который соблюдает robots.txt, и это не сбой
      */
     private onUserInfoFailed = (result: RequestResult<UserInfo>): void => {
         const failure = result.isNetworkError ? 'network' : 'error';
@@ -366,7 +367,7 @@ export class StartupService {
             failure,
             ...(result.isNetworkError ? {} : { http_code: result.code }),
         });
-        if (!result.isNetworkError) {
+        if (!result.isNetworkError && !result.isForbidden) {
             reportToSentry(
                 'startup.user_info',
                 new Error(`User info request failed with ${result.code}`)

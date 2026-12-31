@@ -127,7 +127,6 @@ export const en: Translations = {
     entry_point: {
         label: 'Entry point',
         segments: 'Segments (program.json)',
-        add_segment: 'Add a segment',
         main_icon: 'Main file: the PDF is built from it',
         make_main: 'Make main',
         segments_note:
@@ -961,6 +960,7 @@ export const en: Translations = {
             search_segments: 'Searching segments',
             read_file: 'Reading a file',
             read_text_from_image: 'Reading text from an image',
+            read_wiki: 'Reading the documentation',
             done: 'Finishing up',
             unknown_tool: 'The agent performed an action',
         },

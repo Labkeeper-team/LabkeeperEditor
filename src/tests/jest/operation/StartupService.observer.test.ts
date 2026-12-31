@@ -80,6 +80,34 @@ test('analytics-starts-as-a-guest-when-user-info-did-not-answer', async () => {
     expect(rpi.getDefaultProjectRequest).not.toHaveBeenCalled();
 });
 
+// GH-456: 403 на старте подставляет робот, который соблюдает robots.txt
+test.each([
+    [403, 0],
+    [500, 1],
+])(
+    'user-info-%i-goes-to-the-error-collector-%i-times',
+    async (code, reports) => {
+        const { startupService, rpi, repository } = mockContext();
+        mockAuthenticatedStartup(rpi);
+        rpi.getUserInfoRequest = jest.fn().mockResolvedValue({
+            code,
+            body: undefined,
+            isOk: false,
+            isUnauth: false,
+            isForbidden: code === 403,
+        });
+        jest.mocked(Sentry.captureException).mockClear();
+
+        await startupService.onAppStartup();
+
+        expect(Sentry.captureException).toHaveBeenCalledTimes(reports);
+        // экран «Повторить» показан в обоих случаях
+        expect(repository.settingsViewModelRepository.startupFailure()).toBe(
+            'error'
+        );
+    }
+);
+
 // GH-250: язык уходит в аналитику с начала сессии и при каждой смене
 test('analytics-learns-the-language-before-the-session-starts', async () => {
     const { startupService, rpi, repository, observerService } = mockContext();

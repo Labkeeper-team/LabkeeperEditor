@@ -564,14 +564,35 @@ test('agent-response-keeps-raw-html-and-images-inert', async ({ page }) => {
     await expect(
         response.getByRole('link', { name: 'пиксель' })
     ).toHaveAttribute('href', 'https://example.com/pixel.png');
-    await expect(
-        response.getByRole('link', { name: 'опасно' })
-    ).not.toHaveAttribute('href', /javascript:/);
+    // GH-193: ссылка с пустым адресом открывала бы страницу самого проекта
+    await expect(response).toContainText('опасно');
+    await expect(response.getByRole('link', { name: 'опасно' })).toHaveCount(0);
     expect(
         await page.evaluate(
             () => (window as { __agentXss?: number }).__agentXss
         )
     ).toBeUndefined();
+});
+
+// GH-193: вместо имён обеих картинок в ответе стояло слово image
+test('agent-response-names-project-images', async ({ page }) => {
+    const storage =
+        'https://files.labkeeper.io/storage/user-1/project-e2a5b0de-5f0c-4d2a-9a57-0c9b0a5f1a11';
+    const answer = `Заменил ![image](${storage}/old.png) на ![image](${storage}/img/new.png), а ![image](fig.png) не трогал`;
+    await openChat(page, { frames: [finished('Done', answer)] });
+    await submitPrompt(page);
+
+    const response = page.locator('.agent-chat__response-text');
+    await expect(response).toHaveText(
+        'Заменил old.png на img/new.png, а fig.png не трогал'
+    );
+    await expect(
+        response.getByRole('link', { name: 'img/new.png' })
+    ).toHaveAttribute('href', `${storage}/img/new.png`);
+    // путь внутри проекта открыл бы страницу самого проекта
+    await expect(response.getByRole('link', { name: 'fig.png' })).toHaveCount(
+        0
+    );
 });
 
 test('agent-response-does-not-break-formulas', async ({ page }) => {

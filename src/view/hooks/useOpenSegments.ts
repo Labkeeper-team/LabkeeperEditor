@@ -7,7 +7,7 @@ import { selectEditorScreen } from '../store/selectors/program.ts';
 import { setMobileView, setShoFileManager } from '../store/slices/settings';
 import { useIsMobile } from './useMobile';
 
-/** GH-401: показать сегменты из файлового менеджера: строкой program.json и «Добавить сегмент» */
+/** GH-401: показать сегменты из файлового менеджера, строкой program.json */
 export const useOpenSegments = () => {
     const dispatch = useDispatch<AppDispatch>();
     const isMobile = useIsMobile();
