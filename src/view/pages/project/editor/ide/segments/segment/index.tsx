@@ -31,6 +31,8 @@ import {
     getMarkdownSpellcheckLint,
 } from './segmentSpellcheck';
 import { segmentEditorSelectionGutterFix } from './segmentEditorSelectionGutterFix';
+import { isSymbolPaletteOpen } from '../../../symbolPalette/isSymbolPaletteOpen.ts';
+import { templatePlaces } from '../../../symbolPalette/templatePlaces.ts';
 import { segmentEditorScaleLayoutSync } from './segmentEditorScaleLayoutSync';
 import { LATEX_PASTE_FILTER } from './latexPasteFilter';
 import { betterSegmentType } from '../../../../../../../viewModel/utils/latexPaste.ts';
@@ -450,6 +452,11 @@ export const SegmentEditor = memo(
         // Отдельный вызов для того, чтобы можно было таймер использовать
         // Таймер тоже тут нужен из-за CodeMirror
         const onBlur = useCallback(async () => {
+            // GH-450: фокус забрала палитра символов, а вставит она сюда: сегмент
+            // остаётся активным, и выделенный текст тоже
+            if (isSymbolPaletteOpen()) {
+                return;
+            }
             editor?.current?.editor?.blur?.();
             dispatch(
                 controller.onBlurSegmentRequest({
@@ -997,6 +1004,7 @@ export const SegmentEditor = memo(
                 segmentEditorScaleLayoutSync,
                 decorationsField,
                 ...hunkEditorExtensions,
+                templatePlaces,
                 languageExtension,
                 eventsExt,
                 filePasteHandler,

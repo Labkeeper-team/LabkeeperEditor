@@ -935,6 +935,24 @@ function textGroupRanges(code: string): [number, number][] {
     });
 }
 
+/** GH-450: стоит ли место внутри формулы. В \text{…} снова обычный текст. В Markdown % не комментарий */
+export function isInsideFormula(
+    text: string,
+    at: number,
+    markdown = false
+): boolean {
+    const code = markdown ? text : latexCode(text);
+    const { ranges, unclosed } = scanMath(code);
+    const isOpen = ranges.some(
+        // $ только что набрали, и формула кончается прямо на курсоре
+        ([from, to]) => to === at && unclosed.includes(from)
+    );
+    return (
+        (isOpen || rangeTest(ranges)(at, true)) &&
+        !rangeTest(textGroupRanges(code))(at, true)
+    );
+}
+
 /** Слова кириллицей подряд, с пробелами между ними: \text{скорость звука} */
 const CYRILLIC_RUN = /[А-Яа-яЁё]+(?:\s+[А-Яа-яЁё]+)*/g;
 

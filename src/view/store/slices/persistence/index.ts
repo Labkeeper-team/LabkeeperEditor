@@ -3,6 +3,7 @@ import type { ProjectsSort } from '../../../../viewModel/domain/projectsFilter.t
 import { Language } from '../../../../viewModel/dictionaries';
 import { AgentHistoryEntry, Hunk, Program } from '../../../../model/domain.ts';
 import { persistenceInitialState } from '../index.ts';
+import { withRecentSymbol } from '../../../../viewModel/utils/latexSymbols.ts';
 import { createEmptyProgram } from '../../../../model/repository/ProgramRepository.ts';
 import { AgentRunMode } from '../../../../model/rpi/agentSocket.ts';
 import { AgentCheckpointMode } from '../../../../viewModel/utils/agentCheckpoint.ts';
@@ -69,6 +70,12 @@ export const persistenceSlice = createSlice({
         setAgentPromptHeight(state, { payload }: PayloadAction<number | null>) {
             state.agentPromptHeight = payload;
         },
+        addRecentSymbol(state, { payload }: PayloadAction<string>) {
+            state.recentSymbols = withRecentSymbol(
+                state.recentSymbols,
+                payload
+            );
+        },
         setSkipClearHistoryConfirm(state, { payload }: PayloadAction<boolean>) {
             state.skipClearHistoryConfirm = payload;
         },
@@ -104,6 +111,7 @@ export const {
     setAgentPdfMarksHidden,
     setAgentRunMode,
     setCrossBorderConsentAcceptedLocally,
+    addRecentSymbol,
     setAgentPromptHeight,
     setSkipClearHistoryConfirm,
     setAgentCheckpointMode,

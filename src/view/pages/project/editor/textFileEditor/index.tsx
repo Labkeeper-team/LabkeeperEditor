@@ -32,6 +32,8 @@ import {
     syncCodeMirrorLayout,
 } from '../../../../utils/refreshCodeMirrorLayout';
 import { textFileEditorWheelScroll } from './textFileEditorWheelScroll';
+import { templatePlaces } from '../symbolPalette/templatePlaces.ts';
+import { SymbolPaletteButton } from '../symbolPalette/SymbolPaletteButton.tsx';
 import { ReservedNameNote } from './ReservedNameNote.tsx';
 import { TexEntryNote } from './TexEntryNote.tsx';
 import { isLatexTextFilePath } from '../../fileManager/svarFileTreeAdapter.ts';
@@ -403,6 +405,7 @@ export const TextFileEditor = () => {
 
     const codeMirrorExtensions = useMemo(
         () => [
+            ...(isLatexFile ? [templatePlaces] : []),
             ...languageExtension,
             EditorView.lineWrapping,
             ...(isLatexFile ? [] : [TEXT_FILE_PLAIN_TEXT_HIGHLIGHT]),
@@ -445,6 +448,9 @@ export const TextFileEditor = () => {
                     {isMobile ? <SynctexButton direction="toPdf" /> : null}
                 </div>
                 <EditorHeaderActions>
+                    {isLatexFile && !isReadonly ? (
+                        <SymbolPaletteButton />
+                    ) : null}
                     {isAuth && !isReadonly ? (
                         <div
                             className="text-file-editor-save-status"

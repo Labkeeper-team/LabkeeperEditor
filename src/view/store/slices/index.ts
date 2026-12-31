@@ -238,6 +238,8 @@ interface PersistenceState {
     skipClearHistoryConfirm: boolean;
     /** Высота панели запроса, выставленная ручкой; null значит авторост */
     agentPromptHeight: number | null;
+    /** GH-450: недавние символы палитры, последний первым */
+    recentSymbols: string[];
     /**
      * GH-256: правки и история агента гостя. Живут рядом с lastProgram, чтобы
      * пережить перезагрузку и уход на вход через OAuth, и уходят в проект при входе
@@ -366,6 +368,7 @@ export const persistenceInitialState: PersistenceState = {
     crossBorderConsentAcceptedLocally: false,
     skipClearHistoryConfirm: false,
     agentPromptHeight: null,
+    recentSymbols: [],
     agentCheckpointMode: AGENT_DEFAULT_CHECKPOINT_MODE,
     skipCheckpointRevertConfirm: false,
     guestAgentHunks: [],

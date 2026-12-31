@@ -152,6 +152,8 @@ export const Events = {
     EVENT_PDF_HUNK_REQUEST_FAILED: 'pdf_hunk_request_failed',
     // клик по файлу в ряду над запросом агента дописал его в запрос
     EVENT_AGENT_FILE_MENTIONED: 'agent_file_mentioned',
+    EVENT_SYMBOL_PALETTE_OPENED: 'symbol_palette_opened',
+    EVENT_SYMBOL_INSERTED: 'symbol_inserted',
     EVENT_MOBILE_VIEW_CHANGED: 'mobile_view_changed',
     // сработало сочетание клавиш страницы проекта, код в параметре hotkey
     EVENT_HOTKEY_USED: 'hotkey_used',
@@ -319,6 +321,8 @@ export const OPENPANEL_EVENT_NAMES: Record<string, string> = {
     [Events.EVENT_AGENT_PDF_SCROLL_FAILED]: 'Agent PDF scroll failed',
     [Events.EVENT_PDF_HUNK_REQUEST_FAILED]: 'PDF hunk request failed',
     [Events.EVENT_AGENT_FILE_MENTIONED]: 'Agent file mentioned',
+    [Events.EVENT_SYMBOL_PALETTE_OPENED]: 'Symbol palette opened',
+    [Events.EVENT_SYMBOL_INSERTED]: 'Symbol inserted',
     [Events.EVENT_MOBILE_VIEW_CHANGED]: 'Mobile view changed',
     [Events.EVENT_HOTKEY_USED]: 'Hotkey used',
     [Events.EVENT_HUNK_ACCEPTED]: 'Hunk accepted',

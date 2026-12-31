@@ -2,6 +2,7 @@ import { CompileError } from '../../model/domain.ts';
 import { en } from './en.ts';
 import { ru } from './ru.ts';
 import { zh } from './zh.ts';
+import type { SymbolGroup } from '../utils/latexSymbols.ts';
 
 export type Language = 'ru' | 'en' | 'zh';
 
@@ -98,6 +99,16 @@ export interface Translations {
     };
 
     /** GH-342: в формулу или Markdown вставили код LaTeX */
+    /** GH-450: палитра символов LaTeX */
+    symbol_palette: {
+        title: string;
+        search: string;
+        recent: string;
+        nothing: string;
+        need_cursor: string;
+        close: string;
+        groups: Record<SymbolGroup, string>;
+    };
     segment_type_notice: {
         text: string;
         convert: string;

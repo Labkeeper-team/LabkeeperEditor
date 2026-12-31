@@ -78,6 +78,23 @@ export const en: Translations = {
             'This is not draw.io diagram XML: mxfile or mxGraphModel is expected',
     },
 
+    symbol_palette: {
+        title: 'LaTeX symbols',
+        search: 'Search: alpha, integral, leq',
+        recent: 'Recent',
+        nothing: 'Nothing found',
+        need_cursor:
+            'Put the cursor in a LaTeX or Markdown segment, the symbol goes there',
+        close: 'Close',
+        groups: {
+            templates: 'Templates',
+            greek: 'Greek',
+            operators: 'Operators',
+            relations: 'Relations',
+            arrows: 'Arrows',
+            other: 'Other',
+        },
+    },
     segment_type_notice: {
         text: 'This looks like LaTeX code, but the segment is “{type}”: in the document it turns into meaningless text. Make it a LaTeX segment?',
         convert: 'Make it LaTeX',
